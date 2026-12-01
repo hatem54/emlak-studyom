@@ -153,6 +153,10 @@ Açık temada uygulanan sadelik, ferahlık ve tutarlılık kuralları koyu temad
 - Yan yana gelen kardeş butonlar eşit genişlikte (`flex: 1 1 0; min-width: 0;`), eşit yükseklikte (`height: 32px` veya `34px`) ve tek satırda (`white-space: nowrap;`) konumlandırılmalıdır.
 - Biri aşırı uzarken diğerinin daralıp metninin alt satıra kırılmasına kesinlikle izin verilemez. Flex satırlarında `.btn-action`'dan gelen istenmeyen dış boşluklar (`margin: 0 !important;`) sıfırlanmalıdır.
 
+### Kural 8: İmleç Standardı — Artı İşareti (`crosshair`) & Sahte Ok Yasağı
+- Yalnızca fırça çapı gösteren fırça araçları (`Fırça`, `Silgi`, `Akıllı Fırça`, `Kenar İtme`, `Canlı Fırça`, `Alan Fırçası`, `Kaynak Seç`) özel fırça çemberi imleci kullanır.
+- Çokgen, kement, serbest çizim, nesne yakalama, kavis/köşe tutamaçları, ton eğrisi, renk damlalığı ve benzeri fırça dışı araçların tamamında `cursor: crosshair` (`+`) veya SVG sahte ok/nokta işaretçisi kullanılmaz; standart işletim sistemi fare oku (`cursor: default`) zorunludur.
+
 ---
 
 ## 4. Olay Dinleyicisi & Bellek Yaşam Döngüsü (Performance & Memory)

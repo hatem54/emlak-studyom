@@ -18,35 +18,65 @@
          * ========================================================================= */
 
         /**
-         * KML Metnini Ayrıştırır (DOMParser)
+         * KML Metnini Ayrıştırır (DOMParser + Namespace / BOM / Bozuk XML Yedek Çözücü)
          */
         parseKmlText: function(kmlText) {
             try {
+                let cleanText = String(kmlText || '').replace(/^\uFEFF/, '').trim();
                 if (window.SecurityGuard && typeof window.SecurityGuard.validateKmlText === 'function') {
-                    const check = window.SecurityGuard.validateKmlText(kmlText);
+                    const check = window.SecurityGuard.validateKmlText(cleanText);
                     if (!check.valid) {
                         throw new Error(check.error);
                     }
                 }
+
+                // Kaçış karakteri eksik '&' veya kontrol karakterlerini XML ayrıştırma öncesi güvenli hale getir
+                const sanitizeXmlAmps = (txt) => txt
+                    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+                    .replace(/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/g, '&amp;');
+
                 const parser = new DOMParser();
-                const xmlDoc = parser.parseFromString(kmlText, 'text/xml');
-                const parseError = xmlDoc.querySelector('parsererror');
-                if (parseError) {
-                    throw new Error('Geçersiz KML dosya formatı.');
+                let xmlDoc = parser.parseFromString(cleanText, 'text/xml');
+                if (xmlDoc.querySelector('parsererror')) {
+                    cleanText = sanitizeXmlAmps(cleanText);
+                    xmlDoc = parser.parseFromString(cleanText, 'text/xml');
+                }
+                const hasParserError = !!xmlDoc.querySelector('parsererror');
+
+                const rawCoordStrings = [];
+                if (!hasParserError) {
+                    const seenNodes = new Set();
+                    const pushNodes = (list) => {
+                        if (!list) return;
+                        for (let i = 0; i < list.length; i++) {
+                            if (!seenNodes.has(list[i])) {
+                                seenNodes.add(list[i]);
+                                rawCoordStrings.push(list[i].textContent || '');
+                            }
+                        }
+                    };
+                    pushNodes(xmlDoc.getElementsByTagName('coordinates'));
+                    if (typeof xmlDoc.getElementsByTagNameNS === 'function') {
+                        pushNodes(xmlDoc.getElementsByTagNameNS('*', 'coordinates'));
+                    }
                 }
 
-                const coordEls = xmlDoc.getElementsByTagName('coordinates');
-                if (!coordEls || coordEls.length === 0) {
-                    throw new Error('KML dosyasında koordinat verisi (<coordinates>) bulunamadı.');
+                // XML parsererror veya isim alanı önekleri için düzenli ifade yedeği
+                if (rawCoordStrings.length === 0) {
+                    const coordMatches = cleanText.matchAll(/<(?:[a-zA-Z0-9_-]+:)?coordinates\b[^>]*>([\s\S]*?)<\/(?:[a-zA-Z0-9_-]+:)?coordinates>/gi);
+                    for (const m of coordMatches) {
+                        if (m && m[1]) rawCoordStrings.push(m[1]);
+                    }
                 }
 
                 let allPoints = [];
                 let detectedAlt = 0;
-                for (let i = 0; i < coordEls.length; i++) {
-                    const rawCoords = coordEls[i].textContent || '';
-                    const tokens = rawCoords.trim().split(/\s+/);
+                for (let i = 0; i < rawCoordStrings.length; i++) {
+                    const rawCoords = (rawCoordStrings[i] || '').replace(/\s*,\s*/g, ',');
+                    const tokens = rawCoords.trim().split(/[\s;]+/);
                     const ring = [];
                     for (let t = 0; t < tokens.length; t++) {
+                        if (!tokens[t]) continue;
                         const parts = tokens[t].split(',');
                         if (parts.length >= 2) {
                             const lng = parseFloat(parts[0]);
@@ -65,12 +95,29 @@
                     }
                 }
 
+                // Google Earth <gx:coord> (boşlukla ayrılmış "lng lat alt") desteği
+                if (allPoints.length < 3) {
+                    const gxRing = [];
+                    const gxMatches = cleanText.matchAll(/<(?:gx:)?coord\b[^>]*>([\s\S]*?)<\/(?:gx:)?coord>/gi);
+                    for (const m of gxMatches) {
+                        const parts = (m[1] || '').trim().split(/\s+/);
+                        if (parts.length >= 2) {
+                            const lng = parseFloat(parts[0]);
+                            const lat = parseFloat(parts[1]);
+                            if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+                                gxRing.push([lat, lng]);
+                            }
+                        }
+                    }
+                    if (gxRing.length >= 3) allPoints = gxRing;
+                }
+
                 if (detectedAlt > 0) {
                     this.parcelElevation = detectedAlt;
                 }
 
                 if (allPoints.length < 3) {
-                    throw new Error('KML dosyasında geçerli poligon köşe noktaları bulunamadı.');
+                    throw new Error('KML dosyasında en az 3 köşeli geçerli poligon koordinatı (<coordinates>) bulunamadı.');
                 }
 
                 let meta = {
@@ -84,25 +131,32 @@
                     description: ''
                 };
 
-                const nameEl = xmlDoc.querySelector('Placemark > name, name');
-                if (nameEl && nameEl.textContent) meta.name = nameEl.textContent.trim();
+                if (!hasParserError) {
+                    const nameEl = xmlDoc.querySelector('Placemark > name, name');
+                    if (nameEl && nameEl.textContent) meta.name = nameEl.textContent.trim();
 
-                const descEl = xmlDoc.querySelector('Placemark > description, description');
-                if (descEl && descEl.textContent) meta.description = descEl.textContent.trim();
+                    const descEl = xmlDoc.querySelector('Placemark > description, description');
+                    if (descEl && descEl.textContent) meta.description = descEl.textContent.trim();
 
-                const simpleDataEls = xmlDoc.querySelectorAll('SimpleData, Data');
-                simpleDataEls.forEach(el => {
-                    const attrName = (el.getAttribute('name') || '').toLowerCase();
-                    const val = (el.textContent || el.querySelector('value')?.textContent || '').trim();
-                    if (!val) return;
+                    const simpleDataEls = xmlDoc.querySelectorAll('SimpleData, Data');
+                    simpleDataEls.forEach(el => {
+                        const attrName = (el.getAttribute('name') || '').toLowerCase();
+                        const val = (el.textContent || el.querySelector('value')?.textContent || '').trim();
+                        if (!val) return;
 
-                    if (attrName === 'ada' || attrName.includes('ada_no') || attrName === 'adano') meta.ada = val;
-                    else if (attrName === 'parsel' || attrName.includes('parsel_no') || attrName === 'parselno') meta.parsel = val;
-                    else if (attrName === 'il' || attrName.includes('il_ad') || attrName === 'ilad') meta.il = val;
-                    else if (attrName === 'ilce' || attrName.includes('ilce_ad') || attrName === 'ilcead') meta.ilce = val;
-                    else if (attrName === 'mahalle' || attrName.includes('mahalle_ad') || attrName === 'mahallead') meta.mahalle = val;
-                    else if (attrName === 'alan' || attrName.includes('yuzolcumu') || attrName.includes('yüzölçüm') || attrName.includes('alan_m2')) meta.alan = val;
-                });
+                        if (attrName === 'ada' || attrName.includes('ada_no') || attrName === 'adano') meta.ada = val;
+                        else if (attrName === 'parsel' || attrName.includes('parsel_no') || attrName === 'parselno') meta.parsel = val;
+                        else if (attrName === 'il' || attrName.includes('il_ad') || attrName === 'ilad') meta.il = val;
+                        else if (attrName === 'ilce' || attrName.includes('ilce_ad') || attrName === 'ilcead') meta.ilce = val;
+                        else if (attrName === 'mahalle' || attrName.includes('mahalle_ad') || attrName === 'mahallead') meta.mahalle = val;
+                        else if (attrName === 'alan' || attrName.includes('yuzolcumu') || attrName.includes('yüzölçüm') || attrName.includes('alan_m2')) meta.alan = val;
+                    });
+                } else {
+                    const nMatch = cleanText.match(/<(?:[a-z0-9_-]+:)?name\b[^>]*>([\s\S]*?)<\/(?:[a-z0-9_-]+:)?name>/i);
+                    if (nMatch) meta.name = nMatch[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim();
+                    const dMatch = cleanText.match(/<(?:[a-z0-9_-]+:)?description\b[^>]*>([\s\S]*?)<\/(?:[a-z0-9_-]+:)?description>/i);
+                    if (dMatch) meta.description = dMatch[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim();
+                }
 
                 // HTML etiketlerini ve &nbsp; temizleyip düz metin oluştur
                 const rawCombined = (meta.name + '\n' + meta.description);
@@ -170,14 +224,18 @@
          */
         parseGeoJsonText: function(geoJsonText) {
             try {
-                const data = typeof geoJsonText === 'string' ? JSON.parse(geoJsonText) : geoJsonText;
+                const cleanJson = typeof geoJsonText === 'string' ? geoJsonText.replace(/^\uFEFF/, '').trim() : geoJsonText;
+                const data = typeof cleanJson === 'string' ? JSON.parse(cleanJson) : cleanJson;
                 let feature = null;
                 if (data.type === 'FeatureCollection' && Array.isArray(data.features) && data.features.length > 0) {
-                    feature = data.features.find(f => f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon')) || data.features[0];
+                    feature = data.features.find(f => f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon' || f.geometry.type === 'LineString')) || data.features[0];
                 } else if (data.type === 'Feature') {
                     feature = data;
-                } else if (data.type === 'Polygon' || data.type === 'MultiPolygon') {
+                } else if (data.type === 'Polygon' || data.type === 'MultiPolygon' || data.type === 'LineString') {
                     feature = { geometry: data, properties: {} };
+                } else if (data.type === 'GeometryCollection' && Array.isArray(data.geometries) && data.geometries.length > 0) {
+                    const g = data.geometries.find(gm => gm && (gm.type === 'Polygon' || gm.type === 'MultiPolygon' || gm.type === 'LineString')) || data.geometries[0];
+                    feature = { geometry: g, properties: {} };
                 }
 
                 if (!feature || !feature.geometry) {
@@ -187,6 +245,8 @@
                 let rawCoords = [];
                 if (feature.geometry.type === 'Polygon') {
                     rawCoords = feature.geometry.coordinates[0] || [];
+                } else if (feature.geometry.type === 'LineString') {
+                    rawCoords = feature.geometry.coordinates || [];
                 } else if (feature.geometry.type === 'MultiPolygon') {
                     let maxRing = [];
                     (feature.geometry.coordinates || []).forEach(poly => {
@@ -326,10 +386,34 @@
             }
 
             const reader = new FileReader();
-            reader.onload = (ev) => {
+            reader.onload = async (ev) => {
                 const text = ev.target.result;
+                // Bazı uygulamalar KMZ (ZIP) arşivini .kml uzantısıyla kaydeder ("PK\x03\x04")
+                if (typeof text === 'string' && text.startsWith('PK\u0003\u0004')) {
+                    try {
+                        if (typeof JSZip === 'undefined' && window.LazyLoader) {
+                            await window.LazyLoader.load('zip', { label: 'KMZ Arşiv Açıcı' });
+                        }
+                        if (typeof JSZip !== 'undefined') {
+                            const zip = await JSZip.loadAsync(file);
+                            const kmlKey = Object.keys(zip.files).find(k => k.toLowerCase().endsWith('.kml') && !k.startsWith('__MACOSX'));
+                            if (kmlKey) {
+                                const unzippedKml = await zip.files[kmlKey].async('string');
+                                const parsed = this.parseKmlText(unzippedKml);
+                                this.parcelData = parsed;
+                                if (typeof this.initGoogle3DEarthMode === 'function' && !this.is3DActive) {
+                                    try { this.initGoogle3DEarthMode(); } catch(_) {}
+                                }
+                                this.loadParcelPolygon(parsed);
+                                return;
+                            }
+                        }
+                    } catch (zipErr) {
+                        console.warn('Sıkıştırılmış KML okuma uyarısı:', zipErr);
+                    }
+                }
+                let parsed = null;
                 try {
-                    let parsed = null;
                     if (isGeoJson) {
                         parsed = this.parseGeoJsonText(text);
                     } else {
@@ -339,7 +423,17 @@
                     if (!parsed || !parsed.latLngs || parsed.latLngs.length < 3) {
                         throw new Error('Dosyada geçerli arsa koordinatları bulunamadı.');
                     }
+                } catch(err) {
+                    console.warn('Parsel dosyası ayrıştırma uyarısı:', err);
+                    if (typeof window.showAppToast === 'function') {
+                        window.showAppToast('Parsel okunamadı: ' + (err.message || 'Geçersiz dosya'), 'warning');
+                    } else {
+                        alert('Parsel okunamadı: ' + err.message);
+                    }
+                    return;
+                }
 
+                try {
                     this.parcelData = parsed;
                     const kmlBounds = this.getParcelCenterAndBounds();
                     if (kmlBounds && kmlBounds.center) {
@@ -353,16 +447,11 @@
                     }
 
                     if (typeof this.initGoogle3DEarthMode === 'function' && !this.is3DActive) {
-                        this.initGoogle3DEarthMode();
+                        try { this.initGoogle3DEarthMode(); } catch(_) {}
                     }
                     this.loadParcelPolygon(parsed);
-                } catch(err) {
-                    console.error('Parsel dosyası işleme hatası:', err);
-                    if (typeof window.showAppToast === 'function') {
-                        window.showAppToast('Parsel okunamadı: ' + (err.message || 'Geçersiz dosya'), 'error');
-                    } else {
-                        alert('Parsel okunamadı: ' + err.message);
-                    }
+                } catch(renderErr) {
+                    console.warn('Parsel haritaya yerleştirme uyarısı:', renderErr);
                 }
             };
             reader.onerror = () => {
@@ -1808,6 +1897,12 @@
 
             popover.style.left = left + 'px';
             popover.style.top = top + 'px';
+
+            const satHeader = popover.querySelector('.sat-popover-header');
+            if (satHeader && typeof window.makeFloatingPanelDraggable === 'function') {
+                satHeader.title = 'Sürüklemek için basılı tutun';
+                window.makeFloatingPanelDraggable(popover, satHeader, { relativeToParent: true });
+            }
         },
 
         closeParcelColorPicker: function() {

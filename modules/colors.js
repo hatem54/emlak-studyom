@@ -902,7 +902,7 @@ setTimeout(bindPixelSliders, 2000);
             btn.style.color = '#3b82f6';
         }
         const oldCursor = canvasContainer.style.cursor;
-        canvasContainer.style.cursor = 'crosshair';
+        canvasContainer.style.cursor = 'default';
 
         const onCancelKey = (e) => {
             if (e.key === 'Escape') cleanup();

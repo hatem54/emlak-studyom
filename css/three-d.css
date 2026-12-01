@@ -714,6 +714,41 @@ body.three-d-panel-open:has(#threeDStudioPanel:not([style*="display: none"])) .c
     cursor: pointer;
     background: transparent;
     padding: 0;
+    flex-shrink: 0;
+}
+
+.three-d-model-colors-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    max-height: 210px;
+    overflow-y: auto;
+    margin-bottom: 8px;
+    padding-right: 2px;
+}
+
+.three-d-model-color-item {
+    min-width: 0;
+    gap: 6px;
+}
+
+.three-d-model-color-lbl {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.three-d-model-colors-actions {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.three-d-model-colors-actions .three-d-preset-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
 }
 
 .three-d-chips-row {

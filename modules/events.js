@@ -61,11 +61,10 @@ window.openQuickEdit3DModal = function(targetElement, clientX, clientY) {
             ` : ''}
 
             <!-- 3D'YE DÖNÜŞTÜR BUTONU -->
-            <button type="button" class="q3d-convert-btn" id="q3dConvertBtn">
+            <button type="button" class="q3d-convert-btn" id="q3dConvertBtn" title="Fiziksel kalınlık ve 6 yön hareketini aç">
                 <span class="q3d-btn-icon"><i class="fas fa-cube"></i></span>
                 <div class="q3d-btn-texts">
-                    <span class="q3d-btn-main">3D'ye Dönüştür</span>
-                    <span class="q3d-btn-sub">Fiziksel kalınlık & 6 yön hareketini aç</span>
+                    <span class="q3d-btn-main">3D Yap</span>
                 </div>
             </button>
 
@@ -123,6 +122,13 @@ window.openQuickEdit3DModal = function(targetElement, clientX, clientY) {
 
     const closeBtn = modal.querySelector('#q3dCloseBtn');
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
+
+    // Yüzer Hızlı Düzenleme Kartını Serbest Sürüklenebilir Yap
+    const q3dHeader = modal.querySelector('.q3d-header');
+    if (q3dHeader && typeof window.makeFloatingPanelDraggable === 'function') {
+        q3dHeader.title = 'Sürüklemek için basılı tutun';
+        window.makeFloatingPanelDraggable(modal, q3dHeader);
+    }
 
     // Canlı Metin Güncellemesi
     const textInp = modal.querySelector('#q3dTextInput');
@@ -482,7 +488,18 @@ function openObjectContextMenu(targetElement, isText, clientX, clientY) {
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:4px;">
             <button class="acm-grid-btn" id="acm-front" title="En Üst Katmana Getir"><span style="font-size:11px;">En Öne</span></button>
             <button class="acm-grid-btn" id="acm-back" title="En Alt Katmana Gönder"><span style="font-size:11px;">En Arkaya</span></button>
-        </div>
+        </div>`;
+
+    if (window.ForegroundMask && typeof window.ForegroundMask.isActive === 'function' && window.ForegroundMask.isActive()) {
+        const isBehindMask = targetElement && targetElement.dataset && targetElement.dataset.behindMask === 'true';
+        html += `
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:4px;">
+            <button class="acm-grid-btn" id="acm-mask-behind" title="Ögeyi ön plan maskesinin arkasına alır" style="${isBehindMask ? 'outline:1px solid #0284c7; font-weight:700;' : ''}"><span style="font-size:11px;">Maske Arkası</span></button>
+            <button class="acm-grid-btn" id="acm-mask-front" title="Ögeyi ön plan maskesinin önüne getirir" style="${!isBehindMask ? 'outline:1px solid #0284c7; font-weight:700;' : ''}"><span style="font-size:11px;">Maske Önü</span></button>
+        </div>`;
+    }
+
+    html += `
         <button class="app-context-item" id="acm-mirror-opposite">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.2"><path d="M12 3v18"/><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/></svg>
             <span>Karşıya Aynala</span>
@@ -535,20 +552,14 @@ function openObjectContextMenu(targetElement, isText, clientX, clientY) {
     menu.style.left = posX + 'px';
     menu.style.top = posY + 'px';
 
-    let onMouseMove = null;
-    let onMouseUp = null;
-
     const closeMenu = () => {
         if (menu.parentElement) menu.remove();
         document.removeEventListener('pointerdown', onDocClick, true);
         document.removeEventListener('keydown', onKeyDown, true);
-        if (onMouseMove) document.removeEventListener('mousemove', onMouseMove);
-        if (onMouseUp) document.removeEventListener('mouseup', onMouseUp);
     };
 
-    let didDrag = false;
     const onDocClick = (e) => {
-        if (didDrag) return;
+        if (menu._wasDraggedRecently) return;
         if (e.target && (e.target.closest('#app-custom-context-menu') || menu.contains(e.target))) return;
         closeMenu();
     };
@@ -561,49 +572,10 @@ function openObjectContextMenu(targetElement, isText, clientX, clientY) {
         document.addEventListener('keydown', onKeyDown, true);
     }, 50);
 
-    // Yüzer Panel Sürükleme
+    // Yüzer Panel Sürükleme (Serbest)
     const header = menu.querySelector('#acm-drag-header');
-    if (header) {
-        let isDragging = false;
-        let dragStartX = 0, dragStartY = 0, startLeft = 0, startTop = 0;
-
-        onMouseMove = (e) => {
-            if (!isDragging) return;
-            const dx = e.clientX - dragStartX;
-            const dy = e.clientY - dragStartY;
-            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) didDrag = true;
-            let nx = startLeft + dx;
-            let ny = startTop + dy;
-            nx = Math.max(5, Math.min(window.innerWidth - menu.offsetWidth - 5, nx));
-            ny = Math.max(5, Math.min(window.innerHeight - menu.offsetHeight - 5, ny));
-            menu.style.left = nx + 'px';
-            menu.style.top = ny + 'px';
-        };
-
-        onMouseUp = () => {
-            if (isDragging) {
-                isDragging = false;
-                header.style.cursor = 'grab';
-                setTimeout(() => { didDrag = false; }, 100);
-                document.removeEventListener('mousemove', onMouseMove);
-                document.removeEventListener('mouseup', onMouseUp);
-            }
-        };
-
-        header.addEventListener('mousedown', (e) => {
-            if (e.target.closest('#acm-close-btn')) return;
-            isDragging = true;
-            didDrag = false;
-            dragStartX = e.clientX;
-            dragStartY = e.clientY;
-            startLeft = menu.offsetLeft;
-            startTop = menu.offsetTop;
-            header.style.cursor = 'grabbing';
-            document.addEventListener('mousemove', onMouseMove);
-            document.addEventListener('mouseup', onMouseUp);
-            e.preventDefault();
-            e.stopPropagation();
-        });
+    if (header && typeof window.makeFloatingPanelDraggable === 'function') {
+        window.makeFloatingPanelDraggable(menu, header);
     }
 
     const closeBtn = menu.querySelector('#acm-close-btn');
@@ -1132,6 +1104,20 @@ function openObjectContextMenu(targetElement, isText, clientX, clientY) {
         if (typeof renderLayers === 'function') renderLayers();
     });
 
+    bindBtn('#acm-mask-behind', () => {
+        ensureActionSelection();
+        if (window.ForegroundMask && typeof window.ForegroundMask.setSelectionDepth === 'function') {
+            window.ForegroundMask.setSelectionDepth('behind');
+        }
+    });
+
+    bindBtn('#acm-mask-front', () => {
+        ensureActionSelection();
+        if (window.ForegroundMask && typeof window.ForegroundMask.setSelectionDepth === 'function') {
+            window.ForegroundMask.setSelectionDepth('front');
+        }
+    });
+
     bindBtn('#acm-single-rot-cw', () => {
         ensureActionSelection();
         if (window.multiSelectRotate) window.multiSelectRotate(90);
@@ -1468,6 +1454,95 @@ function openObjectContextMenu(targetElement, isText, clientX, clientY) {
 }
 window.openObjectContextMenu = openObjectContextMenu;
 
+// ==================== ŞABLON FOTOĞRAF PENCERESİ SAĞ TIK MENÜSÜ ====================
+function openPhotoSlotContextMenu(panel, clientX, clientY) {
+    if (!panel) return;
+    const existing = document.getElementById('app-custom-context-menu');
+    if (existing) existing.remove();
+
+    const menu = document.createElement('div');
+    menu.id = 'app-custom-context-menu';
+    menu.className = 'app-context-menu';
+    menu.innerHTML = `
+        <div class="app-context-header" id="acm-drag-header">
+            <span style="pointer-events:none;">Fotoğraf Alanı</span>
+            <button class="acm-close-btn" id="acm-close-btn" title="Kapat">✕</button>
+        </div>
+        <button class="app-context-item" id="acm-slot-replace">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0ea5e9" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span>Fotoğrafı Değiştir</span>
+        </button>
+        <button class="app-context-item" id="acm-slot-reset-pos">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Konumu Sıfırla</span>
+        </button>
+    `;
+    document.body.appendChild(menu);
+
+    const mw = menu.offsetWidth || 190;
+    const mh = menu.offsetHeight || 110;
+    const px = Math.max(10, Math.min(window.innerWidth - mw - 10, (clientX || 100) + 8));
+    const py = Math.max(10, Math.min(window.innerHeight - mh - 10, (clientY || 100) + 8));
+    menu.style.left = px + 'px';
+    menu.style.top = py + 'px';
+
+    const closeMenu = () => {
+        if (menu.parentElement) menu.remove();
+        document.removeEventListener('pointerdown', onDocClick, true);
+        document.removeEventListener('keydown', onKeyDown, true);
+    };
+    const onDocClick = (ev) => {
+        if (menu._wasDraggedRecently) return;
+        if (ev.target && (ev.target.closest('#app-custom-context-menu') || menu.contains(ev.target))) return;
+        closeMenu();
+    };
+    const onKeyDown = (ev) => {
+        if (ev.key === 'Escape') closeMenu();
+    };
+    setTimeout(() => {
+        document.addEventListener('pointerdown', onDocClick, true);
+        document.addEventListener('keydown', onKeyDown, true);
+    }, 50);
+
+    const dragHeader = menu.querySelector('#acm-drag-header');
+    if (dragHeader && typeof window.makeFloatingPanelDraggable === 'function') {
+        dragHeader.title = 'Sürüklemek için basılı tutun';
+        window.makeFloatingPanelDraggable(menu, dragHeader);
+    }
+
+    const closeBtn = menu.querySelector('#acm-close-btn');
+    if (closeBtn) closeBtn.addEventListener('click', (ev) => { ev.stopPropagation(); closeMenu(); });
+
+    const btnReplace = menu.querySelector('#acm-slot-replace');
+    if (btnReplace) {
+        btnReplace.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            closeMenu();
+            if (panel.dataset && panel.dataset.slotIdx !== undefined && typeof window.changeCustomSlotPhoto === 'function') {
+                window.changeCustomSlotPhoto(parseInt(panel.dataset.slotIdx, 10) || 0, true);
+            } else {
+                const inp = document.getElementById('photoInput');
+                if (inp) inp.click();
+            }
+        });
+    }
+
+    const btnReset = menu.querySelector('#acm-slot-reset-pos');
+    if (btnReset) {
+        btnReset.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            closeMenu();
+            panel.dataset.zpScale = '1';
+            panel.dataset.zpX = '0';
+            panel.dataset.zpY = '0';
+            delete panel.dataset.sX;
+            delete panel.dataset.sY;
+            if (typeof _applyPhotoTransform === 'function') _applyPhotoTransform(panel);
+            if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
+        });
+    }
+}
+
 // ==================== ÇOKLU SEÇİM SAĞ TIK & HİZALAMA MENÜSÜ ====================
 function openMultiSelectContextMenu(clientX, clientY) {
     const count2D = (window.selectedElements && Array.isArray(window.selectedElements)) ? window.selectedElements.length : 0;
@@ -1563,21 +1638,21 @@ function openMultiSelectContextMenu(clientX, clientY) {
         </div>
 
         <div class="acm-section-label">SAYFADA ORTALA & ARALIKLARI EŞİTLE</div>
-        <button class="app-context-item" id="acm-page-center-h">
+        <button class="app-context-item" id="acm-page-center-h" title="Sayfada yatay ortala">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
-            <span>Sayfada Yatay Ortala</span>
+            <span>Yatay Ortala</span>
         </button>
-        <button class="app-context-item" id="acm-page-center-v">
+        <button class="app-context-item" id="acm-page-center-v" title="Sayfada dikey ortala">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
-            <span>Sayfada Dikey Ortala</span>
+            <span>Dikey Ortala</span>
         </button>
-        <button class="app-context-item" id="acm-distribute-v">
+        <button class="app-context-item" id="acm-distribute-v" title="Dikey aralıkları eşitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2"><line x1="3" y1="4" x2="21" y2="4"/><line x1="3" y1="20" x2="21" y2="20"/><rect x="7" y="9" width="10" height="6" rx="1"/></svg>
-            <span>Dikey Aralıkları Eşitle</span>
+            <span>Dikey Eşitle</span>
         </button>
-        <button class="app-context-item" id="acm-distribute-h">
+        <button class="app-context-item" id="acm-distribute-h" title="Yatay aralıkları eşitle">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2"><line x1="4" y1="3" x2="4" y2="21"/><line x1="20" y1="3" x2="20" y2="21"/><rect x="9" y="7" width="6" height="10" rx="1"/></svg>
-            <span>Yatay Aralıkları Eşitle</span>
+            <span>Yatay Eşitle</span>
         </button>
 
         <div style="height: 1px; background: rgba(255,255,255,0.06); margin: 3px 0;"></div>
@@ -1626,7 +1701,7 @@ function openMultiSelectContextMenu(clientX, clientY) {
         </button>
         <button class="app-context-item item-lock" id="acm-multi-lock">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-            <span>Kilitle / Kilidi Aç</span>
+            <span>${(count2D > 0 && Array.isArray(window.selectedElements) && window.selectedElements.some(el => el && (!el.dataset || el.dataset.locked !== 'true'))) || count2D === 0 ? 'Kilitle' : 'Kilidi Aç'}</span>
         </button>
         <button class="app-context-item" id="acm-multi-mirror-opposite">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2"><path d="M12 3v18"/><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/></svg>
@@ -1682,20 +1757,14 @@ function openMultiSelectContextMenu(clientX, clientY) {
     menu.style.left = posX + 'px';
     menu.style.top = posY + 'px';
 
-    let onMouseMove = null;
-    let onMouseUp = null;
-
     const closeMenu = () => {
         if (menu.parentElement) menu.remove();
         document.removeEventListener('pointerdown', onDocClick, true);
         document.removeEventListener('keydown', onKeyDown, true);
-        if (onMouseMove) document.removeEventListener('mousemove', onMouseMove);
-        if (onMouseUp) document.removeEventListener('mouseup', onMouseUp);
     };
 
-    let didDrag = false;
     const onDocClick = (e) => {
-        if (didDrag) return;
+        if (menu._wasDraggedRecently) return;
         if (e.target && (e.target.closest('#app-custom-context-menu') || menu.contains(e.target))) return;
         closeMenu();
     };
@@ -1708,49 +1777,10 @@ function openMultiSelectContextMenu(clientX, clientY) {
         document.addEventListener('keydown', onKeyDown, true);
     }, 50);
 
-    // Draggable header
+    // Draggable header (Serbest)
     const header = menu.querySelector('#acm-drag-header');
-    if (header) {
-        let isDragging = false;
-        let dragStartX = 0, dragStartY = 0, startLeft = 0, startTop = 0;
-
-        onMouseMove = (e) => {
-            if (!isDragging) return;
-            const dx = e.clientX - dragStartX;
-            const dy = e.clientY - dragStartY;
-            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) didDrag = true;
-            let nx = startLeft + dx;
-            let ny = startTop + dy;
-            nx = Math.max(5, Math.min(window.innerWidth - menu.offsetWidth - 5, nx));
-            ny = Math.max(5, Math.min(window.innerHeight - menu.offsetHeight - 5, ny));
-            menu.style.left = nx + 'px';
-            menu.style.top = ny + 'px';
-        };
-
-        onMouseUp = () => {
-            if (isDragging) {
-                isDragging = false;
-                header.style.cursor = 'grab';
-                setTimeout(() => { didDrag = false; }, 100);
-                document.removeEventListener('mousemove', onMouseMove);
-                document.removeEventListener('mouseup', onMouseUp);
-            }
-        };
-
-        header.addEventListener('mousedown', (e) => {
-            if (e.target.closest('#acm-close-btn')) return;
-            isDragging = true;
-            didDrag = false;
-            dragStartX = e.clientX;
-            dragStartY = e.clientY;
-            startLeft = menu.offsetLeft;
-            startTop = menu.offsetTop;
-            header.style.cursor = 'grabbing';
-            document.addEventListener('mousemove', onMouseMove);
-            document.addEventListener('mouseup', onMouseUp);
-            e.preventDefault();
-            e.stopPropagation();
-        });
+    if (header && typeof window.makeFloatingPanelDraggable === 'function') {
+        window.makeFloatingPanelDraggable(menu, header);
     }
 
     const closeBtn = menu.querySelector('#acm-close-btn');
@@ -1920,6 +1950,12 @@ function openLibraryItem3DContextMenu(libItem, clientX, clientY) {
 
     const closeLibMenu = () => { if (menu.parentNode) menu.remove(); };
     menu.querySelector('#lib-acm-close').onclick = closeLibMenu;
+
+    const libHeader = menu.querySelector('.app-context-header');
+    if (libHeader && typeof window.makeFloatingPanelDraggable === 'function') {
+        libHeader.title = 'Sürüklemek için basılı tutun';
+        window.makeFloatingPanelDraggable(menu, libHeader);
+    }
 
     menu.querySelector('#lib-convert-3d').onclick = (ev) => {
         ev.preventDefault();
@@ -2097,7 +2133,7 @@ document.addEventListener('contextmenu', function(e) {
         }
 
         const hitEl = (typeof window.ThreeDEngine.checkHit === 'function') ? window.ThreeDEngine.checkHit(e.clientX, e.clientY) : null;
-        const isGizmo = e.target.closest && e.target.closest('.three-d-gizmo-tip, .three-d-gizmo-dot, .three-d-gizmo-sun, .three-d-gizmo-hit-line, .three-d-gizmo-arc');
+        const isGizmo = e.target.closest && e.target.closest('.three-d-gizmo-tip, .three-d-gizmo-dot, .three-d-gizmo-sun, .three-d-gizmo-hit-line, .three-d-gizmo-arc, .three-d-pin-node');
         if (hitEl || isGizmo) {
             e.preventDefault();
             e.stopPropagation();
@@ -2114,6 +2150,13 @@ document.addEventListener('contextmenu', function(e) {
             }
             return;
         }
+    }
+
+    const photoPanel = e.target.closest && e.target.closest('#canva-render-layer .photo-panel');
+    if (photoPanel) {
+        e.preventDefault();
+        openPhotoSlotContextMenu(photoPanel, e.clientX, e.clientY);
+        return;
     }
 
     if (e.target.closest('#canvas-container, #workArea, #ui-layer, .main-canvas, #draw-canvas, #canva-render-layer, #photo-layer, #three-d-layer')) {
@@ -2215,6 +2258,20 @@ document.addEventListener('dblclick', function(e) {
         // 2D öğeler: Doğrudan tuvalde düzenlemeyi ve seçimi başlat (SOL PANELİ ASLA BOZMA!)
         e.stopPropagation();
 
+        // SVG rozet ise özel SVG satır içi metin düzenleyiciyi başlat
+        if ((target.classList.contains('svg-callout') || target.classList.contains('callout-wrap')) &&
+            target.querySelector('svg text, svg tspan') &&
+            typeof window.openSvgCalloutTextEditor === 'function') {
+            window.openSvgCalloutTextEditor(target, e);
+            return;
+        }
+
+        // Kavisli veya perspektifli yazı ise özel düzenleyiciyi aç
+        if (target.dataset && target.dataset.textWarpActive === 'true' && window.TextProTools && typeof window.TextProTools.editWarpedText === 'function') {
+            window.TextProTools.editWarpedText(target);
+            return;
+        }
+
         // Metin öğesi ise çift tıklamayla hemen tuvalde inline düzenleme başlat
         const textTarget = (target.classList.contains('canvas-el') || target.classList.contains('editable-text') || target.classList.contains('custom-text-el') || target.classList.contains('custom-text-box') || target.hasAttribute('contenteditable'))
             ? target
@@ -2275,8 +2332,9 @@ document.addEventListener('pointerdown', function(e) {
         '.callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-select-border, ' +
         '.tb-image-frame, .tb-frame-handle, .tb-frame-floating-tools, .tb-floating-btn, .tb-frame-clip, .tb-frame-inner, .tb-frame-img, ' +
         '.draw-handle, .vertex-handle, .cbtn-del, .sidebar, .right-sidebar, .panel, .mobile-panel, ' +
-        '.tab-content, .dynamic-field, .tab-btn, button, input, select, textarea, .swal2-container, .modal, .context-menu, .app-context-menu, ' +
+        '.tab-content, .dynamic-field, .tab-btn, button, input, select, textarea, .swal2-container, .modal, .context-menu, .app-context-menu, #canvasBottomDock, .canvas-bottom-dock, #dockFormatPopover, ' +
         '#threeDStudioPanel, .three-d-panel, .three-d-gizmo-tip, .three-d-gizmo-dot, .three-d-gizmo-sun, .three-d-gizmo-hit-line, .three-d-gizmo-arc, #threeDCornerPinOverlay, #threeDCanvasBadge, #threeDDockControls, .dock-3d-controls, ' +
+        '#freeCornerWarpOverlay, .free-corner-overlay, .free-corner-svg, .free-corner-poly, .free-corner-dot, ' +
         '.tb-3d-gizmo, .three-d-gizmo-overlay, .three-d-gizmo-svg, .three-d-gizmo-axis-x, .three-d-gizmo-axis-y, .three-d-gizmo-axis-z, .three-d-gizmo-origin-dot, .three-d-gizmo-hud, .three-d-gizmo-close-btn, #tbFrameSettingsSection'
     ) || (window.Template3DFrame && window.Template3DFrame.isInteracting)) {
         return;
@@ -2290,7 +2348,7 @@ document.addEventListener('pointerdown', function(e) {
                 '.draggable, .canvas-el, .callout-wrap, .callout-item, .co-neon-block, .editable-draw, ' +
                 '.text-handle, .text-resize-handle, .text-rotate-handle, .text-delete-handle, .text-lock-handle, ' +
                 '.callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-select-border, ' +
-                '.tb-image-frame, .tb-frame-handle, .tb-frame-floating-tools, .tb-floating-btn, .draw-handle, .vertex-handle, [data-layer-uid]'
+                '.tb-image-frame, .tb-frame-handle, .tb-frame-floating-tools, .tb-floating-btn, .draw-handle, .vertex-handle, #freeCornerWarpOverlay, .free-corner-dot, [data-layer-uid]'
             ));
             if (has2DTarget) return;
         }

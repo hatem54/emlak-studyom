@@ -1,0 +1,324 @@
+/* ============================================================
+   AJANS SEVİYE DİNAMİK & 360° TAŞINABİLİR OKLU CALLOUT SİSTEMİ
+   css/dynamic-callout.css
+   ============================================================ */
+
+.callout-wrap.dynamic-callout-wrap,
+.callout-wrap.dco-upgraded-wrap {
+    overflow: visible !important;
+    user-select: none;
+    box-sizing: border-box;
+}
+
+.dco-leader-svg {
+    position: absolute;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 1;
+}
+
+.dco-card {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 13px;
+    overflow: visible;
+    transition: box-shadow 0.15s ease, border-color 0.15s ease;
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+.dco-card-content {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 2px;
+    position: relative;
+    z-index: 3;
+}
+
+/* İkon / Amblem Alanı */
+.dco-icon-slot {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 3;
+}
+
+.dco-card[data-has-icon="true"] .dco-icon-slot {
+    display: flex;
+}
+
+/* --- ŞEKİL MİMARİLERİ (18 AJANS TARZI) --- */
+.dco-card[data-bottom-rule="true"] {
+    align-items: flex-end;
+    padding: 4px 10px 7px 10px;
+}
+.dco-card[data-bottom-rule="true"] .dco-card-content {
+    justify-content: flex-end;
+}
+
+.dco-card[data-shape="editorial-underline"],
+.dco-card[data-shape="double-parallel"],
+.dco-card[data-shape="minimal-dot-line"] {
+    background: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+}
+
+.dco-card[data-shape="hud-brackets"] {
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.dco-card[data-shape="chamfer-tag"] {
+    clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+}
+
+.dco-card[data-shape="ribbon-tail"] {
+    clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 50%, 100% 100%, 0 100%);
+    padding-right: 22px !important;
+}
+
+.dco-card[data-shape="chevron-step"] {
+    clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 10px 100%, 0 50%);
+    padding-left: 18px !important;
+    padding-right: 18px !important;
+}
+
+.dco-card[data-shape="corner-notch-ticket"] {
+    clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+}
+
+.dco-card[data-shape="pill-capsule"] {
+    border-radius: 999px !important;
+    padding: 6px 16px 6px 8px !important;
+}
+.dco-card[data-shape="pill-capsule"] .dco-icon-slot {
+    border-radius: 50%;
+    width: 34px;
+    height: 34px;
+}
+
+.dco-card[data-shape="split-badge"] {
+    padding: 0 12px 0 0 !important;
+    overflow: hidden;
+}
+.dco-card[data-shape="split-badge"] .dco-icon-slot {
+    width: 44px;
+    height: 100%;
+    border-radius: 0;
+    align-self: stretch;
+}
+
+.dco-card[data-shape="floating-halo-pill"] .dco-icon-slot {
+    margin-left: -26px;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+}
+
+.dco-card[data-shape="floating-tab"] .dco-badge {
+    position: absolute;
+    top: -12px;
+    left: 10px;
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.2);
+}
+
+.dco-card[data-shape="vertical-stem"] {
+    padding-left: 16px !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Süs Katmanları (L-parantezler, dikey çubuk, elmas düğüm, CAD çizgileri) */
+.dco-ornaments {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    overflow: visible;
+}
+
+.dco-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 1.5px 7px;
+    border-radius: 4px;
+    line-height: 1.25;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dco-title {
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    width: 100%;
+    word-break: break-word;
+}
+
+.dco-sub {
+    font-weight: 600;
+    line-height: 1.22;
+    opacity: 0.86;
+    width: 100%;
+    word-break: break-word;
+}
+
+/* 360° Taşınabilir Ok / Hedef Noktası Tutamacı (AGENTS.md 2.12 - crosshair yok) */
+.dco-tip-handle {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    margin-left: -12px;
+    margin-top: -12px;
+    border-radius: 50%;
+    background: rgba(2, 132, 199, 0.22);
+    border: 2px solid #38bdf8;
+    box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.75), 0 3px 10px rgba(0, 0, 0, 0.35);
+    cursor: grab;
+    z-index: 120;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    transition: transform 0.1s ease, background 0.12s ease;
+}
+
+.dco-tip-handle::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 4px rgba(15, 23, 42, 0.9);
+}
+
+.dco-tip-handle:hover {
+    transform: scale(1.16);
+    background: rgba(56, 189, 248, 0.38);
+}
+
+.dco-tip-handle.is-dragging {
+    cursor: grabbing;
+    transform: scale(1.22);
+    background: rgba(56, 189, 248, 0.5);
+}
+
+/* Yan Panel: Dolgulu Kutu Yasağına Uygun Temiz Çerçevesiz Kapsayıcılar */
+#calloutAccordion #dynamicMixkitSection > .dco-gallery-toolbar,
+#calloutAccordion #dynamicMixkitSection > .callout-svg-grid {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+}
+
+.dco-gallery-toolbar {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 0 0 8px 0;
+    margin: 0;
+    scrollbar-width: thin;
+}
+
+.dco-filter-pill {
+    flex: 0 0 auto;
+    height: 25px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    color: #1e293b;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.dco-filter-pill:hover {
+    border-color: #38bdf8;
+    color: #0284c7;
+}
+
+.dco-filter-pill.active {
+    border-color: #0284c7;
+    color: #0284c7;
+    background: rgba(2, 132, 199, 0.08);
+}
+
+body:not([data-theme="light"]) .dco-filter-pill {
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0.85) 0%, rgba(15, 23, 42, 0.85) 100%);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #e2e8f0;
+}
+
+body:not([data-theme="light"]) .dco-filter-pill.active {
+    border-color: #38bdf8;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+}
+
+#calloutAccordion #dynamicMixkitSection .callout-svg-preview svg,
+#calloutAccordion .callout-svg-preview svg[data-dco-preview="true"] {
+    width: 100%;
+    height: 66px;
+    max-height: 68px;
+    filter: none !important;
+}
+
+/* Ayar Paneli Dinamik Ok Kontrolleri (AGENTS.md 2.11 uyumlu) */
+.dco-settings-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.dco-settings-select {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 32px;
+    box-sizing: border-box;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 0 8px;
+    outline: none;
+}
+
+body:not([data-theme="light"]) .dco-settings-select {
+    background: #0f172a;
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #f1f5f9;
+}

@@ -80,7 +80,8 @@
         /**
          * Dosya Seçiciyi Tetikle
          */
-        triggerUpload: function() {
+        triggerUpload: function(asOverlayPng) {
+            this._nextUploadAsOverlayPng = !!asOverlayPng;
             const input = document.getElementById('customBadgeFileInput');
             if (input) {
                 input.value = '';
@@ -89,10 +90,19 @@
         },
 
         /**
+         * Tuval Üzerine Callout Gibi Büyük PNG/SVG Katmanı Yükleme Tetikleyicisi
+         */
+        triggerOverlayPngUpload: function() {
+            this.triggerUpload(true);
+        },
+
+        /**
          * Yüklenen Dosyaları İşle (Çoklu SVG, PNG, WebP, JPG)
          */
         handleFileInput: async function(event) {
             const files = event && event.target && event.target.files ? Array.from(event.target.files) : [];
+            const asOverlayPng = !!this._nextUploadAsOverlayPng;
+            this._nextUploadAsOverlayPng = false;
             if (!files || files.length === 0) return;
 
             for (let i = 0; i < files.length; i++) {
@@ -101,7 +111,7 @@
                     continue;
                 }
 
-                await this.processSingleFile(file);
+                await this.processSingleFile(file, { overlayMode: asOverlayPng });
             }
 
             this.renderLibraryGrid();
@@ -167,7 +177,7 @@
         /**
          * Standart Görsel Dosyası Oku (PNG, JPG, WebP)
          */
-        _fallbackReadFile: function(file, cleanName) {
+        _fallbackReadFile: function(file, cleanName, opts = {}) {
             return new Promise((resolve) => {
                 const reader = new FileReader();
                 reader.onload = (e) => {
@@ -183,14 +193,15 @@
                             naturalW: nw,
                             naturalH: nh,
                             aspect: parseFloat((nw / nh).toFixed(4)),
-                            isPermanent: false
+                            isPermanent: false,
+                            isOverlayPng: !!opts.overlayMode
                         };
                         // Kütüphaneye ekle (mükerrer isimleri filtrele)
                         this.savedBadges = this.savedBadges.filter(b => b.name !== badgeData.name);
                         this.savedBadges.unshift(badgeData);
                         this.saveBadgesToStorage();
                         this.renderLibraryGrid();
-                        this.addToCanvas(badgeData);
+                        this.addToCanvas(badgeData, opts);
                         resolve();
                     };
                     imgTest.onerror = () => resolve();
@@ -204,7 +215,7 @@
         /**
          * Tek Bir Görseli Oku ve Tuvale Ekle
          */
-        processSingleFile: function(file) {
+        processSingleFile: function(file, opts = {}) {
             return new Promise((resolve) => {
                 const cleanName = (file.name || 'Özel Rozet').replace(/\.[^/.]+$/, '');
                 const isSvg = (file.type && file.type.includes('svg')) || (file.name && file.name.toLowerCase().endsWith('.svg'));
@@ -221,7 +232,8 @@
                             naturalW: norm.width,
                             naturalH: norm.height,
                             aspect: norm.aspect,
-                            isPermanent: false
+                            isPermanent: false,
+                            isOverlayPng: !!opts.overlayMode
                         };
 
                         // Kütüphaneye ekle (mükerrer isimleri filtrele)
@@ -229,13 +241,13 @@
                         this.savedBadges.unshift(badgeData);
                         this.saveBadgesToStorage();
                         this.renderLibraryGrid();
-                        this.addToCanvas(badgeData);
+                        this.addToCanvas(badgeData, opts);
                         resolve();
                     }).catch(() => {
-                        this._fallbackReadFile(file, cleanName).then(resolve);
+                        this._fallbackReadFile(file, cleanName, opts).then(resolve);
                     });
                 } else {
-                    this._fallbackReadFile(file, cleanName).then(resolve);
+                    this._fallbackReadFile(file, cleanName, opts).then(resolve);
                 }
             });
         },
@@ -260,14 +272,16 @@
             let aspect = badgeData.aspect || (natW / natH);
             if (!aspect || isNaN(aspect) || aspect <= 0) aspect = 1.0;
 
-            let targetW = opts.width || 180;
+            const isOverlayPng = !!(opts.overlayMode || badgeData.isOverlayPng || natW >= 400);
+            let targetW = opts.width || (isOverlayPng ? Math.max(220, Math.min(natW, Math.round(cW * 0.42))) : 180);
             let targetH = Math.round(targetW / aspect);
-            if (targetH > 220) {
-                targetH = 220;
+            const maxH = isOverlayPng ? Math.round(cH * 0.65) : 220;
+            if (targetH > maxH) {
+                targetH = maxH;
                 targetW = Math.round(targetH * aspect);
             }
-            if (targetW > Math.min(800, cW * 0.8)) {
-                targetW = Math.round(Math.min(800, cW * 0.8));
+            if (targetW > Math.min(1200, cW * 0.85)) {
+                targetW = Math.round(Math.min(1200, cW * 0.85));
                 targetH = Math.max(10, Math.round(targetW / aspect));
             }
 
@@ -408,6 +422,9 @@
                 if (activeTab && activeTab.dataset.tab !== 'callout') {
                     window.switchTab('callout');
                 }
+            }
+            if (window.ForegroundMask && typeof window.ForegroundMask.syncUI === 'function') {
+                window.ForegroundMask.syncUI();
             }
         },
 
@@ -1102,11 +1119,14 @@
         renderLibraryGrid: function() {
             const grid = document.getElementById('customBadgeSessionGrid');
             if (!grid) return;
+            const wrap = grid.closest('.custom-badge-library-wrap');
 
             if (this.savedBadges.length === 0) {
-                grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:10px; font-size:11px; color:#94a3b8;">Henüz yüklenmiş özel rozet yok.</div>';
+                grid.innerHTML = '';
+                if (wrap) wrap.style.display = 'none';
                 return;
             }
+            if (wrap) wrap.style.display = 'block';
 
             grid.innerHTML = this.savedBadges.map(badge => {
                 const isPerm = badge.isPermanent === true;

@@ -113,8 +113,11 @@
 
         /**
          * İhracat, baskı ve indirme işlemlerinde 3D sahneyi hedef çözünürlükte hazırlar
+         * @param {number} targetW
+         * @param {number} targetH
+         * @param {string} layerFilter 'all' | 'back' | 'front'
          */
-        prepareForExport: function(targetW, targetH) {
+        prepareForExport: function(targetW, targetH, layerFilter = 'all') {
             if (!window.ThreeDEngine || typeof window.ThreeDEngine.getExportContext !== 'function') return null;
             const ctx = window.ThreeDEngine.getExportContext();
             const {
@@ -134,7 +137,15 @@
                 return null;
             }
 
-            const hasVisible = elements.some(e => e.visible !== false);
+            const matchesFilter = (e) => {
+                if (!e || e.visible === false) return false;
+                if (e.wrap3DDepthSplit === true && (layerFilter === 'back' || layerFilter === 'front')) return true;
+                if (layerFilter === 'back') return e.behindMask === true;
+                if (layerFilter === 'front') return e.behindMask !== true;
+                return true;
+            };
+
+            const hasVisible = elements.some(matchesFilter);
             if (!hasVisible) return null;
 
             // Kılavuzları geçici olarak gizle
@@ -145,9 +156,12 @@
             if (sunGroup) sunGroup.visible = false;
             if (sunRayLine) sunRayLine.visible = false;
 
-            // Her ögenin görünürlük durumunu uygula
+            // Her ögenin görünürlük durumunu uygula (+ Seçili Alanı Sar derinlik bölmesi)
             elements.forEach(e => {
-                if (e.planeGroup) e.planeGroup.visible = (e.visible !== false);
+                if (e.planeGroup) e.planeGroup.visible = matchesFilter(e);
+                if (e.wrap3DDepthSplit === true && (layerFilter === 'back' || layerFilter === 'front') && typeof ctx.applyDepthSplitPass === 'function') {
+                    ctx.applyDepthSplitPass(e, layerFilter);
+                }
             });
 
             const prevPR = (typeof renderer.getPixelRatio === 'function') ? renderer.getPixelRatio() : 1;
@@ -171,6 +185,12 @@
                     renderer.setSize(curW, curH, false);
                     camera.aspect = curAspect;
                     camera.updateProjectionMatrix();
+                    elements.forEach(e => {
+                        if (e.wrap3DDepthSplit === true && typeof ctx.restoreDepthSplitPass === 'function') {
+                            ctx.restoreDepthSplitPass(e);
+                        }
+                        if (e.planeGroup) e.planeGroup.visible = (e.visible !== false);
+                    });
                     if (gridHelper) gridHelper.visible = !!(state.selected && prevGrid);
                     if (sunGroup) sunGroup.visible = !!(state.selected && prevSun);
                     if (sunRayLine) sunRayLine.visible = !!(state.selected && prevRay);
@@ -207,7 +227,7 @@
     // ThreeDEngine yüklendiyse metodları köprüle
     if (window.ThreeDEngine) {
         window.ThreeDEngine.bakeToCanvas = () => ThreeDExport.bakeToCanvas();
-        window.ThreeDEngine.prepareForExport = (w, h) => ThreeDExport.prepareForExport(w, h);
+        window.ThreeDEngine.prepareForExport = (w, h, lf) => ThreeDExport.prepareForExport(w, h, lf);
         window.ThreeDEngine.capture3DScreenshot = (fn) => ThreeDExport.capture3DScreenshot(fn);
     }
 })(window);

@@ -1,5 +1,6 @@
-// ========== FONTLAR ==========
+// ========== FONTLAR (SIL OFL 1.1 - Tam Türkçe Karakter Destekli) ==========
 const FONTS=[
+    // Kıvrımlı & Zarif (İmza & El Yazısı)
     {name:'Dancing Script',family:"'Dancing Script',cursive",cat:'Kıvrımlı & Zarif'},
     {name:'Great Vibes',family:"'Great Vibes',cursive",cat:'Kıvrımlı & Zarif'},
     {name:'Pacifico',family:"'Pacifico',cursive",cat:'Kıvrımlı & Zarif'},
@@ -16,10 +17,30 @@ const FONTS=[
     {name:'Berkshire Swash',family:"'Berkshire Swash',cursive",cat:'Kıvrımlı & Zarif'},
     {name:'Yesteryear',family:"'Yesteryear',cursive",cat:'Kıvrımlı & Zarif'},
     {name:'Caveat',family:"'Caveat',cursive",cat:'Kıvrımlı & Zarif'},
+    {name:'Pinyon Script',family:"'Pinyon Script',cursive",cat:'Kıvrımlı & Zarif'},
+    {name:'Corinthia',family:"'Corinthia',cursive",cat:'Kıvrımlı & Zarif'},
+    {name:'Beau Rivage',family:"'Beau Rivage',cursive",cat:'Kıvrımlı & Zarif'},
+    {name:'Imperial Script',family:"'Imperial Script',cursive",cat:'Kıvrımlı & Zarif'},
+    {name:'Italianno',family:"'Italianno',cursive",cat:'Kıvrımlı & Zarif'},
+    {name:'WindSong',family:"'WindSong',cursive",cat:'Kıvrımlı & Zarif'},
+    {name:'Ms Madi',family:"'Ms Madi',cursive",cat:'Kıvrımlı & Zarif'},
+    {name:'Bad Script',family:"'Bad Script',cursive",cat:'Kıvrımlı & Zarif'},
+
+    // Klasik & Lüks (Mimari & Editoryal Serif)
     {name:'Playfair Display',family:"'Playfair Display',serif",cat:'Klasik & Lüks'},
     {name:'Cormorant Garamond',family:"'Cormorant Garamond',serif",cat:'Klasik & Lüks'},
+    {name:'Cormorant SC',family:"'Cormorant SC',serif",cat:'Klasik & Lüks'},
     {name:'Cinzel',family:"'Cinzel',serif",cat:'Klasik & Lüks'},
     {name:'Cinzel Decorative',family:"'Cinzel Decorative',serif",cat:'Klasik & Lüks'},
+    {name:'Instrument Serif',family:"'Instrument Serif',serif",cat:'Klasik & Lüks'},
+    {name:'Fraunces',family:"'Fraunces',serif",cat:'Klasik & Lüks'},
+    {name:'DM Serif Display',family:"'DM Serif Display',serif",cat:'Klasik & Lüks'},
+    {name:'Libre Bodoni',family:"'Libre Bodoni',serif",cat:'Klasik & Lüks'},
+    {name:'Kalnia',family:"'Kalnia',serif",cat:'Klasik & Lüks'},
+    {name:'Forum',family:"'Forum',serif",cat:'Klasik & Lüks'},
+    {name:'Marcellus',family:"'Marcellus',serif",cat:'Klasik & Lüks'},
+    {name:'Gilda Display',family:"'Gilda Display',serif",cat:'Klasik & Lüks'},
+    {name:'Rozha One',family:"'Rozha One',serif",cat:'Klasik & Lüks'},
     {name:'Italiana',family:"'Italiana',serif",cat:'Klasik & Lüks'},
     {name:'Prata',family:"'Prata',serif",cat:'Klasik & Lüks'},
     {name:'Abril Fatface',family:"'Abril Fatface',cursive",cat:'Klasik & Lüks'},
@@ -27,17 +48,54 @@ const FONTS=[
     {name:'Libre Baskerville',family:"'Libre Baskerville',serif",cat:'Klasik & Lüks'},
     {name:'Lora',family:"'Lora',serif",cat:'Klasik & Lüks'},
     {name:'Merriweather',family:"'Merriweather',serif",cat:'Klasik & Lüks'},
+    {name:'Bodoni Moda',family:"'Bodoni Moda',serif",cat:'Klasik & Lüks'},
     {name:'Georgia',family:"Georgia,serif",cat:'Klasik & Lüks'},
+
+    // Modern Sans-Serif (Geometrik & Temiz Bilgi Satırları)
     {name:'Montserrat',family:"'Montserrat',sans-serif",cat:'Modern Sans-Serif'},
     {name:'Poppins',family:"'Poppins',sans-serif",cat:'Modern Sans-Serif'},
     {name:'Raleway',family:"'Raleway',sans-serif",cat:'Modern Sans-Serif'},
     {name:'Inter',family:"'Inter',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'Plus Jakarta Sans',family:"'Plus Jakarta Sans',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'Manrope',family:"'Manrope',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'DM Sans',family:"'DM Sans',sans-serif",cat:'Modern Sans-Serif'},
     {name:'Nunito',family:"'Nunito',sans-serif",cat:'Modern Sans-Serif'},
     {name:'Roboto',family:"'Roboto',sans-serif",cat:'Modern Sans-Serif'},
     {name:'Josefin Sans',family:"'Josefin Sans',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'Outfit',family:"'Outfit',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'Urbanist',family:"'Urbanist',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'Space Grotesk',family:"'Space Grotesk',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'Sora',family:"'Sora',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'Figtree',family:"'Figtree',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'Jost',family:"'Jost',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'Tenor Sans',family:"'Tenor Sans',sans-serif",cat:'Modern Sans-Serif'},
+    {name:'Rubik',family:"'Rubik',sans-serif",cat:'Modern Sans-Serif'},
+
+    // Bold & Dikkat Çekici (Güçlü Manşet & Afiş)
     {name:'Bebas Neue',family:"'Bebas Neue',sans-serif",cat:'Bold & Dikkat Çekici'},
     {name:'Oswald',family:"'Oswald',sans-serif",cat:'Bold & Dikkat Çekici'},
     {name:'Archivo Black',family:"'Archivo Black',sans-serif",cat:'Bold & Dikkat Çekici'},
+    {name:'Syne',family:"'Syne',sans-serif",cat:'Bold & Dikkat Çekici'},
     {name:'Shrikhand',family:"'Shrikhand',cursive",cat:'Bold & Dikkat Çekici'},
-    {name:'Amatic SC',family:"'Amatic SC',cursive",cat:'Dekoratif'}
+    {name:'Anton',family:"'Anton',sans-serif",cat:'Bold & Dikkat Çekici'},
+    {name:'Big Shoulders',family:"'Big Shoulders',sans-serif",cat:'Bold & Dikkat Çekici'},
+    {name:'Barlow Condensed',family:"'Barlow Condensed',sans-serif",cat:'Bold & Dikkat Çekici'},
+    {name:'Teko',family:"'Teko',sans-serif",cat:'Bold & Dikkat Çekici'},
+    {name:'Unbounded',family:"'Unbounded',sans-serif",cat:'Bold & Dikkat Çekici'},
+    {name:'Bricolage Grotesque',family:"'Bricolage Grotesque',sans-serif",cat:'Bold & Dikkat Çekici'},
+    {name:'Gloock',family:"'Gloock',serif",cat:'Bold & Dikkat Çekici'},
+    {name:'Alfa Slab One',family:"'Alfa Slab One',serif",cat:'Bold & Dikkat Çekici'},
+    {name:'Fjalla One',family:"'Fjalla One',sans-serif",cat:'Bold & Dikkat Çekici'},
+
+    // Dekoratif (Özel Vurgu, Stencil & Retro)
+    {name:'Amatic SC',family:"'Amatic SC',cursive",cat:'Dekoratif'},
+    {name:'Poiret One',family:"'Poiret One',sans-serif",cat:'Dekoratif'},
+    {name:'Limelight',family:"'Limelight',sans-serif",cat:'Dekoratif'},
+    {name:'Righteous',family:"'Righteous',sans-serif",cat:'Dekoratif'},
+    {name:'Chakra Petch',family:"'Chakra Petch',sans-serif",cat:'Dekoratif'},
+    {name:'Black Ops One',family:"'Black Ops One',system-ui",cat:'Dekoratif'},
+    {name:'Big Shoulders Stencil',family:"'Big Shoulders Stencil',sans-serif",cat:'Dekoratif'},
+    {name:'Bungee',family:"'Bungee',sans-serif",cat:'Dekoratif'},
+    {name:'Monoton',family:"'Monoton',sans-serif",cat:'Dekoratif'}
 ];
+if (typeof window !== 'undefined') window.FONTS = FONTS;

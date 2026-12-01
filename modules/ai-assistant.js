@@ -255,7 +255,7 @@
         // 11. Uygulama Araçları & Kullanım Adımları
         if (q.includes('fotoğraf') || q.includes('resim') || q.includes('çizim') || q.includes('saber') || q.includes('çıktı') || q.includes('indir') || q.includes('katman') || q.includes('nasıl')) {
             return `🛠️ <strong>EmlakStüdyom Hızlı Kullanım Adımları:</strong><br><br>` +
-                   `1. <strong>📸 Fotoğraf Yükle:</strong> Sol üstteki 'Fotoğraf Seç / Yükle' butonuyla ana görselinizi tuvale oturtun.<br>` +
+                   `1. <strong>📸 Fotoğraf Yükle:</strong> Sol üstteki 'Fotoğraf Seç' butonuyla ana görselinizi tuvale oturtun.<br>` +
                    `2. <strong>🤖 Metni Süz:</strong> İlan açıklamasını yapıştırıp 'Metni Süz'e basın; fiyat, m², ada/parsel ve hazır 5 grafik rozet anında üretilsin.<br>` +
                    `3. <strong>🎨 Şablon & Rozet:</strong> İlana en uygun şablonu ve rozetleri tek tıkla tuvale uygulayın.<br>` +
                    `4. <strong>⚡ Saber (Neon):</strong> Çizgi veya yazılara tıklayıp Saber parlaklığı verin.<br>` +
@@ -549,7 +549,7 @@
                             <div class="step-badge">1</div>
                             <div class="step-info">
                                 <h4>📸 Fotoğrafınızı Yükleyin</h4>
-                                <p>Sol paneldeki <strong>"Fotoğraf Seç / Yükle"</strong> butonuyla portföy fotoğrafınızı yükleyin. Zoom ve konum ayarlarıyla görseli tuvale oturtun.</p>
+                                <p>Sol paneldeki <strong>"Fotoğraf Seç"</strong> butonuyla portföy fotoğrafınızı yükleyin. Zoom ve konum ayarlarıyla görseli tuvale oturtun.</p>
                             </div>
                         </div>
 

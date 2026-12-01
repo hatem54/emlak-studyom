@@ -43,6 +43,7 @@
             this.polygonPoints = [];
             this._hudTimer = null;
             this._shortcutsBound = false;
+            this._smartCaptureMode = null; // null, 'new', 'append'
 
             // Geriye dönük uyumluluk yedekleri
             this._fallbackRadial = {
@@ -230,7 +231,19 @@
             this.notifyChange();
         }
 
+        _cleanupPendingSmartMasks(keepId) {
+            const before = this.masks.length;
+            this.masks = this.masks.filter(m => {
+                if (keepId && m.id === keepId) return true;
+                return !(m._isPendingSmartMask && !(m._pixelRev > 0));
+            });
+            if (this.masks.length !== before && this.selectedMaskId && !this.masks.some(m => m.id === this.selectedMaskId)) {
+                this.selectedMaskId = this.masks.length > 0 ? this.masks[this.masks.length - 1].id : null;
+            }
+        }
+
         selectMask(id) {
+            this._cleanupPendingSmartMasks(id);
             this.panelsCollapsed = false;
             this.selectedMaskId = id;
             const mask = this.masks.find(m => m.id === id);
@@ -240,8 +253,13 @@
             if (window.CloneStamp && window.CloneStamp.isActive) {
                 window.CloneStamp.deactivate();
             }
+            if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive() && typeof window.ForegroundMask.finishSelection === 'function') {
+                window.ForegroundMask.finishSelection();
+            }
 
-            this.isGuidesVisible = true;
+            const isPassiveSmartMask = !!(mask.type === 'brush' && mask.isSmartObject && !mask._isPendingSmartMask);
+            this._smartCaptureMode = null;
+            this.isGuidesVisible = !isPassiveSmartMask;
             this.showOverlay = true;
             mask.active = true;
             mask.showPin = true;
@@ -266,8 +284,9 @@
                 this.activeTool = 'linear';
                 this.activeMaskType = 'linear';
             } else if (mask.type === 'brush') {
-                this.activeTool = 'brush';
+                this.activeTool = isPassiveSmartMask ? null : 'brush';
                 this.activeMaskType = 'brush';
+                if (isPassiveSmartMask) mask.brushSubTool = null;
             } else if (mask.type.startsWith('ai_')) {
                 this.activeTool = 'ai';
                 this.activeMaskType = mask.type;
@@ -365,9 +384,71 @@
                 return;
             }
 
-            // 2. DİĞER TÜM ARAÇLARA TIKLANDIĞINDA KLONLAMA DAMGASINI DERHAL VE KESİNLİKLE KAPAT
+            // 2. DİĞER TÜM ARAÇLARA TIKLANDIĞINDA KLONLAMA DAMGASINI VE ÖN PLAN MASKESİ ARACINI KAPAT
             if (window.CloneStamp && window.CloneStamp.isActive) {
                 window.CloneStamp.deactivate();
+            }
+            if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive() && typeof window.ForegroundMask.finishSelection === 'function') {
+                window.ForegroundMask.finishSelection();
+            }
+
+            // 2B. AKILLI NESNE YAKALA (Her seferinde ayrı yeni düzenleme katmanı açar; seçim bitince araç kapanır)
+            if (type === 'smart_object') {
+                const curMask = this.getSelectedMask();
+                const isNewSmartArmed = !!(
+                    this.isGuidesVisible &&
+                    this.activeTool === 'brush' &&
+                    this._smartCaptureMode === 'new' &&
+                    curMask &&
+                    curMask.brushSubTool === 'smart_object'
+                );
+                if (isNewSmartArmed) {
+                    if (curMask && curMask._isPendingSmartMask && !(curMask._pixelRev > 0)) {
+                        this.deleteMask(curMask.id);
+                        this._smartCaptureMode = null;
+                        this.updateToolButtons();
+                        return;
+                    }
+                    this.finishSmartObjectCapture(curMask);
+                    return;
+                }
+
+                this._cleanupPendingSmartMasks();
+                this.panelsCollapsed = false;
+
+                this.addMask('brush');
+                const created = this.getSelectedMask();
+                if (created) {
+                    const smartCount = this.masks.filter(m => m.type === 'brush' && (m.isSmartObject || m.id === created.id)).length;
+                    created.name = 'Akıllı Nesne ' + smartCount;
+                    created.isSmartObject = true;
+                    created._isPendingSmartMask = true;
+                    created.brushSubTool = 'smart_object';
+                    created.brushMode = 'paint';
+                }
+
+                this._smartCaptureMode = 'new';
+                this.brushSubTool = 'smart_object';
+                this.isGuidesVisible = true;
+                this.activeTool = 'brush';
+                this.showGuides();
+                this.updatePanelsVisibility();
+                this.syncFromSelected();
+                this.renderLayersList();
+                this.renderSvg();
+                this.updateToolButtons();
+                this.notifyChange();
+
+                const activeAiCount = this.masks.filter(m => m.active && (m.type.startsWith('ai_') || m.type === 'brush')).length;
+                if (activeAiCount > 4 && typeof window.showToast === 'function') {
+                    window.showToast('GPU aynı anda en fazla 4 aktif yerel maske destekler. Eski bir katmanı gizleyebilir veya silebilirsiniz.', 'warning');
+                }
+                return;
+            }
+            this._cleanupPendingSmartMasks();
+            this._smartCaptureMode = null;
+            if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive() && typeof window.ForegroundMask.finishSelection === 'function') {
+                window.ForegroundMask.finishSelection();
             }
 
             // 3. SİLGİ (MAGIC ERASER)
@@ -409,7 +490,9 @@
             // Kapalıysa AÇ ve ekrandaki işaretçiyi görünür yap
             this.panelsCollapsed = false;
 
-            let mask = this.masks.find(m => m.type === type);
+            let mask = (type === 'brush')
+                ? this.masks.find(m => m.type === 'brush' && !m.isSmartObject)
+                : this.masks.find(m => m.type === type);
             if (!mask) {
                 this.addMask(type);
                 mask = this.getSelectedMask();
@@ -426,6 +509,8 @@
                 mask.showPin = true;
                 if (type === 'brush') {
                     mask.brushMode = 'paint';
+                    mask.brushSubTool = 'brush';
+                    this.brushSubTool = 'brush';
                 }
             }
 
@@ -482,12 +567,81 @@
         }
 
         hideGuides() {
+            this._cleanupPendingSmartMasks();
+            this.isGuidesVisible = false;
+            this.activeTool = null;
+            this._smartCaptureMode = null;
+            if (this.svgEl) this.svgEl.innerHTML = '';
+            this.updatePanelsVisibility();
+            this.updateToolButtons();
+            this.updateBrushModeButtons();
+            this.updateSvgPointerEvents();
+            this.renderLayersList();
+        }
+
+        finishSmartObjectCapture(mask) {
+            this.isDrawingSmartBox = false;
+            this.smartBoxStart = null;
+            this.smartBoxCurrent = null;
+            this._smartCaptureMode = null;
+            const targetMask = mask || this.getSelectedMask();
+            if (targetMask) {
+                targetMask._isPendingSmartMask = false;
+                targetMask.brushSubTool = null;
+            }
+            this.brushSubTool = 'brush';
             this.isGuidesVisible = false;
             this.activeTool = null;
             if (this.svgEl) this.svgEl.innerHTML = '';
+            this.updatePanelsVisibility();
+            this.syncFromSelected();
+            this.updateToolButtons();
+            this.updateBrushModeButtons();
+            this.updateSvgPointerEvents();
+            this.renderLayersList();
+        }
+
+        addSmartObjectToSelected() {
+            const mask = this.getSelectedMask();
+            if (!mask) return;
+            if (window.CloneStamp && window.CloneStamp.isActive) {
+                window.CloneStamp.deactivate();
+            }
+            if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive() && typeof window.ForegroundMask.finishSelection === 'function') {
+                window.ForegroundMask.finishSelection();
+            }
+
+            if (this.isGuidesVisible && this.activeTool === 'brush' && this._smartCaptureMode === 'append' && mask.brushSubTool === 'smart_object') {
+                this.finishSmartObjectCapture(mask);
+                return;
+            }
+
+            if (mask.type && mask.type.startsWith('ai_')) {
+                mask._editingBrush = true;
+            }
+            if (mask.type !== 'brush' && !(mask.type && mask.type.startsWith('ai_'))) {
+                return;
+            }
+
+            this.panelsCollapsed = false;
+            mask.active = true;
+            mask.showPin = true;
+            mask.brushSubTool = 'smart_object';
+            if (!mask.brushMode) mask.brushMode = 'paint';
+            this.brushSubTool = 'smart_object';
+            this._smartCaptureMode = 'append';
+            this.lassoPoints = [];
+            this.polygonPoints = [];
+            this.isDrawingSmartBox = false;
+            this.isGuidesVisible = true;
+            this.activeTool = 'brush';
+
+            this.updatePanelsVisibility();
+            this.updateBrushModeButtons();
             this.updateToolButtons();
             this.updateSvgPointerEvents();
             this.renderLayersList();
+            this.renderSvg();
         }
 
         showGuides() {
@@ -537,20 +691,47 @@
             const mask = this.getSelectedMask();
             const type = mask ? mask.type : null;
             const collapsed = !!this.panelsCollapsed;
+            const isAiEditingBrush = !!(type && type.startsWith('ai_') && mask._editingBrush);
 
             if (rCont) rCont.style.display = (type === 'radial' && !collapsed) ? 'block' : 'none';
             if (lCont) lCont.style.display = (type === 'linear' && !collapsed) ? 'block' : 'none';
-            if (aCont) aCont.style.display = (type && type.startsWith('ai_') && !collapsed) ? 'block' : 'none';
-            if (bCont) bCont.style.display = (type === 'brush' && !collapsed) ? 'block' : 'none';
+            if (aCont) aCont.style.display = (type && type.startsWith('ai_') && !isAiEditingBrush && !collapsed) ? 'block' : 'none';
+            if (bCont) bCont.style.display = ((type === 'brush' || isAiEditingBrush) && !collapsed) ? 'block' : 'none';
 
-            if (type === 'brush' && !collapsed) {
+            if ((type === 'brush' || isAiEditingBrush) && !collapsed) {
                 const isEraser = (this.activeTool === 'eraser');
                 if (eraserSec) eraserSec.style.display = isEraser ? 'block' : 'none';
                 if (colorAdj) colorAdj.style.display = isEraser ? 'none' : 'block';
+                const aiBackRow = document.getElementById('brushAiReturnRow');
+                if (aiBackRow) aiBackRow.style.display = isAiEditingBrush ? 'inline-flex' : 'none';
             }
 
             if (btnRad) btnRad.classList.toggle('active', type === 'radial' && !collapsed);
             if (btnLin) btnLin.classList.toggle('active', type === 'linear' && !collapsed);
+        }
+
+        isMaskRasterEditable(mask) {
+            return !!(mask && (mask.type === 'brush' || (mask.type && mask.type.startsWith('ai_') && mask._editingBrush)));
+        }
+
+        toggleAiBrushEdit(forceState) {
+            const mask = this.getSelectedMask();
+            if (!mask || !mask.type || !mask.type.startsWith('ai_')) return;
+            mask._editingBrush = (forceState !== undefined) ? !!forceState : !mask._editingBrush;
+            if (mask._editingBrush) {
+                this.ensureMaskCanvases(mask);
+                if (!mask.brushSubTool) mask.brushSubTool = 'smart_brush';
+                if (!mask.brushMode) mask.brushMode = 'paint';
+                if (!mask.brushSize) mask.brushSize = 40;
+                this.brushSubTool = mask.brushSubTool;
+                this.activeTool = 'brush';
+                this.isGuidesVisible = true;
+            }
+            this.updatePanelsVisibility();
+            this.syncFromSelected();
+            this.updateToolButtons();
+            this.updateSvgPointerEvents();
+            this.renderSvg();
         }
 
         updateToolButtons() {
@@ -567,6 +748,7 @@
             const statusText = document.getElementById('maskActiveStatusText');
 
             const isCloneActive = !!(window.CloneStamp && window.CloneStamp.isActive);
+            const smartObjBtn = document.getElementById('maskToolSmartObjectBtn');
             if (cloneBtn) cloneBtn.classList.toggle('active', isCloneActive);
 
             if (isCloneActive) {
@@ -574,6 +756,7 @@
                 if (linBtn) linBtn.classList.remove('active');
                 if (brushBtn) brushBtn.classList.remove('active');
                 if (eraserBtn) eraserBtn.classList.remove('active');
+                if (smartObjBtn) smartObjBtn.classList.remove('active');
                 if (skyBtn) skyBtn.classList.remove('active');
                 if (groundBtn) groundBtn.classList.remove('active');
                 if (subjectBtn) subjectBtn.classList.remove('active');
@@ -583,11 +766,15 @@
             }
 
             const mask = this.getSelectedMask();
+            const isEditableRaster = this.isMaskRasterEditable(mask);
+            const curSub = (mask && mask.brushSubTool) || this.brushSubTool;
+            const isBrushLayer = !!(mask && mask.type === 'brush');
 
             if (radBtn) radBtn.classList.toggle('active', !!(this.isGuidesVisible && mask && mask.type === 'radial'));
             if (linBtn) linBtn.classList.toggle('active', !!(this.isGuidesVisible && mask && mask.type === 'linear'));
-            if (brushBtn) brushBtn.classList.toggle('active', !!(this.isGuidesVisible && mask && mask.type === 'brush' && this.activeTool !== 'eraser'));
-            if (eraserBtn) eraserBtn.classList.toggle('active', !!(this.isGuidesVisible && mask && mask.type === 'brush' && this.activeTool === 'eraser'));
+            if (brushBtn) brushBtn.classList.toggle('active', !!(this.isGuidesVisible && isBrushLayer && !mask.isSmartObject && this.activeTool !== 'eraser' && curSub !== 'smart_object'));
+            if (smartObjBtn) smartObjBtn.classList.toggle('active', !!(this.isGuidesVisible && isBrushLayer && this.activeTool !== 'eraser' && curSub === 'smart_object' && this._smartCaptureMode !== 'append'));
+            if (eraserBtn) eraserBtn.classList.toggle('active', !!(this.isGuidesVisible && isBrushLayer && this.activeTool === 'eraser'));
             if (skyBtn) skyBtn.classList.toggle('active', !!(this.isGuidesVisible && mask && (mask.type === 'ai_sky' || mask.aiType === 'sky')));
             if (groundBtn) groundBtn.classList.toggle('active', !!(this.isGuidesVisible && mask && (mask.type === 'ai_ground' || mask.aiType === 'ground')));
             if (subjectBtn) subjectBtn.classList.toggle('active', !!(this.isGuidesVisible && mask && (mask.type === 'ai_subject' || mask.aiType === 'subject')));
@@ -600,9 +787,19 @@
                         statusText.innerHTML = `<b>${mask.name} Seçili:</b> Tuvalde elipsin herhangi bir yerinden tutarak taşıyın, sarı çubukla döndürün.`;
                     } else if (mask.type === 'linear') {
                         statusText.innerHTML = `<b>${mask.name} Seçili:</b> Tuvalde gradyan bandından tutarak taşıyın, uç noktalarla açısını ayarlayın.`;
-                    } else if (mask.type === 'brush') {
+                    } else if (isEditableRaster) {
                         if (this.activeTool === 'eraser') {
                             statusText.innerHTML = `<b>Sihirli Silgi:</b> Silmek istediğiniz nesneyi fırça, kement veya çokgenle boyayın, ardından Nesneyi Kaldır butonuna tıklayın.`;
+                        } else if (curSub === 'smart_object') {
+                            if (this._smartCaptureMode === 'append') {
+                                statusText.innerHTML = `<b>${mask.name} (${mask.brushMode === 'erase' ? 'Çıkar' : 'Ekle'}):</b> Bu katmana ${mask.brushMode === 'erase' ? 'çıkarmak' : 'eklemek'} istediğiniz nesneye tıklayın veya kutu çizin.`;
+                            } else {
+                                statusText.innerHTML = `<b>Nesne Yakala:</b> Yeni düzenleme için nesneye tıklayın veya kutu çizin; seçim bitince araç kapanır.`;
+                            }
+                        } else if (curSub === 'smart_brush') {
+                            statusText.innerHTML = `<b>Akıllı Fırça:</b> Nesne sınırlarına otomatik oturan akıllı fırçayla boyayın veya silin.`;
+                        } else if (curSub === 'edge_push') {
+                            statusText.innerHTML = `<b>Kenar İtme:</b> Kırmızı maske sınırını tutup içeri veya dışarı itin.`;
                         } else {
                             statusText.innerHTML = `<b>${mask.name} Seçili:</b> Tuval üzerinde fareyle boyayarak maske çizin veya silgiyle düzeltin.`;
                         }
@@ -621,10 +818,14 @@
             const mask = this.getSelectedMask();
             const isCloneActive = !!(window.CloneStamp && window.CloneStamp.isActive);
             this.svgEl.style.pointerEvents = (this.isGuidesVisible || isCloneActive) ? 'auto' : 'none';
+            const subTool = (mask && mask.brushSubTool) || this.brushSubTool || 'brush';
             if (isCloneActive) {
-                this.svgEl.style.cursor = 'none';
-            } else if (this.isGuidesVisible && mask && mask.type === 'brush') {
-                this.svgEl.style.cursor = 'none';
+                const cloneMode = window.CloneStamp ? window.CloneStamp.mode : 'brush';
+                const isClonePicking = !!(window.CloneStamp && window.CloneStamp.isPickingSource);
+                this.svgEl.style.cursor = (!isClonePicking && (cloneMode === 'lasso' || cloneMode === 'polygon')) ? 'default' : 'none';
+            } else if (this.isGuidesVisible && this.isMaskRasterEditable(mask)) {
+                const isBrushCursor = (subTool === 'brush' || subTool === 'smart_brush' || subTool === 'edge_push');
+                this.svgEl.style.cursor = isBrushCursor ? 'none' : 'default';
             } else {
                 this.svgEl.style.cursor = 'default';
             }
@@ -645,6 +846,10 @@
                 mask.showOverlay = !!value;
             } else {
                 mask.settings[param] = parseFloat(value);
+                if (['exposure', 'temp', 'highlights', 'shadows', 'saturate', 'sharpness', 'dehaze'].includes(param) && mask.showOverlay !== false) {
+                    mask.showOverlay = false;
+                    this.showOverlay = false;
+                }
             }
 
             this.syncFromSelected();
@@ -729,41 +934,75 @@
             const mask = this.getSelectedMask();
             if (mask) {
                 mask.showPin = (show !== undefined) ? show : (mask.showPin === false ? true : false);
-                const radTog = document.getElementById('mask_rad_pin_toggle');
-                const linTog = document.getElementById('mask_lin_pin_toggle');
-                if (radTog) radTog.checked = (mask.showPin !== false);
-                if (linTog) linTog.checked = (mask.showPin !== false);
+                this.syncOverlayAndInvertButtons(mask);
                 this.renderSvg();
             }
+        }
+
+        syncOverlayAndInvertButtons(mask) {
+            if (!mask) return;
+            const showOverlay = (mask.showOverlay !== false);
+            const isInverted = !!(mask.settings && mask.settings.invert);
+            const showPin = (mask.showPin !== false);
+
+            const radPinBtn = document.getElementById('mask_rad_pinBtn');
+            const linPinBtn = document.getElementById('mask_lin_pinBtn');
+            if (radPinBtn) radPinBtn.classList.toggle('active', showPin);
+            if (linPinBtn) linPinBtn.classList.toggle('active', showPin);
+
+            ['mask_rad_overlayBtn', 'mask_lin_overlayBtn', 'mask_ai_overlayBtn', 'mask_brush_overlayBtn'].forEach(id => {
+                const btn = document.getElementById(id);
+                if (btn) btn.classList.toggle('active', showOverlay);
+            });
+            ['mask_rad_invertBtn', 'mask_lin_invertBtn', 'mask_ai_invertBtn', 'mask_brush_invertBtn'].forEach(id => {
+                const btn = document.getElementById(id);
+                if (btn) btn.classList.toggle('active', isInverted);
+            });
+
+            const brushTitle = document.getElementById('brushMaskTitle');
+            if (brushTitle) {
+                brushTitle.textContent = (mask.type && mask.type.startsWith('ai_'))
+                    ? (mask.name + ' · Rötuş')
+                    : (mask.name || 'Fırça Maskesi');
+            }
+        }
+
+        toggleCurrentMaskOverlay(show) {
+            const mask = this.getSelectedMask();
+            if (!mask) return;
+            mask.showOverlay = (show !== undefined) ? !!show : (mask.showOverlay === false);
+            this.showOverlay = mask.showOverlay;
+            this.syncOverlayAndInvertButtons(mask);
+            this.notifyChange();
+        }
+
+        toggleCurrentMaskInvert() {
+            const mask = this.getSelectedMask();
+            if (!mask) return;
+            mask.settings.invert = !mask.settings.invert;
+            this.syncOverlayAndInvertButtons(mask);
+            this.renderSvg();
+            this.notifyChange();
         }
 
         toggleRadialOverlay(show) {
             const mask = this.getSelectedMask();
             if (mask && mask.type === 'radial') {
-                mask.showOverlay = (show !== undefined) ? show : !mask.showOverlay;
-                const toggle = document.getElementById('mask_rad_overlay');
-                if (toggle) toggle.checked = mask.showOverlay;
-                this.notifyChange();
+                this.toggleCurrentMaskOverlay(show);
             }
         }
 
         toggleLinearOverlay(show) {
             const mask = this.getSelectedMask();
             if (mask && mask.type === 'linear') {
-                mask.showOverlay = (show !== undefined) ? show : !mask.showOverlay;
-                const toggle = document.getElementById('mask_lin_overlay');
-                if (toggle) toggle.checked = mask.showOverlay;
-                this.notifyChange();
+                this.toggleCurrentMaskOverlay(show);
             }
         }
 
         toggleAiOverlay(show) {
             const mask = this.getSelectedMask();
             if (mask && mask.type.startsWith('ai_')) {
-                mask.showOverlay = (show !== undefined) ? show : !mask.showOverlay;
-                const toggle = document.getElementById('mask_ai_overlay');
-                if (toggle) toggle.checked = mask.showOverlay;
-                this.notifyChange();
+                this.toggleCurrentMaskOverlay(show);
             }
         }
 
@@ -850,7 +1089,7 @@
                 if (linPinTog) linPinTog.checked = (mask.showPin !== false);
                 const tog = document.getElementById('linearMaskToggle');
                 if (tog) tog.checked = !!mask.active;
-            } else if (mask.type.startsWith('ai_')) {
+            } else if (mask.type.startsWith('ai_') && !mask._editingBrush) {
                 setVal('mask_ai_amount', Math.round((s.amount !== undefined ? s.amount : 1.0) * 100), '%');
                 setVal('mask_ai_exp', Math.round(s.exposure * 100));
                 setVal('mask_ai_temp', Math.round(s.temp * 100));
@@ -865,7 +1104,7 @@
                 if (over) over.checked = !!mask.showOverlay;
                 const title = document.getElementById('aiMaskTitle');
                 if (title) title.textContent = mask.name;
-            } else if (mask.type === 'brush') {
+            } else if (mask.type === 'brush' || (mask.type.startsWith('ai_') && mask._editingBrush)) {
                 setVal('mask_brush_amount', Math.round((s.amount !== undefined ? s.amount : 1.0) * 100), '%');
                 setVal('mask_brush_exp', Math.round(s.exposure * 100));
                 setVal('mask_brush_temp', Math.round(s.temp * 100));
@@ -892,50 +1131,117 @@
 
                 this.updateBrushModeButtons();
             }
+
+            this.syncOverlayAndInvertButtons(mask);
         }
 
-        setBrushSubTool(tool) {
-            this.brushSubTool = tool || 'brush';
+        setBrushSubTool(tool, silent) {
+            if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive() && typeof window.ForegroundMask.finishSelection === 'function') {
+                window.ForegroundMask.finishSelection();
+            }
+            const nextTool = tool || 'brush';
             const mask = this.getSelectedMask();
-            if (mask) mask.brushSubTool = this.brushSubTool;
+
+            // Zaten aynı çizim aracı aktifken tekrar tıklanırsa çizim modunu kapat (paneli açık tut)
+            if (!silent && this.isGuidesVisible && this.activeTool === 'brush' && mask && mask.brushSubTool === nextTool && this._smartCaptureMode !== 'append') {
+                this.isGuidesVisible = false;
+                this.activeTool = null;
+                this._smartCaptureMode = null;
+                mask.brushSubTool = null;
+                this.lassoPoints = [];
+                this.polygonPoints = [];
+                this.isDrawingSmartBox = false;
+                this.updateBrushModeButtons();
+                this.updateToolButtons();
+                this.updateSvgPointerEvents();
+                this.renderSvg();
+                return;
+            }
+
+            this.brushSubTool = nextTool;
+            if (mask) {
+                mask.brushSubTool = this.brushSubTool;
+                if (!silent) {
+                    mask.active = true;
+                    mask.showPin = true;
+                }
+            }
+            if (!silent) {
+                this._smartCaptureMode = (this.brushSubTool === 'smart_object') ? 'append' : null;
+                this.isGuidesVisible = true;
+                this.activeTool = 'brush';
+            }
             this.lassoPoints = [];
             this.polygonPoints = [];
+            this.isDrawingSmartBox = false;
             this.updateBrushModeButtons();
+            this.updateToolButtons();
+            this.updateSvgPointerEvents();
             this.renderSvg();
         }
 
         setBrushMode(mode) {
             const mask = this.getSelectedMask();
-            if (mask) {
-                mask.brushMode = mode;
-                this.updateBrushModeButtons();
-                this.renderSvg();
+            if (!mask) return;
+            if (window.CloneStamp && window.CloneStamp.isActive) {
+                window.CloneStamp.deactivate();
             }
+            if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive() && typeof window.ForegroundMask.finishSelection === 'function') {
+                window.ForegroundMask.finishSelection();
+            }
+
+            mask.brushMode = mode;
+            mask.active = true;
+            mask.showPin = true;
+
+            // Çizim aracı kapalıysa veya Nesne Yakala sonrası Çıkar seçildiyse Fırça'yı otomatik aç
+            if (!this.isGuidesVisible || this.activeTool !== 'brush' || !mask.brushSubTool || (mode === 'erase' && mask.brushSubTool === 'smart_object')) {
+                mask.brushSubTool = 'brush';
+                this.brushSubTool = 'brush';
+                this._smartCaptureMode = null;
+                this.isGuidesVisible = true;
+                this.activeTool = 'brush';
+                this.lassoPoints = [];
+                this.polygonPoints = [];
+                this.isDrawingSmartBox = false;
+            }
+
+            this.updateBrushModeButtons();
+            this.updateToolButtons();
+            this.updateSvgPointerEvents();
+            this.renderSvg();
         }
 
         updateBrushModeButtons() {
             const mask = this.getSelectedMask();
             const mode = (mask && mask.brushMode) ? mask.brushMode : 'paint';
-            const subTool = (mask && mask.brushSubTool) ? mask.brushSubTool : (this.brushSubTool || 'brush');
+            const subTool = (mask && mask.brushSubTool) ? mask.brushSubTool : null;
+            const isDrawingActive = !!(this.isGuidesVisible && this.activeTool !== 'eraser');
 
-            // Boya vs Silgi Butonları
+            // Ekle vs Çıkar Butonları
             const pBtn = document.getElementById('brushModePaintBtn');
             const eBtn = document.getElementById('brushModeEraseBtn');
             if (pBtn) pBtn.classList.toggle('active', mode === 'paint');
             if (eBtn) eBtn.classList.toggle('active', mode === 'erase');
 
-            // Fırça, Kement, Çokgen Alt Araç Butonları
+            // Alt Araç Butonları (Yalnızca aktif çizim/yakalama açıkken vurgulanır)
             const bBtn = document.getElementById('brushToolBrushBtn');
+            const sbBtn = document.getElementById('brushToolSmartBrushBtn');
+            const soBtn = document.getElementById('brushToolSmartObjBtn');
             const lBtn = document.getElementById('brushToolLassoBtn');
             const polyBtn = document.getElementById('brushToolPolyBtn');
-            if (bBtn) bBtn.classList.toggle('active', subTool === 'brush');
-            if (lBtn) lBtn.classList.toggle('active', subTool === 'lasso');
-            if (polyBtn) polyBtn.classList.toggle('active', subTool === 'polygon');
+            const epBtn = document.getElementById('brushToolEdgePushBtn');
+            if (bBtn) bBtn.classList.toggle('active', isDrawingActive && subTool === 'brush');
+            if (sbBtn) sbBtn.classList.toggle('active', isDrawingActive && subTool === 'smart_brush');
+            if (soBtn) soBtn.classList.toggle('active', isDrawingActive && subTool === 'smart_object' && this._smartCaptureMode === 'append');
+            if (lBtn) lBtn.classList.toggle('active', isDrawingActive && subTool === 'lasso');
+            if (polyBtn) polyBtn.classList.toggle('active', isDrawingActive && subTool === 'polygon');
+            if (epBtn) epBtn.classList.toggle('active', isDrawingActive && subTool === 'edge_push');
         }
 
         adjustBrushParam(param, delta) {
             const mask = this.getSelectedMask();
-            if (!mask || mask.type !== 'brush') return;
+            if (!this.isMaskRasterEditable(mask)) return;
 
             if (param === 'size') {
                 const cur = mask.brushSize || 40;
@@ -1023,6 +1329,7 @@
                 ctx.drawImage(raw, 0, 0);
                 ctx.filter = 'none';
             }
+            mask._pixelRev = (mask._pixelRev || 0) + 1;
         }
 
         updateBrushParam(param, val) {
@@ -1032,6 +1339,9 @@
                 mask.brushSize = val;
             } else if (param === 'feather') {
                 mask.brushFeather = val;
+                if (mask.rawMaskCanvas) {
+                    this.applyFeatherToMask(mask);
+                }
                 this.notifyChange();
             }
             this.renderSvg();
@@ -1040,8 +1350,7 @@
         toggleBrushOverlay(checked) {
             const mask = this.getSelectedMask();
             if (!mask) return;
-            mask.showOverlay = !!checked;
-            this.notifyChange();
+            this.toggleCurrentMaskOverlay(checked !== undefined ? !!checked : undefined);
         }
 
         clearCurrentBrushMask() {
@@ -1055,6 +1364,7 @@
                 const ctx = mask.aiMaskCanvas.getContext('2d');
                 ctx.clearRect(0, 0, mask.aiMaskCanvas.width, mask.aiMaskCanvas.height);
             }
+            mask._pixelRev = (mask._pixelRev || 0) + 1;
             this.notifyChange();
             this.renderSvg();
             this.showCanvasHud('Çizimler Temizlendi');
@@ -1127,6 +1437,7 @@
 
                 tCtx.restore();
             });
+            mask._pixelRev = (mask._pixelRev || 0) + 1;
         }
 
         /**
@@ -1172,6 +1483,7 @@
                     actx.drawImage(raw, 0, 0);
                 }
             }
+            mask._pixelRev = (mask._pixelRev || 0) + 1;
             this.notifyChange();
             this.renderSvg();
         }
@@ -1194,12 +1506,15 @@
         // ====================================================================
         renderLayersList() {
             const listEl = document.getElementById('maskLayersList');
+            const containerEl = document.getElementById('maskLayersContainer');
             if (!listEl) return;
 
             if (this.masks.length === 0) {
-                listEl.innerHTML = '<div class="mask-layers-empty">Henüz maske eklenmedi. Yukarıdaki butonlardan ekleyebilirsiniz.</div>';
+                if (containerEl) containerEl.style.display = 'none';
+                listEl.innerHTML = '';
                 return;
             }
+            if (containerEl) containerEl.style.display = 'block';
 
             let html = '';
             this.masks.forEach(mask => {
@@ -1241,6 +1556,9 @@
             if (window.CloneStamp && window.CloneStamp.isActive) {
                 window.CloneStamp.deactivate();
             }
+            if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive() && typeof window.ForegroundMask.finishSelection === 'function') {
+                window.ForegroundMask.finishSelection();
+            }
 
             const sourceImg = window._globalNativeImg ||
                               (document.getElementById('photo-layer') && document.getElementById('photo-layer')._nativeImg) ||
@@ -1258,12 +1576,15 @@
             const existing = this.masks.find(m => m.type === ('ai_' + aiType) || m.aiType === aiType);
             if (existing) {
                 existing.active = true;
+                existing._editingBrush = false;
+                this.panelsCollapsed = false;
                 this.selectMask(existing.id);
                 return;
             }
 
             let canvas = null;
             let name = 'AI Seçimi';
+            const useRealAi = (aiType === 'subject' || aiType === 'person') && window.PhotoMaskSmartTools && typeof window.PhotoMaskSmartTools.runAiAutoMask === 'function';
 
             if (aiType === 'sky') {
                 canvas = this.detectSkyMask(sourceImg);
@@ -1272,14 +1593,24 @@
                 canvas = this.detectGroundMask(sourceImg);
                 name = 'Zemin / Bahçe';
             } else if (aiType === 'subject') {
-                canvas = this.detectSubjectMask(sourceImg);
                 name = 'Ana Öge';
+                canvas = useRealAi ? null : this.detectSubjectMask(sourceImg);
             } else if (aiType === 'person') {
-                canvas = this.detectPersonMask(sourceImg);
                 name = 'Kişi';
+                canvas = useRealAi ? null : this.detectPersonMask(sourceImg);
             }
 
-            if (!canvas) return;
+            if (!canvas) {
+                const cContainer = document.getElementById('canvas-container');
+                canvas = document.createElement('canvas');
+                canvas.width = cContainer ? (parseInt(cContainer.style.width, 10) || cContainer.offsetWidth || 1920) : 1920;
+                canvas.height = cContainer ? (parseInt(cContainer.style.height, 10) || cContainer.offsetHeight || 1080) : 1080;
+            }
+
+            const rawCanvas = document.createElement('canvas');
+            rawCanvas.width = canvas.width;
+            rawCanvas.height = canvas.height;
+            rawCanvas.getContext('2d').drawImage(canvas, 0, 0);
 
             const id = 'ai_' + aiType + '_' + Date.now();
             const newMask = {
@@ -1290,6 +1621,11 @@
                 active: true,
                 showOverlay: true,
                 aiMaskCanvas: canvas,
+                rawMaskCanvas: rawCanvas,
+                brushMode: 'paint',
+                brushSubTool: 'smart_brush',
+                brushSize: 40,
+                brushFeather: 0,
                 settings: {
                     exposure: 0,
                     temp: 0,
@@ -1301,10 +1637,29 @@
                 }
             };
 
+            this.panelsCollapsed = false;
             this.masks.push(newMask);
             this.selectMask(newMask.id);
             this.renderLayersList();
             this.notifyChange();
+
+            if (useRealAi) {
+                window.PhotoMaskSmartTools.runAiAutoMask(this, newMask, aiType).then((ok) => {
+                    if (!ok && this.masks.includes(newMask)) {
+                        const fallback = (aiType === 'person') ? this.detectPersonMask(sourceImg) : this.detectSubjectMask(sourceImg);
+                        if (fallback) {
+                            newMask.aiMaskCanvas = fallback;
+                            const rawFb = document.createElement('canvas');
+                            rawFb.width = fallback.width;
+                            rawFb.height = fallback.height;
+                            rawFb.getContext('2d').drawImage(fallback, 0, 0);
+                            newMask.rawMaskCanvas = rawFb;
+                            newMask._pixelRev = (newMask._pixelRev || 0) + 1;
+                            this.notifyChange();
+                        }
+                    }
+                });
+            }
         }
 
         redetectCurrentAiMask() {
@@ -1318,12 +1673,49 @@
             }
             if (!sourceImg) return;
 
-            if (mask.aiType === 'sky') mask.aiMaskCanvas = this.detectSkyMask(sourceImg);
-            else if (mask.aiType === 'ground') mask.aiMaskCanvas = this.detectGroundMask(sourceImg);
-            else if (mask.aiType === 'subject') mask.aiMaskCanvas = this.detectSubjectMask(sourceImg);
-            else if (mask.aiType === 'person') mask.aiMaskCanvas = this.detectPersonMask(sourceImg);
+            if (mask.aiType === 'sky') {
+                mask.aiMaskCanvas = this.detectSkyMask(sourceImg);
+            } else if (mask.aiType === 'ground') {
+                mask.aiMaskCanvas = this.detectGroundMask(sourceImg);
+            } else if ((mask.aiType === 'subject' || mask.aiType === 'person') && window.PhotoMaskSmartTools && typeof window.PhotoMaskSmartTools.runAiAutoMask === 'function') {
+                window.PhotoMaskSmartTools.runAiAutoMask(this, mask, mask.aiType).then((ok) => {
+                    if (!ok && this.masks.includes(mask)) {
+                        mask.aiMaskCanvas = (mask.aiType === 'person') ? this.detectPersonMask(sourceImg) : this.detectSubjectMask(sourceImg);
+                        this.notifyChange();
+                    }
+                });
+                return;
+            } else if (mask.aiType === 'subject') {
+                mask.aiMaskCanvas = this.detectSubjectMask(sourceImg);
+            } else if (mask.aiType === 'person') {
+                mask.aiMaskCanvas = this.detectPersonMask(sourceImg);
+            }
 
+            if (mask.aiMaskCanvas) {
+                const raw = document.createElement('canvas');
+                raw.width = mask.aiMaskCanvas.width;
+                raw.height = mask.aiMaskCanvas.height;
+                raw.getContext('2d').drawImage(mask.aiMaskCanvas, 0, 0);
+                mask.rawMaskCanvas = raw;
+            }
+            mask._pixelRev = (mask._pixelRev || 0) + 1;
             this.notifyChange();
+        }
+
+        fillCurrentMaskHoles() {
+            const mask = this.getSelectedMask();
+            if (!mask || !window.PhotoMaskSmartTools) return;
+            if (!window.PhotoMaskSmartTools.fillMaskHoles(this, mask) && typeof window.showToast === 'function') {
+                window.showToast('Maske içinde doldurulacak kapalı boşluk bulunamadı.', 'info');
+            }
+        }
+
+        importFromForegroundMask() {
+            if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive() && typeof window.ForegroundMask.finishSelection === 'function') {
+                window.ForegroundMask.finishSelection();
+            }
+            if (!window.PhotoMaskSmartTools || typeof window.PhotoMaskSmartTools.importFromForegroundMask !== 'function') return;
+            window.PhotoMaskSmartTools.importFromForegroundMask(this);
         }
 
         // ====================================================================
@@ -1654,7 +2046,7 @@
             const outImgData = outCtx.createImageData(width, height);
             const outData = outImgData.data;
 
-            const radius = 6;
+            const radius = 4;
             for (let y = 0; y < height; y++) {
                 for (let x = 0; x < width; x++) {
                     let maxVal = 0;
@@ -1663,12 +2055,12 @@
                     const startX = Math.max(0, x - radius);
                     const endX = Math.min(width - 1, x + radius);
 
-                    for (let ny = startY; ny <= endY; ny += 2) {
-                        for (let nx = startX; nx <= endX; nx += 2) {
+                    for (let ny = startY; ny <= endY; ny++) {
+                        for (let nx = startX; nx <= endX; nx++) {
                             if (rawSkin[ny * width + nx] > 0) {
                                 const dist = Math.hypot(x - nx, y - ny);
                                 if (dist <= radius) {
-                                    maxVal = Math.max(maxVal, 255 - Math.round(dist * 20));
+                                    maxVal = Math.max(maxVal, 255 - Math.round(dist * 35));
                                 }
                             }
                         }
@@ -1705,7 +2097,7 @@
         }
 
         getActiveAiMasks() {
-            return this.masks.filter(m => m.active && (m.type.startsWith('ai_') || m.type === 'brush')).map(m => ({
+            return this.masks.filter(m => m.active && (m.type.startsWith('ai_') || m.type === 'brush') && m.aiMaskCanvas).map(m => ({
                 ...m.settings,
                 active: true,
                 type: m.type,
@@ -1736,6 +2128,11 @@
             const first = activeAi[0].aiMaskCanvas;
             const w = first.width;
             const h = first.height;
+            const canCache = activeAi.slice(0, 4).every(m => (m._pixelRev || 0) > 0);
+            const cacheKey = w + 'x' + h + '|' + activeAi.slice(0, 4).map(m => m.id + ':' + (m._pixelRev || 0)).join(',');
+            if (canCache && this._cachedCompositeKey === cacheKey && this._cachedCompositeBuffer && this._cachedCompositeBuffer.width === w && this._cachedCompositeBuffer.height === h) {
+                return this._cachedCompositeBuffer;
+            }
             const buffer = new Uint8Array(w * h * 4);
 
             for (let k = 0; k < Math.min(4, activeAi.length); k++) {
@@ -1745,7 +2142,15 @@
                     buffer[i * 4 + k] = mData[i * 4 + 3];
                 }
             }
-            return { width: w, height: h, data: buffer };
+            const result = { width: w, height: h, data: buffer };
+            if (canCache) {
+                this._cachedCompositeKey = cacheKey;
+                this._cachedCompositeBuffer = result;
+            } else {
+                this._cachedCompositeKey = null;
+                this._cachedCompositeBuffer = null;
+            }
+            return result;
         }
 
         getCompositeAiCanvas() {
@@ -1828,16 +2233,16 @@
             // Fırça hover takibi (tuval üzerinde gezinirken fırça dairesi çizimi)
             this.svgEl.addEventListener('mousemove', (e) => {
                 const mask = this.getSelectedMask();
-                if (this.isGuidesVisible && mask && mask.type === 'brush') {
+                if (this.isGuidesVisible && this.isMaskRasterEditable(mask)) {
                     this.lastHoverPos = this.getNormalizedCoords(e);
-                    if (!this.isPaintingBrush) {
+                    if (!this.isPaintingBrush && !this.isPaintingSmartBrush && !this.isPushingEdge && !this.isDrawingSmartBox) {
                         this.renderSvg();
                     }
                 }
             });
             this.svgEl.addEventListener('mouseleave', () => {
                 const mask = this.getSelectedMask();
-                if (this.isGuidesVisible && mask && mask.type === 'brush' && !this.isPaintingBrush && !this.isDrawingLasso) {
+                if (this.isGuidesVisible && this.isMaskRasterEditable(mask) && !this.isPaintingBrush && !this.isPaintingSmartBrush && !this.isPushingEdge && !this.isDrawingLasso && !this.isDrawingSmartBox) {
                     this.lastHoverPos = null;
                     this.renderSvg();
                 }
@@ -1846,7 +2251,7 @@
             // Çift tıklama: Çokgen çizimini anında kapatır ve fırça moduna döner
             this.svgEl.addEventListener('dblclick', (e) => {
                 const mask = this.getSelectedMask();
-                if (this.isGuidesVisible && mask && mask.type === 'brush') {
+                if (this.isGuidesVisible && this.isMaskRasterEditable(mask)) {
                     const subTool = mask.brushSubTool || this.brushSubTool || 'brush';
                     if (subTool === 'polygon' && this.polygonPoints.length >= 3) {
                         e.preventDefault();
@@ -1859,7 +2264,7 @@
             // Fare Tekerleği ile Tuvalde Fırça Boyutu Ayarlama (Alt tuşuna gerek kalmadan)
             this.svgEl.addEventListener('wheel', (e) => {
                 const mask = this.getSelectedMask();
-                if (this.isGuidesVisible && mask && mask.type === 'brush') {
+                if (this.isGuidesVisible && this.isMaskRasterEditable(mask)) {
                     if (e.ctrlKey) return; // Ctrl + tekerlek genel sayfa/tuval zoom'u için serbest bırakılır
                     e.preventDefault();
                     e.stopPropagation();
@@ -1876,7 +2281,15 @@
                         return;
                     }
                     const mask = this.getSelectedMask();
-                    if (!this.isGuidesVisible || !mask || mask.type !== 'brush') {
+                    if (e.key && e.key.toLowerCase() === 'q' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                        const fgActive = window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive();
+                        if (!fgActive && mask && !this.panelsCollapsed) {
+                            e.preventDefault();
+                            this.toggleCurrentMaskOverlay();
+                            return;
+                        }
+                    }
+                    if (!this.isGuidesVisible || !this.isMaskRasterEditable(mask)) {
                         return;
                     }
                     const subTool = mask.brushSubTool || this.brushSubTool || 'brush';
@@ -1958,13 +2371,40 @@
                 return;
             }
 
-            // 2. Fırça / Kement / Çokgen Maskesi Etkileşimi
-            if (this.activeTool === 'brush' || (selMask && selMask.type === 'brush')) {
+            // 2. Fırça / Akıllı Fırça / Nesne Yakala / Kenar İtme / Kement / Çokgen Maskesi Etkileşimi
+            if (this.activeTool === 'brush' || this.isMaskRasterEditable(selMask)) {
                 if (e.stopPropagation) e.stopPropagation();
                 if (e.preventDefault) e.preventDefault();
                 const subTool = (selMask && selMask.brushSubTool) ? selMask.brushSubTool : (this.brushSubTool || 'brush');
 
-                if (subTool === 'brush') {
+                if (subTool === 'smart_object') {
+                    this.isDrawingSmartBox = true;
+                    this.smartBoxStart = { x: pos.x, y: pos.y };
+                    this.smartBoxCurrent = { x: pos.x, y: pos.y };
+                    this.lastHoverPos = { x: pos.x, y: pos.y };
+                    this.renderSvg();
+                    return;
+                } else if (subTool === 'smart_brush' && window.PhotoMaskSmartTools) {
+                    this.isPaintingSmartBrush = true;
+                    this._smartPalette = [];
+                    this.lastBrushPt = { x: pos.x, y: pos.y };
+                    this.lastHoverPos = { x: pos.x, y: pos.y };
+                    if (!this.containerEl) this.containerEl = document.getElementById('canvas-container');
+                    const rect = this.containerEl ? this.containerEl.getBoundingClientRect() : null;
+                    const rw = (rect && rect.width > 0) ? rect.width : 800;
+                    const rh = (rect && rect.height > 0) ? rect.height : 600;
+                    if (window.PhotoMaskSmartTools.paintSmartBrush(this, selMask, pos.x, pos.y, rw, rh, this._smartPalette)) {
+                        this.notifyChange();
+                    }
+                    this.renderSvg();
+                    return;
+                } else if (subTool === 'edge_push' && window.PhotoMaskSmartTools) {
+                    this.isPushingEdge = true;
+                    this.lastBrushPt = { x: pos.x, y: pos.y };
+                    this.lastHoverPos = { x: pos.x, y: pos.y };
+                    this.renderSvg();
+                    return;
+                } else if (subTool === 'brush') {
                     this.isPaintingBrush = true;
                     this.lastBrushPt = { x: pos.x, y: pos.y };
                     this.lastHoverPos = { x: pos.x, y: pos.y };
@@ -2099,6 +2539,67 @@
             const pos = this.getNormalizedCoords(e);
             this.lastHoverPos = pos;
 
+            if (this.isDrawingSmartBox) {
+                if (e.preventDefault) e.preventDefault();
+                this.smartBoxCurrent = { x: pos.x, y: pos.y };
+                this.renderSvg();
+                return;
+            }
+
+            if (this.isPaintingSmartBrush && window.PhotoMaskSmartTools) {
+                if (e.preventDefault) e.preventDefault();
+                const selM = this.getSelectedMask();
+                if (!this.containerEl) this.containerEl = document.getElementById('canvas-container');
+                const rect = this.containerEl ? this.containerEl.getBoundingClientRect() : null;
+                const rw = (rect && rect.width > 0) ? rect.width : 800;
+                const rh = (rect && rect.height > 0) ? rect.height : 600;
+                const p0 = this.lastBrushPt || pos;
+                const distPx = Math.hypot((pos.x - p0.x) * rw, (pos.y - p0.y) * rh);
+                const stepSize = Math.max(8, ((selM && selM.brushSize) || 40) * 0.35);
+                const steps = Math.min(8, Math.max(1, Math.ceil(distPx / stepSize)));
+                let anyChanged = false;
+                for (let s = 1; s <= steps; s++) {
+                    const t = s / steps;
+                    if (window.PhotoMaskSmartTools.paintSmartBrush(this, selM, p0.x + (pos.x - p0.x) * t, p0.y + (pos.y - p0.y) * t, rw, rh, this._smartPalette)) {
+                        anyChanged = true;
+                    }
+                }
+                this.lastBrushPt = { x: pos.x, y: pos.y };
+                if (anyChanged && !this._brushRafPending) {
+                    this._brushRafPending = true;
+                    requestAnimationFrame(() => {
+                        this._brushRafPending = false;
+                        this.notifyChange();
+                        this.renderSvg();
+                    });
+                } else {
+                    this.renderSvg();
+                }
+                return;
+            }
+
+            if (this.isPushingEdge && window.PhotoMaskSmartTools) {
+                if (e.preventDefault) e.preventDefault();
+                const selM = this.getSelectedMask();
+                if (!this.containerEl) this.containerEl = document.getElementById('canvas-container');
+                const rect = this.containerEl ? this.containerEl.getBoundingClientRect() : null;
+                const rw = (rect && rect.width > 0) ? rect.width : 800;
+                const p0 = this.lastBrushPt || pos;
+                const changed = window.PhotoMaskSmartTools.pushMaskEdge(this, selM, p0.x, p0.y, pos.x, pos.y, rw);
+                this.lastBrushPt = { x: pos.x, y: pos.y };
+                if (changed && !this._brushRafPending) {
+                    this._brushRafPending = true;
+                    requestAnimationFrame(() => {
+                        this._brushRafPending = false;
+                        this.notifyChange();
+                        this.renderSvg();
+                    });
+                } else {
+                    this.renderSvg();
+                }
+                return;
+            }
+
             if (this.isPaintingBrush) {
                 if (e.preventDefault) e.preventDefault();
                 const p0 = this.lastBrushPt || pos;
@@ -2125,7 +2626,7 @@
             }
 
             const selMask = this.getSelectedMask();
-            if (this.isGuidesVisible && selMask && selMask.type === 'brush') {
+            if (this.isGuidesVisible && selMask && this.isMaskRasterEditable(selMask)) {
                 const subTool = (selMask && selMask.brushSubTool) ? selMask.brushSubTool : (this.brushSubTool || 'brush');
                 if (subTool === 'polygon' && this.polygonPoints.length > 0) {
                     this.renderSvg();
@@ -2210,6 +2711,34 @@
             window.removeEventListener('mouseup', this.onPointerUp);
             window.removeEventListener('touchmove', this.onPointerMove);
             window.removeEventListener('touchend', this.onPointerUp);
+
+            if (this.isDrawingSmartBox) {
+                this.isDrawingSmartBox = false;
+                const b0 = this.smartBoxStart;
+                const b1 = this.smartBoxCurrent || b0;
+                this.smartBoxStart = null;
+                this.smartBoxCurrent = null;
+                const mask = this.getSelectedMask();
+                if (!this.containerEl) this.containerEl = document.getElementById('canvas-container');
+                const rect = this.containerEl ? this.containerEl.getBoundingClientRect() : null;
+                const rw = (rect && rect.width > 0) ? rect.width : 800;
+                const rh = (rect && rect.height > 0) ? rect.height : 600;
+                this.renderSvg();
+                if (b0 && b1 && mask && window.PhotoMaskSmartTools) {
+                    window.PhotoMaskSmartTools.runSmartObjectAtBox(this, mask, b0, b1, rw, rh);
+                }
+                return;
+            }
+
+            if (this.isPaintingSmartBrush || this.isPushingEdge) {
+                this.isPaintingSmartBrush = false;
+                this.isPushingEdge = false;
+                this._smartPalette = null;
+                this.lastBrushPt = null;
+                this.notifyChange();
+                this.renderSvg();
+                return;
+            }
 
             if (this.isPaintingBrush) {
                 this.isPaintingBrush = false;
@@ -2445,8 +2974,8 @@
                 `;
             }
 
-            // 3. FIRÇA, KEMENT & ÇOKGEN MASKE SVG İŞARETÇİSİ
-            else if (mask.type === 'brush') {
+            // 3. FIRÇA, AKILLI FIRÇA, NESNE YAKALA, KENAR İTME, KEMENT & ÇOKGEN MASKE SVG İŞARETÇİSİ
+            else if (this.isMaskRasterEditable(mask)) {
                 if (!this.containerEl) this.containerEl = document.getElementById('canvas-container');
                 const rect = this.containerEl ? this.containerEl.getBoundingClientRect() : null;
                 const rw = (rect && rect.width > 0) ? rect.width : 800;
@@ -2454,7 +2983,18 @@
                 const hover = this.lastHoverPos;
                 const mode = mask.brushMode || 'paint';
                 const subTool = mask.brushSubTool || this.brushSubTool || 'brush';
-                const mainColor = mode === 'erase' ? '#ef4444' : (subTool === 'lasso' ? '#a855f7' : (subTool === 'polygon' ? '#0284c7' : '#10b981'));
+                const mainColor = mode === 'erase' ? '#ef4444' : (subTool === 'lasso' ? '#a855f7' : ((subTool === 'polygon' || subTool === 'smart_object' || subTool === 'smart_brush') ? '#0284c7' : (subTool === 'edge_push' ? '#f59e0b' : '#10b981')));
+
+                // 0. NESNE YAKALA KUTUSU (SMART OBJECT BOX)
+                if (subTool === 'smart_object' && this.isDrawingSmartBox && this.smartBoxStart && this.smartBoxCurrent) {
+                    const bx = Math.min(this.smartBoxStart.x, this.smartBoxCurrent.x) * 1000;
+                    const by = Math.min(this.smartBoxStart.y, this.smartBoxCurrent.y) * 1000;
+                    const bw = Math.abs(this.smartBoxCurrent.x - this.smartBoxStart.x) * 1000;
+                    const bh = Math.abs(this.smartBoxCurrent.y - this.smartBoxStart.y) * 1000;
+                    const boxCol = mode === 'erase' ? '#f59e0b' : '#38bdf8';
+                    const boxFill = mode === 'erase' ? 'rgba(245, 158, 11, 0.16)' : 'rgba(14, 165, 233, 0.16)';
+                    html += '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="' + boxFill + '" stroke="' + boxCol + '" stroke-width="2" stroke-dasharray="6,4" vector-effect="non-scaling-stroke" pointer-events="none" />';
+                }
 
                 // A. KEMENT (LASSO) ÇİZİM ÇİZGİSİ
                 if (this.isDrawingLasso && this.lassoPoints.length > 1) {
@@ -2511,7 +3051,7 @@
                     const cx = hover.x * 1000;
                     const cy = hover.y * 1000;
 
-                    if (subTool === 'brush') {
+                    if (subTool === 'brush' || subTool === 'smart_brush' || subTool === 'edge_push') {
                         const brushSize = mask.brushSize || 40;
                         const rx = (brushSize / rw) * 1000;
                         const ry = (brushSize / rh) * 1000;
@@ -2539,19 +3079,6 @@
                         html += '<line x1="' + cx + '" y1="' + (cy + 1.5) + '" x2="' + cx + '" y2="' + (cy + 5) + '" stroke="rgba(0,0,0,0.75)" stroke-width="2.2" stroke-linecap="round" vector-effect="non-scaling-stroke" />';
                         html += '<line x1="' + cx + '" y1="' + (cy + 1.5) + '" x2="' + cx + '" y2="' + (cy + 5) + '" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round" vector-effect="non-scaling-stroke" />';
                         html += '</g>';
-                    } else if (subTool === 'lasso' || subTool === 'polygon') {
-                        // WINDOWS OKU (ARROW) İŞARETÇİSİ
-                        // Uç noktası tam olarak (cx, cy) koordinatını gösterir
-                        const arrowCol = subTool === 'lasso' ? '#a855f7' : '#0284c7';
-
-                        html += '<g pointer-events="none">';
-                        // Windows Oku Gölgesi
-                        html += '<path d="M ' + (cx + 1) + ' ' + (cy + 1) + ' L ' + (cx + 1) + ' ' + (cy + 18) + ' L ' + (cx + 5.2) + ' ' + (cy + 14.2) + ' L ' + (cx + 8.5) + ' ' + (cy + 21) + ' L ' + (cx + 10.8) + ' ' + (cy + 20) + ' L ' + (cx + 7.6) + ' ' + (cy + 13.2) + ' L ' + (cx + 13) + ' ' + (cy + 13.2) + ' Z" fill="rgba(0, 0, 0, 0.45)" />';
-                        // Windows Oku Gövdesi (Beyaz Dolgu + Koyu Lacivert Çerçeve)
-                        html += '<path d="M ' + cx + ' ' + cy + ' L ' + cx + ' ' + (cy + 17) + ' L ' + (cx + 4.2) + ' ' + (cy + 13.2) + ' L ' + (cx + 7.5) + ' ' + (cy + 20) + ' L ' + (cx + 9.8) + ' ' + (cy + 19) + ' L ' + (cx + 6.6) + ' ' + (cy + 12.2) + ' L ' + (cx + 12) + ' ' + (cy + 12.2) + ' Z" fill="#ffffff" stroke="#0f172a" stroke-width="1.3" stroke-linejoin="round" />';
-                        // Okun tam ucundaki hassas odak noktası
-                        html += '<circle cx="' + cx + '" cy="' + cy + '" r="1.8" fill="' + (mode === 'erase' ? '#ef4444' : arrowCol) + '" stroke="#ffffff" stroke-width="0.8" />';
-                        html += '</g>';
                     }
                 }
             }
@@ -2562,23 +3089,31 @@
         // ====================================================================
         // DURUM YEDEKLEME VE GERİ YÜKLEME (autoSave.js UYUMLU)
         // ====================================================================
-        getState() {
+        getState(options = {}) {
+            const skipCanvasDataUrl = !!(options && options.skipCanvasDataUrl);
             return {
                 masks: this.masks.map(m => {
-                    let aiMaskDataUrl = null;
-                    let rawMaskDataUrl = null;
-                    try {
-                        if (m.aiMaskCanvas && m.aiMaskCanvas.width > 0 && m.aiMaskCanvas.height > 0) {
-                            aiMaskDataUrl = m.aiMaskCanvas.toDataURL('image/png');
-                        }
-                        if (m.rawMaskCanvas && m.rawMaskCanvas.width > 0 && m.rawMaskCanvas.height > 0) {
-                            rawMaskDataUrl = m.rawMaskCanvas.toDataURL('image/png');
-                        }
-                    } catch (_) {}
+                    let aiMaskDataUrl = m._cachedAiDataUrl || null;
+                    let rawMaskDataUrl = m._cachedRawDataUrl || null;
+                    const rev = m._pixelRev || 0;
+                    if (!skipCanvasDataUrl && m._cachedDataUrlRev !== rev) {
+                        try {
+                            if (m.aiMaskCanvas && m.aiMaskCanvas.width > 0 && m.aiMaskCanvas.height > 0) {
+                                aiMaskDataUrl = m.aiMaskCanvas.toDataURL('image/png');
+                            }
+                            if (m.rawMaskCanvas && m.rawMaskCanvas.width > 0 && m.rawMaskCanvas.height > 0) {
+                                rawMaskDataUrl = m.rawMaskCanvas.toDataURL('image/png');
+                            }
+                            m._cachedAiDataUrl = aiMaskDataUrl;
+                            m._cachedRawDataUrl = rawMaskDataUrl;
+                            m._cachedDataUrlRev = rev;
+                        } catch (_) {}
+                    }
                     return {
                         id: m.id,
                         type: m.type,
                         aiType: m.aiType,
+                        isSmartObject: !!m.isSmartObject,
                         name: m.name,
                         active: m.active,
                         showOverlay: m.showOverlay,
@@ -2618,10 +3153,16 @@
                         settings: { ...m.settings }
                     };
                     if (m.aiMaskDataUrl && !cloned.aiMaskCanvas) {
-                        this._restoreMaskCanvasFromDataUrl(m.aiMaskDataUrl, (c) => { cloned.aiMaskCanvas = c; });
+                        this._restoreMaskCanvasFromDataUrl(m.aiMaskDataUrl, (c) => {
+                            cloned.aiMaskCanvas = c;
+                            cloned._pixelRev = (cloned._pixelRev || 0) + 1;
+                        });
                     }
                     if (m.rawMaskDataUrl && !cloned.rawMaskCanvas) {
-                        this._restoreMaskCanvasFromDataUrl(m.rawMaskDataUrl, (c) => { cloned.rawMaskCanvas = c; });
+                        this._restoreMaskCanvasFromDataUrl(m.rawMaskDataUrl, (c) => {
+                            cloned.rawMaskCanvas = c;
+                            cloned._pixelRev = (cloned._pixelRev || 0) + 1;
+                        });
                     }
                     return cloned;
                 });

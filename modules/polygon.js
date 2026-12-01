@@ -179,6 +179,7 @@ function getElementScreenRect(el) {
 let polyMarqueeBox = null;
 let polyMarqueeStartX = 0;
 let polyMarqueeStartY = 0;
+let polyMarqueePending = false;
 
 window.startMobileMarquee = function(x, y) {
     if(typeof drawMode !== 'undefined' && drawMode !== 'off') return;
@@ -196,19 +197,7 @@ window.startMobileMarquee = function(x, y) {
 
     polyMarqueeStartX = x;
     polyMarqueeStartY = y;
-    
-    polyMarqueeBox = document.createElement('div');
-    polyMarqueeBox.className = 'poly-marquee-box';
-    polyMarqueeBox.style.position = 'fixed';
-    polyMarqueeBox.style.border = '1px dashed #3b82f6';
-    polyMarqueeBox.style.backgroundColor = 'rgba(59, 130, 246, 0.1)';
-    polyMarqueeBox.style.zIndex = '9999';
-    polyMarqueeBox.style.pointerEvents = 'none';
-    polyMarqueeBox.style.left = polyMarqueeStartX + 'px';
-    polyMarqueeBox.style.top = polyMarqueeStartY + 'px';
-    polyMarqueeBox.style.width = '0px';
-    polyMarqueeBox.style.height = '0px';
-    document.body.appendChild(polyMarqueeBox);
+    polyMarqueePending = true;
     document.addEventListener('mousemove', handleMarqueeMove);
     document.addEventListener('touchmove', handleMarqueeMove, {passive: true});
     document.addEventListener('mouseup', handleMarqueeEnd);
@@ -255,6 +244,7 @@ document.addEventListener('mousedown', e => {
 
 const handleMarqueeMove = function(e) {
     if (window.spaceBarPressed || window._isPhotoDragging || window.isPhotoLocked === false || document.body.classList.contains('photo-unlocked')) {
+        polyMarqueePending = false;
         if (polyMarqueeBox) {
             try { polyMarqueeBox.remove(); } catch(err) {}
             polyMarqueeBox = null;
@@ -263,7 +253,7 @@ const handleMarqueeMove = function(e) {
         document.querySelectorAll('.marquee-candidate').forEach(el => el.classList.remove('marquee-candidate'));
         return;
     }
-    if(polyMarqueeBox) {
+    if (polyMarqueePending || polyMarqueeBox) {
         let currentX = e.clientX;
         let currentY = e.clientY;
         if(e.touches && e.touches.length > 0) {
@@ -274,6 +264,18 @@ const handleMarqueeMove = function(e) {
         const top = Math.min(polyMarqueeStartY, currentY);
         const width = Math.abs(currentX - polyMarqueeStartX);
         const height = Math.abs(currentY - polyMarqueeStartY);
+
+        if (!polyMarqueeBox) {
+            if (width <= 5 && height <= 5) return;
+            polyMarqueeBox = document.createElement('div');
+            polyMarqueeBox.className = 'poly-marquee-box';
+            polyMarqueeBox.style.position = 'fixed';
+            polyMarqueeBox.style.border = '1px dashed #3b82f6';
+            polyMarqueeBox.style.backgroundColor = 'rgba(59, 130, 246, 0.1)';
+            polyMarqueeBox.style.zIndex = '9999';
+            polyMarqueeBox.style.pointerEvents = 'none';
+            document.body.appendChild(polyMarqueeBox);
+        }
         
         polyMarqueeBox.style.left = left + 'px';
         polyMarqueeBox.style.top = top + 'px';
@@ -317,6 +319,7 @@ const handleMarqueeMove = function(e) {
 
 
 const handleMarqueeEnd = function(e) {
+    polyMarqueePending = false;
     document.removeEventListener('mousemove', handleMarqueeMove);
     document.removeEventListener('touchmove', handleMarqueeMove);
     document.removeEventListener('mouseup', handleMarqueeEnd);

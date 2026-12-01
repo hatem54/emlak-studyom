@@ -13,7 +13,7 @@
     'use strict';
 
     const MAX_ERRORS_PER_MINUTE = 12;
-    const DEDUP_WINDOW_MS = 5000;
+    const DEDUP_WINDOW_MS = 10000;
     const MAX_PENDING_QUEUE = 20;
 
     let errorCountThisMinute = 0;
@@ -44,11 +44,21 @@
         const m = String(msg || '');
         const s = String(src || '');
         if (s.includes('chrome-extension://') || s.includes('moz-extension://')) return true;
+        if (s.includes('error-handler.js')) return true;
+        if (m.startsWith('Global JS Error:') || m.startsWith('Unhandled Promise Rejection:')) return true;
         if (m.includes('ResizeObserver loop limit exceeded') || m.includes('ResizeObserver loop completed')) return true;
         if (m.includes('Failed to update a ServiceWorker')) return true;
         if (m.includes('[ErrorMonitor]')) return true;
         if (m === 'AbortError' || m.startsWith('AbortError:')) return true;
         return false;
+    }
+
+    function normalizeSignature(msg) {
+        return String(msg || '')
+            .replace(/^(Global JS Error:|Unhandled Promise Rejection:|Hata Detayı:|Load error:)\s*/i, '')
+            .replace(/^Uncaught\s+(SyntaxError|ReferenceError|TypeError|RangeError|Error):\s*/i, '')
+            .slice(0, 140)
+            .trim();
     }
 
     function extractCallerFromStack(stackStr) {
@@ -222,9 +232,9 @@
             return;
         }
 
-        // Kısa süreli aynı hata tekrarını engelle (console.error + showAppToast çakışması vb.)
+        // Kısa süreli aynı hata tekrarını engelle (console.error + showAppToast + window.onerror çakışması vb.)
         const now = Date.now();
-        const sig = String(message).slice(0, 160).trim();
+        const sig = normalizeSignature(message);
         const lastSeen = recentSignatures.get(sig);
         if (lastSeen && (now - lastSeen) < DEDUP_WINDOW_MS) {
             return;

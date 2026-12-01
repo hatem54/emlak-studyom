@@ -5,6 +5,9 @@ window.addTextHandles = function(el) {
     if (el.closest('#canva-render-layer, .cvr-base, .canva-panel, .canva-generated')) {
         return;
     }
+    if ((el.dataset.scaleX !== undefined || el.dataset.scaleY !== undefined) && typeof window.syncElementTransform === 'function') {
+        window.syncElementTransform(el);
+    }
     if(!el.querySelector('.text-rotate-handle')) {
         const rot = document.createElement('div');
         rot.className = 'text-handle text-rotate-handle';
@@ -58,8 +61,12 @@ window.addTextHandles = function(el) {
                 newRotation = Math.round(newRotation);
                 
                 el.dataset.rotation = newRotation;
-                const currentScale = el.dataset.scale || 1;
-                el.style.transform = `rotate(${newRotation}deg) scale(${currentScale})`;
+                if (typeof window.syncElementTransform === 'function') {
+                    window.syncElementTransform(el);
+                } else {
+                    const currentScale = el.dataset.scale || 1;
+                    el.style.transform = `rotate(${newRotation}deg) scale(${currentScale})`;
+                }
                 
                 if (typeof selectedEl !== 'undefined' && selectedEl === el) {
                     const rotSlider = document.getElementById('elRotate');
@@ -168,6 +175,7 @@ window.addTextHandles = function(el) {
         
         let isResizing = false;
         let startX = 0, startY = 0, startW = 0, startH = 0, startFontSize = 0;
+        let stretchStartState = null;
         let resMoveRAF = null;
         
         const resDown = function(e) {
@@ -177,6 +185,10 @@ window.addTextHandles = function(el) {
             const c = e.touches ? e.touches[0] : e;
             startX = c.clientX;
             startY = c.clientY;
+            const stretchable = typeof window.isStretchableFreeText === 'function' && window.isStretchableFreeText(el);
+            stretchStartState = (stretchable && typeof window.captureStretchStartState === 'function')
+                ? window.captureStretchStartState(el)
+                : null;
             startW = el.offsetWidth;
             startH = el.offsetHeight;
             startFontSize = parseFloat(window.getComputedStyle(el).fontSize) || parseFloat(el.dataset.defaultFont) || 60;
@@ -237,6 +249,13 @@ window.addTextHandles = function(el) {
                 
                 const ratio = Math.max(0.1, (startW + dx) / Math.max(1, startW));
                 
+                const isPureImage = (
+                    el.id === 'elLogo' ||
+                    el.classList.contains('sh-logo') ||
+                    el.tagName === 'IMG' ||
+                    el.dataset.type === 'qr' ||
+                    (!!el.querySelector('img') && !el.classList.contains('canva-generated') && !el.classList.contains('editable-text') && !(el.innerText || '').trim())
+                );
                 if (el.dataset.label === 'Özel Kutu' || el.classList.contains('shape-el')) {
                     const isProportional = el.dataset.shapeType === 'circle' || el.dataset.shapeType === 'square';
                     if (isProportional) {
@@ -256,19 +275,39 @@ window.addTextHandles = function(el) {
                     if (window.CustomBadges && typeof window.CustomBadges._setSliderVal === 'function') {
                         window.CustomBadges._setSliderVal('cbgSizeSlider', 'cbgSizeVal', newW, 'px');
                     }
-                } else if (el.id === 'elLogo' || el.classList.contains('sh-logo') || el.querySelector('img') || el.tagName === 'IMG') {
+                } else if (el.dataset.textWarpActive === 'true') {
+                    const prevW = Math.max(1, el.offsetWidth || parseFloat(el.style.width) || startW);
+                    const newW = Math.max(30, Math.round(startW * ratio));
+                    const curL = parseFloat(el.style.left) || el.offsetLeft || 0;
+                    const curT = parseFloat(el.style.top) || el.offsetTop || 0;
+                    el.style.width = newW + 'px';
+                    el.style.height = 'auto';
+                    el.style.fontSize = Math.max(8, Math.round(startFontSize * ratio)) + 'px';
+                    const wImg = el.querySelector('.warped-text-img');
+                    if (wImg) {
+                        wImg.style.width = '100%';
+                        wImg.style.height = 'auto';
+                    }
+                    if (window.TextFreeCorner && typeof window.TextFreeCorner.syncScale === 'function') {
+                        window.TextFreeCorner.syncScale(el, prevW, newW, curL, curT, curL, curT);
+                    }
+                } else if (isPureImage) {
                     const newW = Math.max(30, Math.round(startW * ratio));
                     el.style.width = newW + 'px';
                     el.style.height = 'auto';
+                } else if (stretchStartState && typeof window.applyStretchResizeFrame === 'function') {
+                    window.applyStretchResizeFrame(el, stretchStartState, dx, dy, rotDeg, !!e.shiftKey);
                 } else {
-                    const newFontSize = Math.max(8, Math.round(startFontSize * ratio));
+                    const diag = Math.hypot(startW, startH) || 1;
+                    const proj = (dx * startW + dy * startH) / diag;
+                    const diagRatio = Math.max(0.1, 1 + proj / diag);
+                    const newFontSize = Math.max(8, Math.round(startFontSize * diagRatio));
                     el.style.fontSize = newFontSize + 'px';
                     if (el.style.width && el.style.width !== 'auto') {
-                        el.style.width = Math.max(40, Math.round(startW * ratio)) + 'px';
-                        if (el.style.minHeight && el.style.minHeight !== 'auto') {
-                            el.style.minHeight = Math.max(20, Math.round(startH * ratio)) + 'px';
-                        }
+                        el.style.width = Math.max(40, Math.round(startW * diagRatio)) + 'px';
                     }
+                    el.style.minHeight = '0px';
+                    el.style.height = 'auto';
                 }
 
                 if (window.selectedElements && window.selectedElements.length > 1 && window.selectedElements.includes(el)) {
@@ -280,6 +319,23 @@ window.addTextHandles = function(el) {
                                 const newSW = Math.max(20, Math.min(1920, Math.round((sEl._handleStartW || sEl.offsetWidth) * ratio)));
                                 sEl.style.width = newSW + 'px';
                                 sEl.style.height = Math.max(10, Math.round(newSW / sAspect)) + 'px';
+                            } else if (sEl.dataset.textWarpActive === 'true') {
+                                const prevSW = Math.max(1, sEl.offsetWidth || parseFloat(sEl.style.width) || sEl._handleStartW || 100);
+                                const newSW = Math.max(30, Math.round((sEl._handleStartW || sEl.offsetWidth) * ratio));
+                                const sL = parseFloat(sEl.style.left) || sEl.offsetLeft || 0;
+                                const sT = parseFloat(sEl.style.top) || sEl.offsetTop || 0;
+                                sEl.style.width = newSW + 'px';
+                                sEl.style.height = 'auto';
+                                const sFs = sEl._handleStartFs || parseFloat(window.getComputedStyle(sEl).fontSize) || 16;
+                                sEl.style.fontSize = Math.max(8, Math.round(sFs * ratio)) + 'px';
+                                const swImg = sEl.querySelector('.warped-text-img');
+                                if (swImg) {
+                                    swImg.style.width = '100%';
+                                    swImg.style.height = 'auto';
+                                }
+                                if (window.TextFreeCorner && typeof window.TextFreeCorner.syncScale === 'function') {
+                                    window.TextFreeCorner.syncScale(sEl, prevSW, newSW, sL, sT, sL, sT);
+                                }
                             } else if (sEl.id === 'elLogo' || sEl.classList.contains('sh-logo') || sEl.querySelector('img') || sEl.tagName === 'IMG') {
                                 const newSW = Math.max(20, Math.round((sEl._handleStartW || sEl.offsetWidth) * ratio));
                                 sEl.style.width = newSW + 'px';
@@ -346,6 +402,17 @@ window.addTextHandles = function(el) {
             document.removeEventListener('mouseup', resUp);
             document.removeEventListener('touchend', resUp);
             document.removeEventListener('touchcancel', resUp);
+
+            if (el && el.dataset && el.dataset.textWarpActive === 'true' && window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
+                window.TextProTools.rerenderTextWarp(el);
+            }
+            if (window.selectedElements && window.selectedElements.length > 1 && window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
+                window.selectedElements.forEach(sEl => {
+                    if (sEl && sEl !== el && sEl.dataset && sEl.dataset.textWarpActive === 'true') {
+                        window.TextProTools.rerenderTextWarp(sEl);
+                    }
+                });
+            }
 
             // ⚡ Saber Neon son kare güncellemesi
             if (window.SaberEngine && typeof window.SaberEngine.updateTextSaberPositions === 'function') {

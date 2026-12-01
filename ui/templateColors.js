@@ -356,7 +356,7 @@ function showTemplateColorModal() {
         '<div style="margin-top:5px;">' +
             '<div style="font-size:12px; font-weight:600; color:#fff; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center;">' +
                 '<span>Hedef Ögeleri Seçin</span>' +
-                '<button id="tcSelectAll" style="background:transparent; border:none; color:#a5b4fc; cursor:pointer; font-size:11px; font-weight:bold; transition:color 0.2s;" onmouseover="this.style.color=\'#fff\'" onmouseout="this.style.color=\'#a5b4fc\'">Tümünü Seç / Kaldır</button>' +
+                '<button id="tcSelectAll" style="background:transparent; border:none; color:#a5b4fc; cursor:pointer; font-size:11px; font-weight:bold; transition:color 0.2s;" onmouseover="this.style.color=\'#fff\'" onmouseout="this.style.color=\'#a5b4fc\'">Tümünü Seç</button>' +
             '</div>' +
             '<div style="max-height:200px; overflow-y:auto; padding-right:5px; border-radius:6px;" class="tc-scrollbar">' +
                 targetsHtml +
@@ -427,6 +427,7 @@ function showTemplateColorModal() {
             // If all are checked, uncheck all. Otherwise, check all.
             const allChecked = Array.from(allCbs).every(cb => cb.checked);
             allCbs.forEach(cb => cb.checked = !allChecked);
+            tcSelectAllBtn.textContent = allChecked ? 'Tümünü Seç' : 'Seçimi Kaldır';
         });
     }
 

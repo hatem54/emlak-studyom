@@ -65,7 +65,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "İmar Detay",
-                "svg": "<svg width=\"280\" height=\"140\" viewBox=\"0 0 280 140\"><rect x=\"10\" y=\"10\" width=\"280\" height=\"120\" rx=\"6\" fill=\"#1a1a2e\"/><rect x=\"10\" y=\"10\" width=\"280\" height=\"30\" fill=\"#2a9d8f\"/><text x=\"145\" y=\"30\" text-anchor=\"middle\" fill=\"white\" font-size=\"10\" letter-spacing=\"4\">İMAR DURUMU: KONUT</text><text x=\"70\" y=\"70\" fill=\"white\" font-size=\"9\">TAKS</text><text x=\"70\" y=\"90\" fill=\"#2a9d8f\" font-size=\"18\" font-weight=\"700\">0.30</text><text x=\"140\" y=\"70\" fill=\"white\" font-size=\"9\">KAKS</text><text x=\"140\" y=\"90\" fill=\"#2a9d8f\" font-size=\"18\" font-weight=\"700\">1.20</text><text x=\"220\" y=\"70\" fill=\"white\" font-size=\"9\">KAT</text><text x=\"220\" y=\"90\" fill=\"#2a9d8f\" font-size=\"18\" font-weight=\"700\">4</text></svg>"
+                "svg": "<svg width=\"280\" height=\"140\" viewBox=\"0 0 280 140\"><rect x=\"10\" y=\"10\" width=\"260\" height=\"120\" rx=\"6\" fill=\"#1a1a2e\"/><rect x=\"10\" y=\"10\" width=\"260\" height=\"30\" rx=\"6\" fill=\"#2a9d8f\"/><text x=\"140\" y=\"29\" text-anchor=\"middle\" fill=\"white\" font-size=\"10\" font-weight=\"700\" letter-spacing=\"3\">İMAR DURUMU: KONUT</text><text x=\"65\" y=\"70\" text-anchor=\"middle\" fill=\"white\" font-size=\"9\">TAKS</text><text x=\"65\" y=\"92\" text-anchor=\"middle\" fill=\"#2a9d8f\" font-size=\"18\" font-weight=\"700\">0.30</text><text x=\"140\" y=\"70\" text-anchor=\"middle\" fill=\"white\" font-size=\"9\">KAKS</text><text x=\"140\" y=\"92\" text-anchor=\"middle\" fill=\"#2a9d8f\" font-size=\"18\" font-weight=\"700\">1.20</text><text x=\"215\" y=\"70\" text-anchor=\"middle\" fill=\"white\" font-size=\"9\">KAT</text><text x=\"215\" y=\"92\" text-anchor=\"middle\" fill=\"#2a9d8f\" font-size=\"18\" font-weight=\"700\">4</text></svg>"
             },
             {
                 "name": "Deniz Manzaralı",
@@ -93,7 +93,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "A3  Parsel Harita",
-                "svg": "<svg width=\"180\" height=\"160\" viewBox=\"0 0 180 160\"> <polygon points=\"30,130 20,50 70,20 140,30 160,80 120,140\" fill=\"none\" stroke=\"#2a9d8f\" stroke-width=\"2\" stroke-dasharray=\"6 3\"/> <text x=\"90\" y=\"75\" text-anchor=\"middle\" fill=\"white\" font-size=\"18\" font-weight=\"700\">3.200</text> <text x=\"90\" y=\"95\" text-anchor=\"middle\" fill=\"#2a9d8f\" font-size=\"12\">m²</text> <text x=\"90\" y=\"115\" text-anchor=\"middle\" fill=\"#8b9dc3\" font-size=\"8\" letter-spacing=\"1\">PARSEL</text> <circle cx=\"30\" cy=\"130\" r=\"3\" fill=\"#2a9d8f\"/> <circle cx=\"20\" cy=\"50\" r=\"3\" fill=\"#2a9d8f\"/> <circle cx=\"70\" cy=\"20\" r=\"3\" fill=\"#2a9d8f\"/> <circle cx=\"140\" cy=\"30\" r=\"3\" fill=\"#2a9d8f\"/> <circle cx=\"160\" cy=\"80\" r=\"3\" fill=\"#2a9d8f\"/> <circle cx=\"120\" cy=\"140\" r=\"3\" fill=\"#2a9d8f\"/> </svg>"
+                "svg": "<svg width=\"180\" height=\"160\" viewBox=\"0 0 180 160\"> <polygon points=\"30,130 20,50 70,20 140,30 160,80 120,140\" fill=\"#0a0e27\" fill-opacity=\"0.9\" stroke=\"#2a9d8f\" stroke-width=\"2\" stroke-dasharray=\"6 3\"/> <text x=\"90\" y=\"75\" text-anchor=\"middle\" fill=\"white\" font-size=\"18\" font-weight=\"700\">3.200</text> <text x=\"90\" y=\"95\" text-anchor=\"middle\" fill=\"#2a9d8f\" font-size=\"12\">m²</text> <text x=\"90\" y=\"115\" text-anchor=\"middle\" fill=\"#8b9dc3\" font-size=\"8\" letter-spacing=\"1\">PARSEL</text> <circle cx=\"30\" cy=\"130\" r=\"3\" fill=\"#2a9d8f\"/> <circle cx=\"20\" cy=\"50\" r=\"3\" fill=\"#2a9d8f\"/> <circle cx=\"70\" cy=\"20\" r=\"3\" fill=\"#2a9d8f\"/> <circle cx=\"140\" cy=\"30\" r=\"3\" fill=\"#2a9d8f\"/> <circle cx=\"160\" cy=\"80\" r=\"3\" fill=\"#2a9d8f\"/> <circle cx=\"120\" cy=\"140\" r=\"3\" fill=\"#2a9d8f\"/> </svg>"
             },
             {
                 "name": "A4  Tarla",
@@ -431,7 +431,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "L5  Şarap Mahzeni",
-                "svg": "<svg width=\"200\" height=\"80\" viewBox=\"0 0 200 80\"> <rect x=\"5\" y=\"10\" width=\"190\" height=\"55\" rx=\"8\" fill=\"#1a1a2e\" stroke=\"#c9a227\" stroke-width=\"1.5\"/> <text x=\"30\" y=\"44\" fill=\"#c9a227\" font-size=\"22\">🍷</text> <text x=\"120\" y=\"35\" text-anchor=\"middle\" fill=\"#c9a227\" font-size=\"8\" letter-spacing=\"3\">ÖZEL</text> <text x=\"120\" y=\"52\" text-anchor=\"middle\" fill=\"white\" font-size=\"14\" font-weight=\"700\">ŞARAP MAHZENİ</text> </svg>"
+                "svg": "<svg width=\"200\" height=\"80\" viewBox=\"0 0 200 80\"> <rect x=\"5\" y=\"10\" width=\"190\" height=\"55\" rx=\"8\" fill=\"#1a1a2e\" stroke=\"#c9a227\" stroke-width=\"1.5\"/> <text x=\"26\" y=\"44\" fill=\"#c9a227\" font-size=\"20\">🍷</text> <text x=\"122\" y=\"34\" text-anchor=\"middle\" fill=\"#c9a227\" font-size=\"8\" letter-spacing=\"3\">ÖZEL</text> <text x=\"122\" y=\"51\" text-anchor=\"middle\" fill=\"white\" font-size=\"12.5\" font-weight=\"700\">ŞARAP MAHZENİ</text> </svg>"
             },
             {
                 "name": "L6  Müzik Stüdyo",
@@ -475,7 +475,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "L16  Kış Bahçesi",
-                "svg": "<svg width=\"200\" height=\"80\" viewBox=\"0 0 200 80\"> <rect x=\"5\" y=\"10\" width=\"190\" height=\"55\" rx=\"8\" fill=\"#1a1a2e\" stroke=\"#c9a227\" stroke-width=\"1.5\"/> <text x=\"30\" y=\"44\" fill=\"#c9a227\" font-size=\"22\">🏡</text> <text x=\"120\" y=\"35\" text-anchor=\"middle\" fill=\"#c9a227\" font-size=\"8\" letter-spacing=\"3\">ÖZEL</text> <text x=\"120\" y=\"52\" text-anchor=\"middle\" fill=\"white\" font-size=\"14\" font-weight=\"700\">WINTER GARDEN</text> </svg>"
+                "svg": "<svg width=\"200\" height=\"80\" viewBox=\"0 0 200 80\"> <rect x=\"5\" y=\"10\" width=\"190\" height=\"55\" rx=\"8\" fill=\"#1a1a2e\" stroke=\"#c9a227\" stroke-width=\"1.5\"/> <text x=\"26\" y=\"44\" fill=\"#c9a227\" font-size=\"20\">🏡</text> <text x=\"122\" y=\"34\" text-anchor=\"middle\" fill=\"#c9a227\" font-size=\"8\" letter-spacing=\"3\">ÖZEL</text> <text x=\"122\" y=\"51\" text-anchor=\"middle\" fill=\"white\" font-size=\"12.5\" font-weight=\"700\">WINTER GARDEN</text> </svg>"
             },
             {
                 "name": "L17  Mermer Zemin",
@@ -1034,7 +1034,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "K14  Dekorlu Şerit",
-                "svg": "<svg width=\"240\" height=\"70\" viewBox=\"0 0 240 70\"> <rect x=\"0\" y=\"10\" width=\"240\" height=\"45\" fill=\"#e63946\"/> <text x=\"120\" y=\"22\" text-anchor=\"middle\" fill=\"white\" font-size=\"6\" letter-spacing=\"8\">● ● ● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</text> <text x=\"120\" y=\"42\" text-anchor=\"middle\" fill=\"white\" font-size=\"16\" font-weight=\"700\" letter-spacing=\"4\">ACİL SATILIK</text> <text x=\"120\" y=\"53\" text-anchor=\"middle\" fill=\"white\" font-size=\"6\" letter-spacing=\"8\">● ● ● ● ● ● ● ● ● ● ● ● ● ● ● ● ●</text> </svg>"
+                "svg": "<svg width=\"240\" height=\"70\" viewBox=\"0 0 240 70\"> <rect x=\"0\" y=\"10\" width=\"240\" height=\"45\" fill=\"#e63946\"/> <text x=\"120\" y=\"21\" text-anchor=\"middle\" fill=\"white\" font-size=\"5\" letter-spacing=\"5\">● ● ● ● ● ● ● ● ● ● ●</text> <text x=\"120\" y=\"41\" text-anchor=\"middle\" fill=\"white\" font-size=\"16\" font-weight=\"700\" letter-spacing=\"4\">ACİL SATILIK</text> <text x=\"120\" y=\"52\" text-anchor=\"middle\" fill=\"white\" font-size=\"5\" letter-spacing=\"5\">● ● ● ● ● ● ● ● ● ● ●</text> </svg>"
             },
             {
                 "name": "K15  Çift Satır",
@@ -1083,7 +1083,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "Neon Son Kat",
-                "svg": "<svg width=\"240\" height=\"140\" viewBox=\"0 0 240 140\"><defs><filter id=\"k5f\"><feGaussianBlur stdDeviation=\"3\"/><feMerge><feMergeNode/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><rect x=\"10\" y=\"30\" width=\"220\" height=\"80\" rx=\"40\" fill=\"#0a0e27\" stroke=\"#00d4ff\" stroke-width=\"2\" filter=\"url(#k5f)\"/><text x=\"120\" y=\"60\" text-anchor=\"middle\" fill=\"#00d4ff\" font-size=\"10\" letter-spacing=\"3\" filter=\"url(#k5f)\">KAT</text><text x=\"120\" y=\"90\" text-anchor=\"middle\" fill=\"white\" font-size=\"24\" font-weight=\"700\" filter=\"url(#k5f)\">7. KAT · SON KAT</text></svg>"
+                "svg": "<svg width=\"240\" height=\"140\" viewBox=\"0 0 240 140\"><defs><filter id=\"k5f\"><feGaussianBlur stdDeviation=\"3\"/><feMerge><feMergeNode/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><rect x=\"10\" y=\"30\" width=\"220\" height=\"80\" rx=\"40\" fill=\"#0a0e27\" stroke=\"#00d4ff\" stroke-width=\"2\" filter=\"url(#k5f)\"/><text x=\"120\" y=\"58\" text-anchor=\"middle\" fill=\"#00d4ff\" font-size=\"10\" letter-spacing=\"3\" filter=\"url(#k5f)\">KAT</text><text x=\"120\" y=\"88\" text-anchor=\"middle\" fill=\"white\" font-size=\"18\" font-weight=\"700\" filter=\"url(#k5f)\">7. KAT · SON KAT</text></svg>"
             },
             {
                 "name": "Zemin Kat",
@@ -1119,7 +1119,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "KAT4  Çerçeve Kat",
-                "svg": "<svg width=\"120\" height=\"100\" viewBox=\"0 0 120 100\"> <rect x=\"10\" y=\"10\" width=\"100\" height=\"75\" rx=\"0\" fill=\"none\" stroke=\"#FFD700\" stroke-width=\"2\"/> <text x=\"60\" y=\"35\" text-anchor=\"middle\" fill=\"#FFD700\" font-size=\"8\" letter-spacing=\"3\">FLOOR</text> <text x=\"60\" y=\"70\" text-anchor=\"middle\" fill=\"white\" font-size=\"32\" font-weight=\"300\">12</text> </svg>"
+                "svg": "<svg width=\"120\" height=\"100\" viewBox=\"0 0 120 100\"> <rect x=\"10\" y=\"10\" width=\"100\" height=\"75\" rx=\"0\" fill=\"#0a0e27\" fill-opacity=\"0.9\" stroke=\"#FFD700\" stroke-width=\"2\"/> <text x=\"60\" y=\"35\" text-anchor=\"middle\" fill=\"#FFD700\" font-size=\"8\" letter-spacing=\"3\">FLOOR</text> <text x=\"60\" y=\"70\" text-anchor=\"middle\" fill=\"white\" font-size=\"32\" font-weight=\"300\">12</text> </svg>"
             },
             {
                 "name": "KAT5  Çatı Katı",
@@ -1175,7 +1175,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "KAT18  Karşılaştırma",
-                "svg": "<svg width=\"160\" height=\"100\" viewBox=\"0 0 160 100\"> <rect x=\"10\" y=\"10\" width=\"55\" height=\"75\" rx=\"8\" fill=\"#264653\"/> <rect x=\"75\" y=\"10\" width=\"75\" height=\"75\" rx=\"8\" fill=\"#e63946\"/> <text x=\"37\" y=\"38\" text-anchor=\"middle\" fill=\"#8b9dc3\" font-size=\"7\">BULUNDUĞU</text> <text x=\"37\" y=\"65\" text-anchor=\"middle\" fill=\"white\" font-size=\"22\" font-weight=\"700\">4</text> <text x=\"112\" y=\"38\" text-anchor=\"middle\" fill=\"white\" font-size=\"7\" opacity=\"0.8\">BİNA TOPLAM</text> <text x=\"112\" y=\"65\" text-anchor=\"middle\" fill=\"white\" font-size=\"22\" font-weight=\"700\">12</text> <text x=\"112\" y=\"78\" text-anchor=\"middle\" fill=\"white\" font-size=\"7\">KAT</text> </svg>"
+                "svg": "<svg width=\"160\" height=\"100\" viewBox=\"0 0 160 100\"> <rect x=\"10\" y=\"10\" width=\"55\" height=\"75\" rx=\"8\" fill=\"#264653\"/> <rect x=\"75\" y=\"10\" width=\"75\" height=\"75\" rx=\"8\" fill=\"#e63946\"/> <text x=\"37\" y=\"38\" text-anchor=\"middle\" fill=\"#8b9dc3\" font-size=\"6.2\">BULUNDUĞU</text> <text x=\"37\" y=\"65\" text-anchor=\"middle\" fill=\"white\" font-size=\"22\" font-weight=\"700\">4</text> <text x=\"112\" y=\"38\" text-anchor=\"middle\" fill=\"white\" font-size=\"7\" opacity=\"0.8\">BİNA TOPLAM</text> <text x=\"112\" y=\"65\" text-anchor=\"middle\" fill=\"white\" font-size=\"22\" font-weight=\"700\">12</text> <text x=\"112\" y=\"78\" text-anchor=\"middle\" fill=\"white\" font-size=\"7\">KAT</text> </svg>"
             },
             {
                 "name": "KAT19  İkonlu Kat",
@@ -1232,7 +1232,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "AT1  Klasik",
-                "svg": "<svg width=\"180\" height=\"80\" viewBox=\"0 0 180 80\"> <rect x=\"5\" y=\"10\" width=\"170\" height=\"55\" rx=\"27\" fill=\"#2a9d8f\"/> <text x=\"90\" y=\"44\" text-anchor=\"middle\" fill=\"white\" font-size=\"13\" font-weight=\"700\">🔑 ANAHTAR TESLİM</text> </svg>"
+                "svg": "<svg width=\"200\" height=\"80\" viewBox=\"0 0 200 80\"> <rect x=\"5\" y=\"10\" width=\"190\" height=\"55\" rx=\"27\" fill=\"#2a9d8f\"/> <text x=\"100\" y=\"44\" text-anchor=\"middle\" fill=\"white\" font-size=\"12.5\" font-weight=\"700\">🔑 ANAHTAR TESLİM</text> </svg>"
             },
             {
                 "name": "AT2  Gold Teslim",
@@ -1240,7 +1240,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "AT3  Taşınmaya Hazır",
-                "svg": "<svg width=\"180\" height=\"80\" viewBox=\"0 0 180 80\"> <rect x=\"5\" y=\"10\" width=\"170\" height=\"55\" rx=\"27\" fill=\"#e63946\"/> <text x=\"90\" y=\"44\" text-anchor=\"middle\" fill=\"white\" font-size=\"12\" font-weight=\"700\">🏠 TAŞINMAYA HAZIR</text> </svg>"
+                "svg": "<svg width=\"205\" height=\"80\" viewBox=\"0 0 205 80\"> <rect x=\"5\" y=\"10\" width=\"195\" height=\"55\" rx=\"27\" fill=\"#e63946\"/> <text x=\"102.5\" y=\"44\" text-anchor=\"middle\" fill=\"white\" font-size=\"11.5\" font-weight=\"700\">🏠 TAŞINMAYA HAZIR</text> </svg>"
             },
             {
                 "name": "AT4  Teslim Tarihi",
@@ -1252,7 +1252,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "AT6  Teslim Edildi",
-                "svg": "<svg width=\"180\" height=\"80\" viewBox=\"0 0 180 80\"> <rect x=\"5\" y=\"10\" width=\"170\" height=\"55\" rx=\"8\" fill=\"#1a472a\" stroke=\"#00ff88\" stroke-width=\"1\"/> <text x=\"90\" y=\"30\" text-anchor=\"middle\" fill=\"#00ff88\" font-size=\"8\" letter-spacing=\"2\">DURUM</text> <text x=\"90\" y=\"52\" text-anchor=\"middle\" fill=\"white\" font-size=\"14\" font-weight=\"700\">✅ TESLİM EDİLDİ</text> </svg>"
+                "svg": "<svg width=\"195\" height=\"80\" viewBox=\"0 0 195 80\"> <rect x=\"5\" y=\"10\" width=\"185\" height=\"55\" rx=\"8\" fill=\"#1a472a\" stroke=\"#00ff88\" stroke-width=\"1\"/> <text x=\"97.5\" y=\"30\" text-anchor=\"middle\" fill=\"#00ff88\" font-size=\"8\" letter-spacing=\"2\">DURUM</text> <text x=\"97.5\" y=\"52\" text-anchor=\"middle\" fill=\"white\" font-size=\"13\" font-weight=\"700\">✅ TESLİM EDİLDİ</text> </svg>"
             },
             {
                 "name": "AT7  Süre Bilgisi",
@@ -1260,7 +1260,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "AT8  İskan Alındı",
-                "svg": "<svg width=\"200\" height=\"100\" viewBox=\"0 0 200 100\"> <rect x=\"10\" y=\"10\" width=\"180\" height=\"75\" rx=\"10\" fill=\"#0a0e27\" stroke=\"#00ff88\" stroke-width=\"1\"/> <circle cx=\"50\" cy=\"47\" r=\"25\" fill=\"#00ff88\" fill-opacity=\"0.1\" stroke=\"#00ff88\" stroke-width=\"1\"/> <text x=\"50\" y=\"53\" text-anchor=\"middle\" fill=\"#00ff88\" font-size=\"20\">✓</text> <text x=\"135\" y=\"38\" text-anchor=\"middle\" fill=\"#00ff88\" font-size=\"8\" letter-spacing=\"3\">YAPI KULLANMA</text> <text x=\"135\" y=\"58\" text-anchor=\"middle\" fill=\"white\" font-size=\"14\" font-weight=\"700\">İZNİ VAR</text> <text x=\"135\" y=\"74\" text-anchor=\"middle\" fill=\"#00ff88\" font-size=\"8\">İSKAN ALINDI</text> </svg>"
+                "svg": "<svg width=\"200\" height=\"100\" viewBox=\"0 0 200 100\"> <rect x=\"10\" y=\"10\" width=\"180\" height=\"75\" rx=\"10\" fill=\"#0a0e27\" stroke=\"#00ff88\" stroke-width=\"1\"/> <circle cx=\"50\" cy=\"47\" r=\"25\" fill=\"#00ff88\" fill-opacity=\"0.1\" stroke=\"#00ff88\" stroke-width=\"1\"/> <text x=\"50\" y=\"53\" text-anchor=\"middle\" fill=\"#00ff88\" font-size=\"20\">✓</text> <text x=\"130\" y=\"38\" text-anchor=\"middle\" fill=\"#00ff88\" font-size=\"7.5\" letter-spacing=\"1.5\">YAPI KULLANMA</text> <text x=\"130\" y=\"58\" text-anchor=\"middle\" fill=\"white\" font-size=\"14\" font-weight=\"700\">İZNİ VAR</text> <text x=\"130\" y=\"74\" text-anchor=\"middle\" fill=\"#00ff88\" font-size=\"8\">İSKAN ALINDI</text> </svg>"
             },
             {
                 "name": "AT9  Tapulu",
@@ -1268,7 +1268,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "AT10  İnşaat Aşaması",
-                "svg": "<svg width=\"200\" height=\"80\" viewBox=\"0 0 200 80\"> <rect x=\"5\" y=\"10\" width=\"190\" height=\"55\" rx=\"27\" fill=\"#e9c46a\"/> <text x=\"100\" y=\"44\" text-anchor=\"middle\" fill=\"#1a1a2e\" font-size=\"12\" font-weight=\"700\">🏗️ İNŞAAT AŞAMASINDA</text> </svg>"
+                "svg": "<svg width=\"225\" height=\"80\" viewBox=\"0 0 225 80\"> <rect x=\"5\" y=\"10\" width=\"215\" height=\"55\" rx=\"27\" fill=\"#e9c46a\"/> <text x=\"112.5\" y=\"44\" text-anchor=\"middle\" fill=\"#1a1a2e\" font-size=\"11.5\" font-weight=\"700\">🏗️ İNŞAAT AŞAMASINDA</text> </svg>"
             },
             {
                 "name": "AT11  İlerleme Çubuğu",
@@ -1522,7 +1522,7 @@ Object.assign(window.CALLOUT_LIBRARY, {
             },
             {
                 "name": "V11  Pro Çekim",
-                "svg": "<svg width=\"200\" height=\"80\" viewBox=\"0 0 200 80\"> <rect x=\"5\" y=\"10\" width=\"190\" height=\"55\" rx=\"8\" fill=\"#1a1a2e\" stroke=\"#FFD700\" stroke-width=\"1.5\"/> <text x=\"100\" y=\"44\" text-anchor=\"middle\" fill=\"#FFD700\" font-size=\"12\" font-weight=\"700\">🎬 PROFESİYONEL ÇEKİM</text> </svg>"
+                "svg": "<svg width=\"220\" height=\"80\" viewBox=\"0 0 220 80\"> <rect x=\"5\" y=\"10\" width=\"210\" height=\"55\" rx=\"8\" fill=\"#1a1a2e\" stroke=\"#FFD700\" stroke-width=\"1.5\"/> <text x=\"110\" y=\"44\" text-anchor=\"middle\" fill=\"#FFD700\" font-size=\"11.5\" font-weight=\"700\">🎬 PROFESİYONEL ÇEKİM</text> </svg>"
             },
             {
                 "name": "V12  3D Model",

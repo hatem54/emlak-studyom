@@ -798,5 +798,149 @@ window.convertHeicIfNeeded = async function(file) {
     return null;
 };
 
+/**
+ * Tüm sağ tık menüleri, popover ve yüzer düzenleme panellerini serbest sürüklenebilir yapar.
+ * Dinamik pointermove/pointerup temizliği uygular (AGENTS.md §3).
+ */
+window.makeFloatingPanelDraggable = function(panelEl, handleEl, options = {}) {
+    if (!panelEl || !handleEl) return;
+    if (handleEl._floatingDragTarget === panelEl) return;
+    handleEl._floatingDragTarget = panelEl;
+
+    const minVisibleX = typeof options.minVisibleX === 'number' ? options.minVisibleX : 70;
+    const minTopMargin = typeof options.minTopMargin === 'number' ? options.minTopMargin : 4;
+    const minBottomHeader = typeof options.minBottomHeader === 'number' ? options.minBottomHeader : 42;
+    const ignoreSelector = options.ignoreSelector ||
+        'button, input, select, textarea, a, .acm-close-btn, .q3d-close-btn, .popover-close-btn, .arrow-picker-close, .dock-format-close-btn, .stepper-close-btn, .sat-popover-close, .three-d-icon-btn, .stepper-badge-wrap';
+    const relativeToParent = !!options.relativeToParent;
+
+    handleEl.style.cursor = 'grab';
+    handleEl.style.touchAction = 'none';
+
+    let isDragging = false;
+    let didDrag = false;
+    let startX = 0;
+    let startY = 0;
+    let startLeft = 0;
+    let startTop = 0;
+    let activePointerId = null;
+
+    const applyPos = (leftPx, topPx) => {
+        if (!relativeToParent) {
+            panelEl.style.setProperty('position', 'fixed', 'important');
+        }
+        panelEl.style.setProperty('left', Math.round(leftPx) + 'px', 'important');
+        panelEl.style.setProperty('top', Math.round(topPx) + 'px', 'important');
+        panelEl.style.setProperty('right', 'auto', 'important');
+        panelEl.style.setProperty('bottom', 'auto', 'important');
+        panelEl.style.setProperty('transform', 'none', 'important');
+        panelEl.style.setProperty('animation', 'none', 'important');
+    };
+
+    const cleanupListeners = () => {
+        window.removeEventListener('pointermove', onPointerMove, true);
+        window.removeEventListener('pointerup', onPointerUp, true);
+        window.removeEventListener('pointercancel', onPointerUp, true);
+    };
+
+    const onPointerMove = (e) => {
+        if (!isDragging) return;
+        if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+            didDrag = true;
+            panelEl._wasDraggedRecently = true;
+        }
+
+        const pw = panelEl.offsetWidth || 200;
+        const ph = panelEl.offsetHeight || 120;
+
+        let containerW = window.innerWidth;
+        let containerH = window.innerHeight;
+        if (relativeToParent) {
+            const parent = panelEl.offsetParent || panelEl.parentElement;
+            if (parent) {
+                const pRect = parent.getBoundingClientRect();
+                containerW = pRect.width || containerW;
+                containerH = pRect.height || containerH;
+            }
+        }
+
+        const keepX = Math.min(pw, minVisibleX);
+        const keepBottom = Math.min(ph, minBottomHeader);
+        const minLeft = -(pw - keepX);
+        const maxLeft = containerW - keepX;
+        const minTop = minTopMargin;
+        const maxTop = Math.max(minTop, containerH - keepBottom);
+
+        const nx = Math.max(minLeft, Math.min(maxLeft, startLeft + dx));
+        const ny = Math.max(minTop, Math.min(maxTop, startTop + dy));
+
+        applyPos(nx, ny);
+
+        if (typeof options.onDragMove === 'function') {
+            options.onDragMove(panelEl, dx, dy, didDrag);
+        }
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+    };
+
+    const onPointerUp = (e) => {
+        if (!isDragging) return;
+        if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+        isDragging = false;
+        activePointerId = null;
+        handleEl.style.cursor = 'grab';
+        cleanupListeners();
+
+        setTimeout(() => {
+            panelEl._wasDraggedRecently = false;
+        }, 120);
+
+        if (typeof options.onDragEnd === 'function') {
+            options.onDragEnd(panelEl, didDrag);
+        }
+        didDrag = false;
+    };
+
+    handleEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+        if (e.target && e.target.closest && e.target.closest(ignoreSelector)) return;
+
+        isDragging = true;
+        didDrag = false;
+        activePointerId = (e.pointerId !== undefined) ? e.pointerId : null;
+        startX = e.clientX;
+        startY = e.clientY;
+
+        const rect = panelEl.getBoundingClientRect();
+        if (relativeToParent) {
+            const parent = panelEl.offsetParent || panelEl.parentElement;
+            const pRect = parent ? parent.getBoundingClientRect() : { left: 0, top: 0 };
+            startLeft = rect.left - pRect.left;
+            startTop = rect.top - pRect.top;
+        } else {
+            startLeft = rect.left;
+            startTop = rect.top;
+            applyPos(startLeft, startTop);
+        }
+
+        handleEl.style.cursor = 'grabbing';
+        if (typeof options.onDragStart === 'function') {
+            options.onDragStart(panelEl);
+        }
+
+        cleanupListeners();
+        window.addEventListener('pointermove', onPointerMove, { capture: true, passive: false });
+        window.addEventListener('pointerup', onPointerUp, true);
+        window.addEventListener('pointercancel', onPointerUp, true);
+
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+    });
+};
+
 
 

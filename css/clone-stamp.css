@@ -135,7 +135,7 @@ body[data-theme="dark"] .clone-source-status {
 
 /* Klonlama Tuval İmleci */
 .canvas-clone-cursor {
-    cursor: crosshair !important;
+    cursor: default !important;
 }
 
 /* ==========================================================================

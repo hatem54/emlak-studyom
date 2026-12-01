@@ -94,6 +94,11 @@ Bu dosya, Antigravity ve yapay zeka ajanlarının her işlemde istisnasız uymas
 - **Flex İçi Margin Sıfırlama (`margin: 0;`):** `.btn-action` sınıfından gelebilecek varsayılan üst/alt boşluklar (`margin-top: 4px`), flex satırlarında dikey hizalamayı bozmaması için satır içi butonlarda mutlaka sıfırlanmalıdır (`margin: 0 !important;`).
 - **Açılır Panel Başlığı ve Kapat Butonu:** Başlık satırlarındaki kapatma butonu gereksizce tüm satırı kaplayamaz (`flex: 0 0 auto; width: auto;`); başlık metni tek satırda sola yaslı, kapat butonu ise sağa yaslı kompakt yapıda yer almalıdır.
 
+### 2.12. İmleç Standardı: Artı İşareti (`crosshair`) & Sahte Ok Yasağı (Kesin Kural)
+- **Fırça Araçları Hariç Doğal Fare Oku (`cursor: default`):**
+  - Fırça yarıçapı gerektiren araçlar (`Fırça`, `Silgi`, `Akıllı Fırça`, `Kenar İtme`, `Canlı Fırça`, `Alan Fırçası`, `Kaynak Seç`) kendi fırça/vizör çemberini korur.
+  - Bunun dışındaki **tüm çizim, seçim, çokgen, kement, serbest çizim, nesne yakalama, köşe/kavis tutamacı, ton eğrisi, renk seçici ve 3D etkileşim modlarında** `cursor: crosshair` (`+` artı işareti) veya ekrana çizilen sahte SVG ok/nokta işaretçisi **kesinlikle kullanılmayacaktır**; her zaman temiz işletim sistemi fare oku (`cursor: default`) kullanılacaktır (yalnızca aktif taşıma/boyutlandırma tutamaçlarında standart `grab`/`grabbing`/`move`/`*-resize` kullanılabilir).
+
 ---
 
 ## 3. Performans ve Kod Yaşam Döngüsü Kuralları

@@ -453,7 +453,7 @@ function addIcon(ch){
     icon.style.fontSize= fSize + 'px';
     icon.style.opacity='1';
     icon.style.border='none';
-    icon.style.zIndex='10';
+    icon.style.zIndex='35';
     icon.style.boxShadow='none';
     uiLayer.appendChild(icon);
     bindDrag(icon);

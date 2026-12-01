@@ -532,6 +532,9 @@
             if (type === 'color') {
                 cContainer.style.setProperty('background-color', val, 'important');
                 cContainer.style.setProperty('background-image', 'none', 'important');
+                cContainer.style.removeProperty('background-size');
+                cContainer.style.removeProperty('background-position');
+                cContainer.style.removeProperty('background-repeat');
                 if (pLayer) {
                     pLayer.style.setProperty('background-color', 'transparent', 'important');
                     if (!window.uploadedImgUrl || pLayer.style.backgroundImage === 'none') {
@@ -541,6 +544,21 @@
             } else if (type === 'gradient') {
                 cContainer.style.setProperty('background-image', val, 'important');
                 cContainer.style.setProperty('background-color', 'transparent', 'important');
+                cContainer.style.removeProperty('background-size');
+                cContainer.style.removeProperty('background-position');
+                cContainer.style.removeProperty('background-repeat');
+                if (pLayer) {
+                    pLayer.style.setProperty('background-color', 'transparent', 'important');
+                    if (!window.uploadedImgUrl || pLayer.style.backgroundImage === 'none') {
+                        pLayer.style.setProperty('background-image', 'none', 'important');
+                    }
+                }
+            } else if (type === 'pattern' && val && typeof val === 'object') {
+                cContainer.style.setProperty('background-color', val.bgColor || '#ffffff', 'important');
+                cContainer.style.setProperty('background-image', val.bgImage || val.value || 'none', 'important');
+                cContainer.style.setProperty('background-size', val.bgSize || '24px 24px', 'important');
+                cContainer.style.setProperty('background-position', val.bgPosition || '0 0', 'important');
+                cContainer.style.setProperty('background-repeat', 'repeat', 'important');
                 if (pLayer) {
                     pLayer.style.setProperty('background-color', 'transparent', 'important');
                     if (!window.uploadedImgUrl || pLayer.style.backgroundImage === 'none') {
@@ -550,6 +568,9 @@
             } else if (type === 'transparent') {
                 cContainer.style.setProperty('background-color', 'transparent', 'important');
                 cContainer.style.setProperty('background-image', 'none', 'important');
+                cContainer.style.removeProperty('background-size');
+                cContainer.style.removeProperty('background-position');
+                cContainer.style.removeProperty('background-repeat');
                 if (pLayer) {
                     pLayer.style.setProperty('background-color', 'transparent', 'important');
                     if (!window.uploadedImgUrl || pLayer.style.backgroundImage === 'none') {
@@ -558,9 +579,10 @@
                 }
             }
 
+            const bgThemeVal = (type === 'pattern' && val && typeof val === 'object') ? (val.bgColor || '#ffffff') : val;
             const colorInput = document.getElementById('tbCanvasBgColor');
-            if (colorInput && type === 'color' && typeof val === 'string' && val.startsWith('#')) {
-                colorInput.value = val;
+            if (colorInput && typeof bgThemeVal === 'string' && bgThemeVal.startsWith('#')) {
+                colorInput.value = bgThemeVal;
             }
 
             // Sol panel ve dışa aktarma paneli renk seçicilerini senkronize et
@@ -591,11 +613,11 @@
 
             // Bilgi Kartını Arka Planla Otomatik Senkronize Et
             if (window.TemplateInfoCard && typeof window.TemplateInfoCard.applyMatchingThemeForBackground === 'function') {
-                window.TemplateInfoCard.applyMatchingThemeForBackground(type, val);
+                window.TemplateInfoCard.applyMatchingThemeForBackground(type === 'pattern' ? 'color' : type, bgThemeVal);
             }
 
             try {
-                localStorage.setItem('emlakstudiom_tb_bgcolor', val);
+                if (typeof bgThemeVal === 'string') localStorage.setItem('emlakstudiom_tb_bgcolor', bgThemeVal);
                 if (type === 'color') localStorage.setItem('emlakstudiom_canvasBgColor', val);
             } catch (e) {}
 
@@ -667,6 +689,9 @@
                     if (targetCat === 'pastel') {
                         return c === 'pastel';
                     }
+                    if (targetCat === 'doku' || targetCat === 'pattern') {
+                        return c === 'doku' || c === 'pattern' || item.type === 'pattern';
+                    }
                     return c === targetCat;
                 });
             }
@@ -678,10 +703,23 @@
                 chip.title = p.name;
                 chip.dataset.id = p.id;
 
+                let applyVal = p.value;
                 if (p.type === 'color') {
                     chip.style.backgroundColor = p.value;
                 } else if (p.type === 'gradient') {
                     chip.style.backgroundImage = p.value;
+                } else if (p.type === 'pattern') {
+                    chip.style.backgroundColor = p.bgColor || '#ffffff';
+                    chip.style.backgroundImage = p.value;
+                    chip.style.backgroundSize = p.bgSize || '20px 20px';
+                    chip.style.backgroundPosition = p.bgPosition || '0 0';
+                    chip.style.backgroundRepeat = 'repeat';
+                    applyVal = {
+                        bgColor: p.bgColor || '#ffffff',
+                        bgImage: p.value,
+                        bgSize: p.bgSize || '24px 24px',
+                        bgPosition: p.bgPosition || '0 0'
+                    };
                 }
 
                 chip.onclick = (e) => {
@@ -689,7 +727,7 @@
                     if (window.CanvasEmptyState && typeof window.CanvasEmptyState.dismiss === 'function') {
                         window.CanvasEmptyState.dismiss();
                     }
-                    this.setCanvasBackground(p.type, p.value, true);
+                    this.setCanvasBackground(p.type, applyVal, true);
                     document.querySelectorAll('.tb-palette-chip').forEach(c => c.classList.remove('active'));
                     chip.classList.add('active');
                 };
@@ -1476,9 +1514,10 @@
                 }
             });
 
-            // Fare Tekerleği ile Çerçeve İçi Zoom (Alt, Pan Modunda veya Seçili Durumda)
+            // Fare Tekerleği ile Çerçeve İçi Zoom (Alt veya Pan Modunda içi fotoğraf zoom; normal tekerlek çerçeveyi ölçekler)
             frame.addEventListener('wheel', (e) => {
-                if (frame.classList.contains('has-image') && (e.altKey || frame.classList.contains('tb-pan-mode') || this.selectedFrame === frame)) {
+                if (e.ctrlKey || window.spaceBarPressed) return;
+                if (frame.classList.contains('has-image') && (e.altKey || frame.classList.contains('tb-pan-mode'))) {
                     e.preventDefault();
                     e.stopPropagation();
                     let curZoom = parseFloat(frame.dataset.imgZoom) || 1.0;

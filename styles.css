@@ -1809,9 +1809,9 @@ body[data-theme="dark"] .fav-star.active {
     stroke: #00d2ff !important;
 }
 .text-rotate-handle {
-    top: -28px;
+    top: 0;
     left: 50%;
-    transform: translateX(-50%) scale(var(--handle-scale, 1)) !important;
+    transform: translate(-50%, -50%) translateY(calc(-24px * var(--handle-scale, 1) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
     background: #1e2238 !important;
     border-color: #00d2ff !important;
 }
@@ -1819,7 +1819,7 @@ body[data-theme="dark"] .fav-star.active {
 .text-delete-handle {
     bottom: 0px !important;
     left: 0px !important;
-    transform: translate(-50%, 50%) scale(var(--handle-scale, 1)) !important;
+    transform: translate(-50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
     background: #1e2238 !important;
     border-color: #f43f5e !important;
     box-shadow: 0 2px 8px rgba(0,0,0,0.7), 0 0 6px rgba(244, 63, 94, 0.4) !important;
@@ -1833,14 +1833,14 @@ body[data-theme="dark"] .fav-star.active {
     bottom: 0px !important;
     right: 0px !important;
     cursor: nwse-resize;
-    transform: translate(50%, 50%) scale(var(--handle-scale, 1)) !important;
+    transform: translate(50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
     background: #1e2238 !important;
     border-color: #00d2ff !important;
 }
 .text-lock-handle {
-    top: -8px;
-    right: -8px;
-    transform: scale(var(--handle-scale, 1)) !important;
+    top: 0px;
+    right: 0px;
+    transform: translate(50%, -50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
     background: #1e2238 !important;
     border-color: #f59e0b !important;
     box-shadow: 0 2px 8px rgba(0,0,0,0.7), 0 0 6px rgba(245, 158, 11, 0.4) !important;
@@ -1883,22 +1883,22 @@ body[data-theme="dark"] .fav-star.active {
 .added-icon .text-rotate-handle {
     top: 0% !important;
     left: 50% !important;
-    transform: translate(-50%, -50%) scale(var(--handle-scale, 1)) !important;
+    transform: translate(-50%, -50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 .added-icon .text-lock-handle {
     top: 14.64% !important;
     right: 14.64% !important;
-    transform: translate(50%, -50%) scale(var(--handle-scale, 1)) !important;
+    transform: translate(50%, -50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 .added-icon .text-delete-handle {
     bottom: 14.64% !important;
     left: 14.64% !important;
-    transform: translate(-50%, 50%) scale(var(--handle-scale, 1)) !important;
+    transform: translate(-50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 .added-icon .text-resize-handle {
     bottom: 14.64% !important;
     right: 14.64% !important;
-    transform: translate(50%, 50%) scale(var(--handle-scale, 1)) !important;
+    transform: translate(50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 
 .added-icon.el-selected::after { display: none; }
@@ -2171,8 +2171,13 @@ body.floating-panels-active .floating-expand-btn {
 }
 
 /* Dinamik Handle Boyutları (--handle-scale ile Görsel/Tuval Zoom Telafisi) */
-.callout-rotator, .text-rotate-handle { 
+.callout-rotator { 
     transform: translateX(-50%) scale(var(--handle-scale, 1)) !important; 
+    transform-origin: center center !important;
+}
+.text-rotate-handle {
+    top: 0;
+    transform: translate(-50%, -50%) translateY(calc(-24px * var(--handle-scale, 1) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
     transform-origin: center center !important;
 }
 .callout-resizer { 
@@ -2187,7 +2192,16 @@ body.floating-panels-active .floating-expand-btn {
     transform: scale(var(--handle-scale, 1)) !important; 
     transform-origin: bottom left !important; 
 }
-.text-resize-handle, .text-delete-handle, .text-lock-handle, .draw-handle { 
+.text-resize-handle {
+    transform: translate(50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+}
+.text-delete-handle {
+    transform: translate(-50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+}
+.text-lock-handle {
+    transform: translate(50%, -50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+}
+.draw-handle { 
     transform: scale(var(--handle-scale, 1)) !important; 
 }
 

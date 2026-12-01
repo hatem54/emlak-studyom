@@ -55,69 +55,301 @@ function renderCalloutPanel(){
         imza: 'fa-award'
     };
 
-    // 1. 3D EMLAK & ÇİT ÖGELERİ
-    const estateHeader = document.createElement('div');
-    estateHeader.className = 'accordion-header';
-    estateHeader.innerHTML = `
-        <span style="display:flex; align-items:center; gap:7px;">
-            <i class="fa-solid fa-cube" style="color:#0284c7;"></i>
-            <span>3D Emlak &amp; Çit Ögeleri</span>
-        </span>
-        <i class="fa-solid fa-chevron-down arrow" style="font-size:12px;"></i>
-    `;
-
-    const estateBody = document.createElement('div');
-    estateBody.className = 'accordion-body';
-    estateBody.id = 'estate3DShowcaseSection';
-    estateBody.style.display = 'none';
-    estateBody.innerHTML = `
-        <p style="font-size:10.5px; color:var(--text-muted, #64748b); margin-bottom:8px; line-height:1.4;">
-            Tıkladığınız öge doğrudan 3D sahneye ayakta yerleşir; yükseklik, açı ve boyutunu anında ayarlayabilirsiniz.
-        </p>
-
-        <!-- Kategori Filtre Hapları -->
-        <div class="estate-3d-cat-tabs" id="estate3DCatTabs" style="display:flex; gap:4px; overflow-x:auto; padding-bottom:4px; margin-bottom:8px;">
-        </div>
-
-        <!-- Hızlı Arama Kutusu -->
-        <div style="position:relative; margin-bottom:8px;">
-            <input type="text" id="estate3DSearchInput" placeholder="Model ara: çit, bungalov, tabela, havuz..." style="width:100%; padding:5px 8px 5px 26px; font-size:11px; border:1px solid #cbd5e1; border-radius:6px; background:#ffffff; color:#0f172a; box-sizing:border-box;">
-            <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:8px; top:8px; font-size:11px; color:#94a3b8; pointer-events:none;"></i>
-        </div>
-
-        <!-- 3D Ögeler Grid Listesi -->
-        <div class="estate-3d-grid" id="estate3DGrid" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; max-height:260px; overflow-y:auto; padding-right:2px;">
-        </div>
-
-        <!-- Dışarıdan 3D GLB/GLTF Yükleme Butonu -->
-        <div style="margin-top:8px; padding-top:8px; border-top:1px dashed rgba(148,163,184,0.4); display:flex; gap:6px;">
-            <button type="button" class="btn-action" onclick="document.getElementById('callout3DGltfInput').click();" style="flex:1; margin:0; padding:6px 8px; font-size:11px; font-weight:700; justify-content:center; gap:6px; white-space:nowrap;" title="Bilgisayarınızdan .glb veya .gltf 3D modeli yükleyin">
-                <i class="fa-solid fa-file-arrow-up"></i> 3D Model Yükle
-            </button>
-            <input type="file" id="callout3DGltfInput" accept=".glb,.gltf" style="display:none;" onchange="if(window.ThreeDEngine && window.ThreeDEngine.loadGLBFile) window.ThreeDEngine.loadGLBFile(this.files[0]); this.value='';">
-        </div>
-    `;
-
-    estateHeader.onclick = () => {
-        const isOpen = estateBody.style.display === 'block';
-        resetCalloutAccordions();
-        if (!isOpen) {
-            estateBody.style.display = 'block';
-            estateHeader.classList.add('active');
-            if (window.Estate3DLibrary && typeof window.Estate3DLibrary.initShowcase === 'function') {
-                window.Estate3DLibrary.initShowcase();
-            }
-        }
+    const sections = [];
+    const registerSection = (order, title, header, body, displayMode) => {
+        header.dataset.catTitle = title;
+        body.dataset.displayMode = displayMode || 'block';
+        sections.push({ order, title, header, body });
     };
 
-    acc.appendChild(estateHeader);
-    acc.appendChild(estateBody);
+    const MIXED_SVG_DIRS = ['bl', 'br', 'down', 'right', 'left', 'tr', 'tl', 'up'];
+    let svgCardIdx = 0;
 
-    if (window.Estate3DLibrary && typeof window.Estate3DLibrary.initShowcase === 'function') {
-        window.Estate3DLibrary.initShowcase();
+    const appendSvgBtnTo = (gridEl, item, catTitle) => {
+        const btn = document.createElement('div');
+        btn.className = 'callout-svg-btn';
+        const svgStr = item.svg || '';
+        const dir = item.defaultDir || MIXED_SVG_DIRS[svgCardIdx % MIXED_SVG_DIRS.length];
+        svgCardIdx++;
+        const previewSvg = (window.DynamicCallout && typeof window.DynamicCallout.renderMixedSvgPreview === 'function')
+            ? window.DynamicCallout.renderMixedSvgPreview(svgStr, dir)
+            : svgStr;
+        btn.innerHTML = `<div class="callout-svg-preview">${previewSvg}</div><div class="callout-svg-name">${item.name}</div>`;
+        const plainSvgText = svgStr.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&');
+        btn.dataset.searchText = ((item.name || '') + ' ' + plainSvgText).toLocaleLowerCase('tr-TR');
+        const itemWithCat = Object.assign({}, item, { category: catTitle || '', defaultDir: dir });
+        btn.onclick = () => addSVGCalloutToCanvas(itemWithCat);
+        gridEl.appendChild(btn);
+    };
+
+    // En üstte Favori / Son Kullanılanlar bölümü
+    if (window.CalloutQuickTools && typeof window.CalloutQuickTools.createRecentSection === 'function') {
+        const recentSec = window.CalloutQuickTools.createRecentSection();
+        if (recentSec && recentSec.header && recentSec.body) {
+            acc.appendChild(recentSec.header);
+            acc.appendChild(recentSec.body);
+        }
     }
 
-    // 2. ÖGELER & VEKTÖRLER
+    // 1. SADE & DİNAMİK OKLU KARTLAR (54 MİXKİT TARZI ŞABLON)
+    if (Array.isArray(window.MIXKIT_CALLOUT_TEMPLATES) && window.MIXKIT_CALLOUT_TEMPLATES.length > 0 && window.DynamicCallout) {
+        const dynTitle = 'Sade & Dinamik Oklu Kartlar';
+        const dynHeader = document.createElement('div');
+        dynHeader.className = 'accordion-header';
+        dynHeader.innerHTML = `<span style="display:flex; align-items:center; gap:7px;"><i class="fa-solid fa-location-arrow" style="color:#0284c7;"></i><span>${dynTitle}</span></span><i class="fa-solid fa-chevron-down arrow" style="font-size:12px;"></i>`;
+
+        const dynBody = document.createElement('div');
+        dynBody.className = 'accordion-body';
+        dynBody.id = 'dynamicMixkitSection';
+        dynBody.style.display = 'none';
+
+        const filterGroups = [
+            { id: 'all', label: 'Tümü' },
+            { id: 'mixkit', label: 'Mixkit Temel' },
+            { id: 'konum', label: 'Konum' },
+            { id: 'arsa', label: 'Arsa & İmar' },
+            { id: 'konut', label: 'Konut' },
+            { id: 'fiyat', label: 'Fiyat' },
+            { id: 'iletisim', label: 'İletişim' },
+            { id: 'sade', label: 'Ultra Sade' }
+        ];
+
+        const toolbar = document.createElement('div');
+        toolbar.className = 'dco-gallery-toolbar';
+        const dynGrid = document.createElement('div');
+        dynGrid.className = 'callout-svg-grid';
+
+        const renderFilteredDynamic = (grpId) => {
+            dynGrid.querySelectorAll('.callout-svg-btn').forEach(card => {
+                card.style.display = (grpId === 'all' || card.dataset.dcoGroup === grpId) ? '' : 'none';
+            });
+        };
+
+        filterGroups.forEach((fg, idx) => {
+            const pill = document.createElement('button');
+            pill.type = 'button';
+            pill.className = 'dco-filter-pill' + (idx === 0 ? ' active' : '');
+            pill.textContent = fg.label;
+            pill.onclick = () => {
+                toolbar.querySelectorAll('.dco-filter-pill').forEach(p => p.classList.remove('active'));
+                pill.classList.add('active');
+                renderFilteredDynamic(fg.id);
+            };
+            toolbar.appendChild(pill);
+        });
+
+        window.MIXKIT_CALLOUT_TEMPLATES.forEach(tpl => {
+            const btn = document.createElement('div');
+            btn.className = 'callout-svg-btn';
+            btn.dataset.dcoGroup = tpl.group || 'sade';
+            btn.dataset.searchText = [tpl.name, tpl.badge, tpl.title, tpl.subtitle, tpl.keywords].filter(Boolean).join(' ').toLocaleLowerCase('tr-TR');
+            btn.innerHTML = `<div class="callout-svg-preview">${window.DynamicCallout.renderPreviewCard(tpl)}</div><div class="callout-svg-name">${tpl.name}</div>`;
+            btn.onclick = () => window.DynamicCallout.createDynamicCallout(tpl);
+            dynGrid.appendChild(btn);
+        });
+
+        dynBody.appendChild(toolbar);
+        dynBody.appendChild(dynGrid);
+
+        dynHeader.onclick = () => {
+            const isOpen = dynBody.style.display === 'block';
+            resetCalloutAccordions();
+            if (!isOpen) {
+                dynBody.style.display = 'block';
+                dynHeader.classList.add('active');
+            }
+        };
+        registerSection(1, dynTitle, dynHeader, dynBody, 'block');
+    }
+
+    // 2..8. BİRLEŞTİRİLMİŞ VE KULLANIM SIRASINA GÖRE DİZİLMİŞ KATEGORİLER
+    const libGroups = [
+        {
+            order: 2,
+            title: 'Konum, Pin & Çevre',
+            icon: 'fa-location-dot',
+            keys: ['konum', 'bestseller_Bestseller_03_Map_Pin_Price_Markers', 'bestseller_Bestseller_02_Animark_Circular_Inset']
+        },
+        {
+            order: 3,
+            title: 'Oklar, Ölçü & Sınır Cetvelleri',
+            icon: 'fa-ruler-combined',
+            keys: ['ok', 'metrekare', 'bestseller_Bestseller_04_Blueprint_Dimension_CAD', 'bestseller_Bestseller_06_Target_Area_Zone_Brackets']
+        },
+        {
+            order: 4,
+            title: 'Arsa, Arazi & Tapu',
+            icon: 'fa-tree',
+            keys: ['arsa', 'anahtar', 'tarim']
+        },
+        {
+            order: 5,
+            title: 'Fiyat, Fırsat & Kurdele',
+            icon: 'fa-turkish-lira-sign',
+            keys: ['fiyat', 'kurdele', 'acil', 'imza', 'ticari']
+        },
+        {
+            order: 6,
+            title: 'Konut, Oda, Kat & Özellikler',
+            icon: 'fa-house',
+            keys: ['oda', 'kat', 'ozellik', 'luks', 'bestseller_Bestseller_08_MultiRow_Spec_Checklist']
+        },
+        {
+            order: 7,
+            title: 'Pro Kartlar & Renk Paletleri',
+            icon: 'fa-layer-group',
+            keys: [
+                'bestseller_Bestseller_01_Clean_Glass_Chevrons',
+                'bestseller_Bestseller_05_AutoResize_Minimal_Corp',
+                'bestseller_Bestseller_07_Infographic_Radial_Prog',
+                'bestseller_Bestseller_10_Cyberpunk_Saber_HUD'
+            ],
+            includeTekPalets: true,
+            catchAll: true
+        },
+        {
+            order: 8,
+            title: 'İletişim, Danışman & Video',
+            icon: 'fa-phone',
+            keys: ['iletisim', 'randevu', 'video', 'bestseller_Bestseller_09_Agent_Social_Notif_UI']
+        }
+    ];
+
+    const mergedLibraries = [];
+    if (typeof CALLOUT_LIBRARY !== 'undefined' && CALLOUT_LIBRARY) mergedLibraries.push(CALLOUT_LIBRARY);
+    if (typeof window.PRO_CALLOUT_LIBRARY !== 'undefined' && window.PRO_CALLOUT_LIBRARY) mergedLibraries.push(window.PRO_CALLOUT_LIBRARY);
+
+    const allLibEntries = [];
+    mergedLibraries.forEach(libObj => {
+        Object.keys(libObj).forEach(catKey => {
+            const cat = libObj[catKey];
+            if (cat && Array.isArray(cat.items) && cat.items.length > 0) {
+                allLibEntries.push({ catKey, cat });
+            }
+        });
+    });
+
+    const consumedKeys = new Set();
+    libGroups.forEach(grp => {
+        const matchedEntries = [];
+        grp.keys.forEach(k => {
+            const found = allLibEntries.find(e => e.catKey === k && !consumedKeys.has(e.catKey));
+            if (found) {
+                consumedKeys.add(found.catKey);
+                matchedEntries.push(found);
+            }
+        });
+        if (grp.includeTekPalets) {
+            allLibEntries.forEach(e => {
+                if (!consumedKeys.has(e.catKey) && e.catKey.startsWith('tek_')) {
+                    consumedKeys.add(e.catKey);
+                    matchedEntries.push(e);
+                }
+            });
+        }
+        if (grp.catchAll) {
+            allLibEntries.forEach(e => {
+                if (!consumedKeys.has(e.catKey)) {
+                    consumedKeys.add(e.catKey);
+                    matchedEntries.push(e);
+                }
+            });
+        }
+
+        if (matchedEntries.length === 0) return;
+
+        const header = document.createElement('div');
+        header.className = 'accordion-header';
+        header.innerHTML = `<span style="display:flex; align-items:center; gap:7px;"><i class="fa-solid ${grp.icon}" style="color:#0284c7;"></i><span>${grp.title}</span></span><i class="fa-solid fa-chevron-down arrow" style="font-size:12px;"></i>`;
+
+        const body = document.createElement('div');
+        body.className = 'accordion-body callout-svg-grid';
+        body.style.display = 'none';
+
+        const normalizeSvgSignature = (svgText) => String(svgText || '')
+            .replace(/<defs>[\s\S]*?<\/defs>/g, '')
+            .replace(/url\(#[^)]+\)/g, 'url(#U)')
+            .replace(/#[0-9a-fA-F]{3,8}/g, '#C')
+            .replace(/>[^<]+</g, '>T<')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        const seenSigCounts = new Map();
+        matchedEntries.forEach(({ catKey, cat }) => {
+            const cleanSub = stripLeadingEmoji(cat.title) || catKey;
+            cat.items.forEach(item => {
+                const sig = normalizeSvgSignature(item.svg);
+                const count = seenSigCounts.get(sig) || 0;
+                // Yapısı ve şekli birebir aynı mükerrer kopyaları sadeleştir (en fazla 1 renk örneği tut)
+                if (sig && count >= 1) return;
+                seenSigCounts.set(sig, count + 1);
+                appendSvgBtnTo(body, item, cleanSub);
+            });
+        });
+
+        header.onclick = () => {
+            const isOpen = body.style.display === 'grid';
+            resetCalloutAccordions();
+            if (!isOpen) {
+                body.style.display = 'grid';
+                header.classList.add('active');
+            }
+        };
+
+        registerSection(grp.order, grp.title, header, body, 'grid');
+    });
+
+    // 9. NUMARALI İŞARETLEYİCİLER & MAVİ NEON İKONLAR (BİRLEŞİK)
+    const numEntry = allLibEntries.find(e => e.catKey === 'numarali');
+    const hasNeon = (typeof NEON_CALLOUTS !== 'undefined' && Array.isArray(NEON_CALLOUTS) && NEON_CALLOUTS.length > 0);
+    if (numEntry || hasNeon) {
+        const numTitle = 'Numaralar & Neon İkonlar';
+        const numHeader = document.createElement('div');
+        numHeader.className = 'accordion-header';
+        numHeader.innerHTML = `<span style="display:flex; align-items:center; gap:7px;"><i class="fa-solid fa-bolt" style="color:#0284c7;"></i><span>${numTitle}</span></span><i class="fa-solid fa-chevron-down arrow" style="font-size:12px;"></i>`;
+
+        const numBody = document.createElement('div');
+        numBody.className = 'accordion-body';
+        numBody.style.display = 'none';
+
+        if (numEntry) {
+            const svgSubGrid = document.createElement('div');
+            svgSubGrid.className = 'callout-svg-grid';
+            svgSubGrid.style.marginBottom = hasNeon ? '10px' : '0';
+            numEntry.cat.items.forEach(item => appendSvgBtnTo(svgSubGrid, item, 'Numaralı İşaretleyiciler'));
+            numBody.appendChild(svgSubGrid);
+        }
+
+        if (hasNeon) {
+            const neonSubGrid = document.createElement('div');
+            neonSubGrid.className = 'callout-neon-grid';
+            NEON_CALLOUTS.forEach(n => {
+                const card = document.createElement('div');
+                card.className = 'neon-callout-card';
+                card.dataset.searchText = String(n.text || '').toLocaleLowerCase('tr-TR');
+                const lines = n.text.split('\n');
+                card.innerHTML = `
+                    <div class="neon-callout-icon-ring"><i class="${n.icon}"></i></div>
+                    <div class="neon-callout-label">${lines.join('<br>')}</div>
+                `;
+                card.onclick = () => addNeonToCanvas(n);
+                neonSubGrid.appendChild(card);
+            });
+            numBody.appendChild(neonSubGrid);
+        }
+
+        numHeader.onclick = () => {
+            const isOpen = numBody.style.display === 'block';
+            resetCalloutAccordions();
+            if (!isOpen) {
+                numBody.style.display = 'block';
+                numHeader.classList.add('active');
+            }
+        };
+        registerSection(9, numTitle, numHeader, numBody, 'block');
+    }
+
+    // 10. ÖGELER & VEKTÖRLER (ALT SIRADA)
     const otherHeader = document.createElement('div');
     otherHeader.className = 'accordion-header';
     otherHeader.innerHTML = `
@@ -136,24 +368,15 @@ function renderCalloutPanel(){
         <p style="font-size:10.5px; color:var(--text-muted, #64748b); margin-bottom:8px; line-height:1.4;">
             Zengin renkli emlak, peyzaj ve mimari illüstrasyonlar. Tıklayarak tuvale ekleyin.
         </p>
-
-        <!-- Kategori Filtre Hapları -->
-        <div id="otherCalloutsPills" class="other-callouts-pills" style="display:flex; gap:4px; overflow-x:auto; padding-bottom:4px; margin-bottom:8px;">
-        </div>
-
-        <!-- Hızlı Arama Kutusu -->
+        <div id="otherCalloutsPills" class="other-callouts-pills" style="display:flex; gap:4px; overflow-x:auto; padding-bottom:4px; margin-bottom:8px;"></div>
         <div class="other-callout-search-wrap" style="position:relative; margin-bottom:8px;">
             <input type="text" id="otherCalloutsSearch" class="other-callout-search-input" placeholder="Öge veya vektör ara: ev, ağaç, havuz, araba..." autocomplete="off" style="width:100%; padding:5px 8px 5px 26px; font-size:11px; border:1px solid #cbd5e1; border-radius:6px; background:#ffffff; color:#0f172a; box-sizing:border-box;">
             <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:8px; top:8px; font-size:11px; color:#94a3b8; pointer-events:none;"></i>
             <button type="button" id="otherCalloutsClearSearch" class="other-callout-search-clear" title="Temizle" style="position:absolute; right:8px; top:6px; background:none; border:none; color:#94a3b8; cursor:pointer; font-size:14px; line-height:1;">&times;</button>
         </div>
         <div id="otherCalloutsStatus" class="other-callouts-status" style="display:none; font-size:11px; color:#0284c7; margin-bottom:6px;"></div>
-
-        <!-- Kartlar Grid -->
-        <div id="otherCalloutsGrid" class="other-callouts-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(85px, 1fr)); gap:6px; max-height:260px; overflow-y:auto; padding-right:2px;">
-        </div>
+        <div id="otherCalloutsGrid" class="other-callouts-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(85px, 1fr)); gap:6px; max-height:260px; overflow-y:auto; padding-right:2px;"></div>
     `;
-
     otherHeader.onclick = () => {
         const isOpen = otherBody.style.display === 'block';
         resetCalloutAccordions();
@@ -165,98 +388,181 @@ function renderCalloutPanel(){
             }
         }
     };
+    registerSection(10, 'Ögeler & Vektörler', otherHeader, otherBody, 'block');
 
-    acc.appendChild(otherHeader);
-    acc.appendChild(otherBody);
+    // 11. 3D EMLAK & ÇİT ÖGELERİ (EN ALTTA)
+    const estateHeader = document.createElement('div');
+    estateHeader.className = 'accordion-header';
+    estateHeader.innerHTML = `
+        <span style="display:flex; align-items:center; gap:7px;">
+            <i class="fa-solid fa-cube" style="color:#0284c7;"></i>
+            <span>3D Emlak &amp; Çit Ögeleri</span>
+        </span>
+        <i class="fa-solid fa-chevron-down arrow" style="font-size:12px;"></i>
+    `;
+    const estateBody = document.createElement('div');
+    estateBody.className = 'accordion-body';
+    estateBody.id = 'estate3DShowcaseSection';
+    estateBody.style.display = 'none';
+    estateBody.innerHTML = `
+        <p style="font-size:10.5px; color:var(--text-muted, #64748b); margin-bottom:8px; line-height:1.4;">
+            Tıkladığınız öge doğrudan 3D sahneye ayakta yerleşir; yükseklik, açı ve boyutunu anında ayarlayabilirsiniz.
+        </p>
+        <div class="estate-3d-cat-tabs" id="estate3DCatTabs" style="display:flex; gap:4px; overflow-x:auto; padding-bottom:4px; margin-bottom:8px;"></div>
+        <div style="position:relative; margin-bottom:8px;">
+            <input type="text" id="estate3DSearchInput" placeholder="Model ara: çit, bungalov, tabela, havuz..." style="width:100%; padding:5px 8px 5px 26px; font-size:11px; border:1px solid #cbd5e1; border-radius:6px; background:#ffffff; color:#0f172a; box-sizing:border-box;">
+            <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:8px; top:8px; font-size:11px; color:#94a3b8; pointer-events:none;"></i>
+        </div>
+        <div class="estate-3d-grid" id="estate3DGrid" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; max-height:260px; overflow-y:auto; padding-right:2px;"></div>
+        <div style="margin-top:8px; padding-top:8px; border-top:1px dashed rgba(148,163,184,0.4); display:flex; gap:6px;">
+            <button type="button" class="btn-action" onclick="document.getElementById('callout3DGltfInput').click();" style="flex:1; margin:0; padding:6px 8px; font-size:11px; font-weight:700; justify-content:center; gap:6px; white-space:nowrap;" title="Bilgisayarınızdan .glb veya .gltf 3D modeli yükleyin">
+                <i class="fa-solid fa-file-arrow-up"></i> 3D Model
+            </button>
+            <input type="file" id="callout3DGltfInput" accept=".glb,.gltf" style="display:none;" onchange="if(window.ThreeDEngine && window.ThreeDEngine.loadGLBFile) window.ThreeDEngine.loadGLBFile(this.files[0]); this.value='';">
+        </div>
+    `;
+    estateHeader.onclick = () => {
+        const isOpen = estateBody.style.display === 'block';
+        resetCalloutAccordions();
+        if (!isOpen) {
+            estateBody.style.display = 'block';
+            estateHeader.classList.add('active');
+            if (window.Estate3DLibrary && typeof window.Estate3DLibrary.initShowcase === 'function') {
+                window.Estate3DLibrary.initShowcase();
+            }
+        }
+    };
+    registerSection(11, '3D Emlak & Çit Ögeleri', estateHeader, estateBody, 'block');
 
+    // Başlıkları kullanım önceliğine göre sırala
+    sections.sort((a, b) => a.order - b.order);
+    sections.forEach(sec => {
+        acc.appendChild(sec.header);
+        acc.appendChild(sec.body);
+    });
+
+    if (window.Estate3DLibrary && typeof window.Estate3DLibrary.initShowcase === 'function') {
+        window.Estate3DLibrary.initShowcase();
+    }
     if (window.OtherCalloutsManager && typeof window.OtherCalloutsManager.init === 'function') {
         window.OtherCalloutsManager.init();
     }
-
-    // 3. MAVİ NEON İKONLAR
-    if(typeof NEON_CALLOUTS !== 'undefined') {
-        const header = document.createElement('div');
-        header.className = 'accordion-header';
-        header.innerHTML = `<span style="display:flex; align-items:center; gap:7px;"><i class="fa-solid fa-bolt" style="color:#0284c7;"></i><span>Mavi Neon İkonlar</span></span><i class="fa-solid fa-chevron-down arrow" style="font-size:12px;"></i>`;
-        
-        const body = document.createElement('div');
-        body.className = 'accordion-body callout-neon-grid';
-        body.style.display = 'none';
-        
-        NEON_CALLOUTS.forEach((n) => {
-            const card = document.createElement('div');
-            card.className = 'neon-callout-card';
-
-            const lines = n.text.split('\n');
-            card.innerHTML = `
-                <div class="neon-callout-icon-ring">
-                    <i class="${n.icon}"></i>
-                </div>
-                <div class="neon-callout-label">
-                    ${lines.join('<br>')}
-                </div>
-            `;
-            card.onclick = () => addNeonToCanvas(n);
-            body.appendChild(card);
-        });
-        
-        header.onclick = () => {
-            const isOpen = body.style.display === 'grid';
-            resetCalloutAccordions();
-            if(!isOpen) {
-                body.style.display = 'grid';
-                header.classList.add('active');
-            }
-        };
-        
-        acc.appendChild(header);
-        acc.appendChild(body);
-    }
-    
-    if(typeof CALLOUT_LIBRARY === 'undefined') return;
-
-    Object.keys(CALLOUT_LIBRARY).forEach(catKey => {
-        const cat = CALLOUT_LIBRARY[catKey];
-        const cleanTitle = stripLeadingEmoji(cat.title) || catKey;
-        const iconCls = catIconMap[catKey] || 'fa-tag';
-        
-        const header = document.createElement('div');
-        header.className = 'accordion-header';
-        header.innerHTML = `<span style="display:flex; align-items:center; gap:7px;"><i class="fa-solid ${iconCls}" style="color:#0284c7;"></i><span>${cleanTitle}</span></span><i class="fa-solid fa-chevron-down arrow" style="font-size:12px;"></i>`;
-        
-        const body = document.createElement('div');
-        body.className = 'accordion-body callout-svg-grid';
-        body.style.display = 'none';
-        
-        if(cat.items && cat.items.length > 0) {
-            cat.items.forEach(item => {
-                const btn = document.createElement('div');
-                btn.className = 'callout-svg-btn';
-                btn.innerHTML = `<div class="callout-svg-preview">${item.svg}</div><div class="callout-svg-name">${item.name}</div>`;
-                
-                const itemWithCat = Object.assign({}, item, { category: cat.key || cleanTitle || '' });
-                btn.onclick = () => addSVGCalloutToCanvas(itemWithCat);
-                body.appendChild(btn);
-            });
-        }
-        
-        header.onclick = () => {
-            const isOpen = body.style.display === 'grid';
-            resetCalloutAccordions();
-            if(!isOpen) {
-                body.style.display = 'grid';
-                header.classList.add('active');
-            }
-        };
-        
-        acc.appendChild(header);
-        acc.appendChild(body);
-    });
 }
+
+window.filterCalloutAccordion = function(rawQuery) {
+    const acc = document.getElementById('calloutAccordion');
+    if (!acc) return;
+    const q = String(rawQuery || '').trim().toLocaleLowerCase('tr-TR');
+
+    const oldEmpty = acc.querySelector('.callout-accordion-empty');
+    if (oldEmpty) oldEmpty.remove();
+
+    const headers = Array.from(acc.querySelectorAll(':scope > .accordion-header'));
+    if (!q) {
+        headers.forEach(h => {
+            const b = h.nextElementSibling;
+            if (h.id === 'recentCalloutsHeader' && b && b.children.length === 0) {
+                h.style.display = 'none';
+                b.style.display = 'none';
+                return;
+            }
+            h.style.display = 'flex';
+            h.classList.remove('active');
+            if (b && b.classList.contains('accordion-body')) {
+                b.style.display = 'none';
+                b.querySelectorAll('.callout-svg-btn, .neon-callout-card').forEach(c => { c.style.display = ''; });
+                if (b.id === 'dynamicMixkitSection') {
+                    b.querySelectorAll('.dco-filter-pill').forEach((p, idx) => p.classList.toggle('active', idx === 0));
+                }
+            }
+        });
+        const estInp = document.getElementById('estate3DSearchInput');
+        if (estInp && estInp.value) { estInp.value = ''; estInp.dispatchEvent(new Event('input')); }
+        const othInp = document.getElementById('otherCalloutsSearch');
+        if (othInp && othInp.value) { othInp.value = ''; othInp.dispatchEvent(new Event('input')); }
+        return;
+    }
+
+    let visibleCount = 0;
+    headers.forEach(h => {
+        const b = h.nextElementSibling;
+        if (!b || !b.classList.contains('accordion-body')) return;
+        const catTitle = (h.dataset.catTitle || h.textContent || '').toLocaleLowerCase('tr-TR');
+        const titleMatch = catTitle.includes(q);
+        let sectionMatched = false;
+
+        if (b.id === 'estate3DShowcaseSection') {
+            const estMatches = (window.Estate3DLibrary && typeof window.Estate3DLibrary.search === 'function')
+                ? window.Estate3DLibrary.search(q, 'all') : [];
+            if (titleMatch || estMatches.length > 0) {
+                sectionMatched = true;
+                h.style.display = 'flex';
+                h.classList.add('active');
+                b.style.display = 'block';
+                const estInp = document.getElementById('estate3DSearchInput');
+                if (estInp) {
+                    estInp.value = estMatches.length > 0 ? rawQuery : '';
+                    estInp.dispatchEvent(new Event('input'));
+                }
+            }
+        } else if (b.id === 'otherCalloutsSection') {
+            let othMatches = 0;
+            if (window.OtherCalloutsManager && Array.isArray(window.OtherCalloutsManager.localItems)) {
+                const normFn = window.OtherCalloutsManager.normalizeTr ? (s) => window.OtherCalloutsManager.normalizeTr(s) : (s) => String(s || '').toLowerCase();
+                const qN = normFn(q);
+                othMatches = window.OtherCalloutsManager.localItems.filter(it => normFn(it.title).includes(qN) || normFn(it.keywords || '').includes(qN)).length;
+            }
+            if (titleMatch || othMatches > 0) {
+                sectionMatched = true;
+                h.style.display = 'flex';
+                h.classList.add('active');
+                b.style.display = 'block';
+                const othInp = document.getElementById('otherCalloutsSearch');
+                if (othInp) {
+                    othInp.value = othMatches > 0 ? rawQuery : '';
+                    othInp.dispatchEvent(new Event('input'));
+                }
+            }
+        } else {
+            const cards = Array.from(b.querySelectorAll('.callout-svg-btn, .neon-callout-card'));
+            let matchedCards = 0;
+            cards.forEach(c => {
+                const hay = c.dataset.searchText || c.textContent.toLocaleLowerCase('tr-TR');
+                const ok = titleMatch || hay.includes(q);
+                c.style.display = ok ? '' : 'none';
+                if (ok) matchedCards++;
+            });
+            if (matchedCards > 0) {
+                sectionMatched = true;
+                h.style.display = 'flex';
+                h.classList.add('active');
+                b.style.display = b.dataset.displayMode || 'grid';
+            }
+        }
+
+        if (sectionMatched) {
+            visibleCount++;
+        } else {
+            h.style.display = 'none';
+            h.classList.remove('active');
+            b.style.display = 'none';
+        }
+    });
+
+    if (visibleCount === 0) {
+        const emptyEl = document.createElement('div');
+        emptyEl.className = 'callout-accordion-empty';
+        emptyEl.textContent = 'Aramayla eşleşen rozet veya öge bulunamadı.';
+        acc.appendChild(emptyEl);
+    }
+};
 
 function addSVGCalloutToCanvas(item) {
     const workArea = document.getElementById('workArea') || document.getElementById('canvas-container') || document.querySelector('.main-preview');
     if(!workArea) { alert('Canvas alanı bulunamadı!'); return; }
+    if (window.CalloutQuickTools && typeof window.CalloutQuickTools.recordUsage === 'function') {
+        window.CalloutQuickTools.recordUsage('svg', item);
+    }
     
     const wrap = document.createElement('div');
     wrap.className = 'callout-wrap svg-callout draggable';
@@ -317,8 +623,10 @@ function addSVGCalloutToCanvas(item) {
         svgHtml = svgHtml.replace(/<svg\b([^>]*)>/i, `<svg shape-rendering="geometricPrecision" text-rendering="geometricPrecision" $1>`);
     }
     
-    if (!svgHtml.includes('preserveAspectRatio=')) {
-        svgHtml = svgHtml.replace(/<svg\b([^>]*)>/i, `<svg preserveAspectRatio="none" $1>`);
+    if (svgHtml.includes('preserveAspectRatio="none"')) {
+        // oklar dışında sünmeyi engelle
+    } else if (!svgHtml.includes('preserveAspectRatio=')) {
+        svgHtml = svgHtml.replace(/<svg\b([^>]*)>/i, `<svg preserveAspectRatio="xMidYMid meet" $1>`);
     }
     
     svgHtml = svgHtml.replace(/width="[^"]*"/, 'width="100%"').replace(/height="[^"]*"/, 'height="100%"');
@@ -358,6 +666,7 @@ function addSVGCalloutToCanvas(item) {
             wrap.classList.add('arrow');
             wrap.dataset.isArrow = 'true';
             el.dataset.isArrow = 'true';
+            svgHtml = svgHtml.replace(/preserveAspectRatio="[^"]*"/, 'preserveAspectRatio="none"');
         }
         if (nameLower.includes('pin') || nameLower.includes('konum') || nameLower.includes('marker') || catLower.includes('pin') || catLower.includes('konum')) {
             wrap.classList.add('pin');
@@ -377,6 +686,9 @@ function addSVGCalloutToCanvas(item) {
 
     el.innerHTML = svgHtml;
     el.dataset.originalSvg = encodeURIComponent(svgHtml);
+    if (window.DynamicCallout && typeof window.DynamicCallout.upgradeSvgCalloutWithMovablePointer === 'function') {
+        window.DynamicCallout.upgradeSvgCalloutWithMovablePointer(wrap, el, item && item.defaultDir);
+    }
     
     function isLocked() {
         return wrap.dataset.locked === 'true' || el.dataset.locked === 'true' || (typeof drawMode !== 'undefined' && drawMode !== null && drawMode !== 'off');
@@ -531,7 +843,16 @@ function addSVGCalloutToCanvas(item) {
     
     function selectWrap(e){
         if(isLocked()) return;
-        if(!e.target.closest('.callout-controls') && !e.target.closest('.callout-resizer') && !e.target.closest('.callout-rotator') && !e.target.closest('.callout-lock-btn') && !e.target.closest('.callout-handle-width') && !e.target.closest('.callout-handle-length')){
+        const alreadySelected = (controls.style.display === 'flex') ||
+                                (selectBorder.style.display === 'block') ||
+                                wrap.classList.contains('el-selected') ||
+                                el.classList.contains('el-selected') ||
+                                (typeof selectedCalloutEl !== 'undefined' && selectedCalloutEl === el) ||
+                                (window.selectedEl === wrap || window.selectedEl === el);
+        wrap._wasSelectedOnDown = alreadySelected;
+        wrap._downClientX = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+        wrap._downClientY = (e.touches && e.touches[0]) ? e.touches[0].clientY : e.clientY;
+        if(!e.target.closest('.callout-controls') && !e.target.closest('.callout-resizer') && !e.target.closest('.callout-rotator') && !e.target.closest('.callout-lock-btn') && !e.target.closest('.callout-handle-width') && !e.target.closest('.callout-handle-length') && !e.target.closest('.dco-tip-handle')){
             selectCallout();
         }
     }
@@ -544,7 +865,7 @@ function addSVGCalloutToCanvas(item) {
             document.removeEventListener('touchstart', handleOutsideClick);
             return;
         }
-        if(e.target.closest('#tab-callout')) return;
+        if(e.target.closest('#tab-callout, #canvasBottomDock, .canvas-bottom-dock, #dockFormatPopover, #app-custom-context-menu')) return;
         if(!wrap.contains(e.target)){
             controls.style.display = 'none';
             resizer.style.display = 'none';
@@ -576,33 +897,9 @@ function addSVGCalloutToCanvas(item) {
 
     
 
-    el.addEventListener('dblclick', function(e){
-        e.stopPropagation();
-        const textEl = (e.target && e.target.closest && e.target.closest('.editable-text, [contenteditable="true"], .callout-text, .co-title, .co-sub, .co-val')) ||
-                       el.querySelector('.editable-text, [contenteditable="true"], .callout-text, .co-title, .co-sub, .co-val');
-        if (textEl) {
-            textEl.contentEditable = 'true';
-            textEl.dataset.editingText = '1';
-            textEl.focus();
-            if (typeof window.getSelection === 'function' && document.createRange) {
-                const range = document.createRange();
-                range.selectNodeContents(textEl);
-                const sel = window.getSelection();
-                sel.removeAllRanges();
-                sel.addRange(range);
-            }
-            const onBlur = () => {
-                delete textEl.dataset.editingText;
-                textEl.removeEventListener('blur', onBlur);
-                if (typeof window.recordHistory === 'function') window.recordHistory('Rozet Metni Düzenlendi');
-            };
-            textEl.addEventListener('blur', onBlur);
-        } else if (typeof window.openSelectedElementSettings === 'function') {
-            window.openSelectedElementSettings(wrap || el);
-        } else if (typeof selectCalloutEl === 'function') {
-            selectCalloutEl(el, true);
-        }
-    });
+    if (typeof window.bindSvgCalloutInlineEditing === 'function') {
+        window.bindSvgCalloutInlineEditing(wrap, el);
+    }
     
     let isDragging = false, dsx, dsy, dix, diy;
       let isInnerDragging = false, innerTarget = null, innerStartX, innerStartY, innerStartTx = 0, innerStartTy = 0;
@@ -651,6 +948,7 @@ function addSVGCalloutToCanvas(item) {
           if(e.target.closest('.callout-rotator')) return;
           if(e.target.closest('.callout-handle-width')) return;
           if(e.target.closest('.callout-handle-length')) return;
+          if(e.target.closest('.dco-tip-handle')) return;
           
           if (e.altKey && e.target !== wrap && e.target !== el && e.target.tagName !== 'svg' && !e.target.classList.contains('callout-svg-container')) {
               isInnerDragging = true;
@@ -792,8 +1090,11 @@ function addSVGCalloutToCanvas(item) {
             innerItem.style.height = '100%';
         }
         wrap.dataset.customW = newW;
-        const svg = wrap.querySelector('svg');
-        if (svg) svg.setAttribute('preserveAspectRatio', 'none');
+        const svg = wrap.querySelector('svg:not(.dco-leader-svg)');
+        if (svg && wrap.dataset.isArrow === 'true') svg.setAttribute('preserveAspectRatio', 'none');
+        if (window.DynamicCallout && (wrap.classList.contains('dco-upgraded-wrap') || wrap.classList.contains('dynamic-callout-wrap'))) {
+            window.DynamicCallout.renderLeader(wrap);
+        }
         
         const coW = document.getElementById('coWidth');
         const coWV = document.getElementById('coWidthVal');
@@ -850,8 +1151,11 @@ function addSVGCalloutToCanvas(item) {
             innerItem.style.height = '100%';
         }
         wrap.dataset.customH = newH;
-        const svg = wrap.querySelector('svg');
-        if (svg) svg.setAttribute('preserveAspectRatio', 'none');
+        const svg = wrap.querySelector('svg:not(.dco-leader-svg)');
+        if (svg && wrap.dataset.isArrow === 'true') svg.setAttribute('preserveAspectRatio', 'none');
+        if (window.DynamicCallout && (wrap.classList.contains('dco-upgraded-wrap') || wrap.classList.contains('dynamic-callout-wrap'))) {
+            window.DynamicCallout.renderLeader(wrap);
+        }
         
         const coH = document.getElementById('coHeight');
         const coHV = document.getElementById('coHeightVal');
@@ -1417,17 +1721,266 @@ window.updateParcelBadgeFont = function(targetBadgeOrAll, fontOpts = {}) {
     }
 };
 
+function getEditableSvgTextNodes(svg) {
+    if (!svg) return [];
+    const nodes = [];
+    const textEls = Array.from(svg.querySelectorAll('text')).filter(t =>
+        !t.closest('.callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-handle-width, .callout-handle-length')
+    );
+    textEls.forEach(t => {
+        const tspans = Array.from(t.querySelectorAll('tspan'));
+        const nonEmptyTspans = tspans.filter(ts => (ts.textContent || '').trim().length > 0);
+        if (nonEmptyTspans.length > 0) {
+            nodes.push(...nonEmptyTspans);
+        } else if (tspans.length > 0 && !(t.textContent || '').trim()) {
+            nodes.push(tspans[0]);
+        } else {
+            nodes.push(t);
+        }
+    });
+    return nodes;
+}
+
+function findClickedSvgTextNode(nodes, event) {
+    if (!nodes || nodes.length === 0) return null;
+    if (event && event.target && event.target.closest) {
+        const directTspan = event.target.closest('tspan');
+        if (directTspan && nodes.includes(directTspan)) return directTspan;
+        const directText = event.target.closest('text');
+        if (directText) {
+            if (nodes.includes(directText)) return directText;
+            const childTspans = nodes.filter(n => directText.contains(n));
+            if (childTspans.length === 1) return childTspans[0];
+            if (childTspans.length > 1) nodes = childTspans;
+        }
+    }
+    if (event && typeof event.clientX === 'number' && typeof event.clientY === 'number') {
+        let bestNode = nodes[0];
+        let bestDist = Infinity;
+        for (const n of nodes) {
+            const r = n.getBoundingClientRect();
+            const inside = event.clientX >= r.left - 4 && event.clientX <= r.right + 4 &&
+                           event.clientY >= r.top - 4 && event.clientY <= r.bottom + 4;
+            if (inside) return n;
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+            const dist = Math.hypot(event.clientX - cx, event.clientY - cy);
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestNode = n;
+            }
+        }
+        return bestNode;
+    }
+    return nodes[0];
+}
+
+function syncSvgTextToCalloutPanel(svg, targetEl) {
+    const lt = document.getElementById('coLabelText');
+    const isTargetSelected = !lt || !svg ? false : (
+        (typeof selectedCalloutEl !== 'undefined' && (selectedCalloutEl === targetEl || (targetEl && targetEl.contains(selectedCalloutEl)))) ||
+        window.selectedCalloutEl === targetEl ||
+        (window.selectedEl && (window.selectedEl === targetEl || (targetEl && targetEl.contains(window.selectedEl))))
+    );
+    if (!lt || !svg || !isTargetSelected) return;
+    const textNodes = getEditableSvgTextNodes(svg);
+    lt.value = textNodes.map(t => (t.textContent || '').trim()).filter(Boolean).join('\n');
+}
+
+window.openSvgCalloutTextEditor = function(wrapOrEl, event) {
+    const wrap = (wrapOrEl && wrapOrEl.closest) ? (wrapOrEl.closest('.callout-wrap') || wrapOrEl) : wrapOrEl;
+    if (!wrap) return false;
+    if (wrap.dataset.locked === 'true') return false;
+    const el = wrap.querySelector('.callout-item') || wrap;
+    const svg = wrap.querySelector('svg:not(.dco-leader-svg)');
+    if (!svg) return false;
+
+    const nodes = getEditableSvgTextNodes(svg);
+    if (!nodes.length) return false;
+    const targetNode = findClickedSvgTextNode(nodes, event);
+    if (!targetNode) return false;
+
+    const prevEditor = document.getElementById('svgInlineTextEditor');
+    if (prevEditor && prevEditor.parentNode) {
+        if (typeof prevEditor._commitAndClose === 'function') {
+            prevEditor._commitAndClose(false);
+        } else {
+            prevEditor.remove();
+        }
+    }
+
+    const origValue = targetNode.textContent || '';
+    const rect = targetNode.getBoundingClientRect();
+    const cs = window.getComputedStyle(targetNode);
+    const parsedFs = parseFloat(cs.fontSize) || 14;
+    const editorFontSize = Math.max(12, Math.min(20, Math.round(parsedFs)));
+    const editorW = Math.max(170, Math.min(420, Math.round(rect.width + 36)));
+    const editorH = Math.max(30, Math.min(48, Math.round(rect.height + 10)));
+    const left = Math.max(10, Math.min(window.innerWidth - editorW - 10, Math.round(rect.left + (rect.width - editorW) / 2)));
+    const top = Math.max(10, Math.min(window.innerHeight - editorH - 10, Math.round(rect.top + (rect.height - editorH) / 2)));
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = 'svgInlineTextEditor';
+    input.className = 'svg-inline-text-editor';
+    input.value = origValue.trim();
+    input.style.left = left + 'px';
+    input.style.top = top + 'px';
+    input.style.width = editorW + 'px';
+    input.style.height = editorH + 'px';
+    input.style.fontSize = editorFontSize + 'px';
+
+    let closed = false;
+    const onOutsideDown = (ev) => {
+        if (ev.target === input || input.contains(ev.target)) return;
+        commitAndClose(true);
+    };
+
+    const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        document.removeEventListener('mousedown', onOutsideDown, true);
+        if (input.parentNode) input.remove();
+    };
+
+    const commitAndClose = (record) => {
+        if (closed) return;
+        const changed = (targetNode.textContent || '') !== origValue;
+        cleanup();
+        if (record && changed) {
+            if (typeof window.recordHistory === 'function') window.recordHistory('Rozet Metni Düzenlendi');
+            if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
+        }
+    };
+    input._commitAndClose = commitAndClose;
+
+    input.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    input.addEventListener('click', (ev) => ev.stopPropagation());
+    input.addEventListener('dblclick', (ev) => ev.stopPropagation());
+
+    input.addEventListener('input', () => {
+        targetNode.textContent = input.value;
+        syncSvgTextToCalloutPanel(svg, el);
+    });
+
+    input.addEventListener('keydown', (ev) => {
+        ev.stopPropagation();
+        if (ev.key === 'Enter') {
+            ev.preventDefault();
+            commitAndClose(true);
+        } else if (ev.key === 'Escape') {
+            ev.preventDefault();
+            targetNode.textContent = origValue;
+            syncSvgTextToCalloutPanel(svg, el);
+            cleanup();
+        } else if (ev.key === 'Tab' && nodes.length > 1) {
+            ev.preventDefault();
+            const curIdx = nodes.indexOf(targetNode);
+            const nextIdx = (curIdx + (ev.shiftKey ? -1 : 1) + nodes.length) % nodes.length;
+            const nextNode = nodes[nextIdx];
+            commitAndClose(true);
+            if (nextNode) {
+                window.openSvgCalloutTextEditor(wrap, { target: nextNode });
+            }
+        }
+    });
+
+    input.addEventListener('blur', () => {
+        setTimeout(() => {
+            if (!closed && document.activeElement !== input) {
+                commitAndClose(true);
+            }
+        }, 10);
+    });
+
+    document.body.appendChild(input);
+    document.addEventListener('mousedown', onOutsideDown, true);
+    input.focus();
+    input.select();
+    return true;
+};
+
+window.bindSvgCalloutInlineEditing = function(wrap, el) {
+    if (!wrap || wrap.dataset.svgTextEditBound === '1') return;
+    wrap.dataset.svgTextEditBound = '1';
+    const targetEl = el || wrap.querySelector('.callout-item') || wrap;
+
+    const handleDblClick = (e) => {
+        if (wrap.dataset.locked === 'true' || targetEl.dataset.locked === 'true') return;
+        e.stopPropagation();
+        const htmlTextEl = (e.target && e.target.closest && e.target.closest('.editable-text, [contenteditable="true"], .callout-text, .co-title, .co-sub, .co-val')) ||
+                           targetEl.querySelector('.editable-text, [contenteditable="true"], .callout-text, .co-title, .co-sub, .co-val');
+        if (htmlTextEl) {
+            htmlTextEl.contentEditable = 'true';
+            htmlTextEl.dataset.editingText = '1';
+            htmlTextEl.focus();
+            if (typeof window.getSelection === 'function' && document.createRange) {
+                const range = document.createRange();
+                range.selectNodeContents(htmlTextEl);
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+            const onBlur = () => {
+                delete htmlTextEl.dataset.editingText;
+                htmlTextEl.removeEventListener('blur', onBlur);
+                if (typeof window.recordHistory === 'function') window.recordHistory('Rozet Metni Düzenlendi');
+            };
+            htmlTextEl.addEventListener('blur', onBlur);
+            return;
+        }
+        if (window.openSvgCalloutTextEditor(wrap, e)) {
+            return;
+        }
+        if (typeof window.openSelectedElementSettings === 'function') {
+            window.openSelectedElementSettings(wrap || targetEl);
+        } else if (typeof selectCalloutEl === 'function') {
+            selectCalloutEl(targetEl, true);
+        }
+    };
+
+    const handleDirectTextClick = (e) => {
+        if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (wrap.dataset.locked === 'true' || targetEl.dataset.locked === 'true') return;
+        if (!wrap._wasSelectedOnDown) return;
+        const downX = typeof wrap._downClientX === 'number' ? wrap._downClientX : e.clientX;
+        const downY = typeof wrap._downClientY === 'number' ? wrap._downClientY : e.clientY;
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;
+        const hitText = e.target && e.target.closest && e.target.closest('svg text, svg tspan');
+        if (hitText) {
+            e.stopPropagation();
+            window.openSvgCalloutTextEditor(wrap, e);
+        }
+    };
+
+    wrap.addEventListener('dblclick', handleDblClick);
+    wrap.addEventListener('click', handleDirectTextClick);
+};
+
 window.rebindSVGCallout = function(wrap) {
     if (!wrap) return;
+    if (wrap.classList.contains('dynamic-callout-wrap') && window.DynamicCallout) {
+        delete wrap.dataset.dcoInteractionsBound;
+        const tipH = wrap.querySelector(':scope > .dco-tip-handle');
+        if (tipH) delete tipH.dataset.dcoTipBound;
+        window.DynamicCallout.rehydrateAll();
+        return;
+    }
+    if (wrap.classList.contains('dco-upgraded-wrap') && window.DynamicCallout) {
+        const tipH = wrap.querySelector(':scope > .dco-tip-handle');
+        if (tipH) delete tipH.dataset.dcoTipBound;
+        window.DynamicCallout.rehydrateAll();
+    }
     delete wrap.dataset.dragBound;
     delete wrap.dataset.bound;
+    delete wrap.dataset.svgTextEditBound;
     const el = wrap.querySelector('.callout-item') || wrap;
     if (el) {
         el.style.width = '100%';
         el.style.height = '100%';
     }
-    const svg = wrap.querySelector('svg');
-    if (svg) {
+    const svg = wrap.querySelector('svg:not(.dco-leader-svg)');
+    if (svg && wrap.dataset.isArrow === 'true') {
         svg.setAttribute('preserveAspectRatio', 'none');
     }
     const controls = wrap.querySelector('.callout-controls.cbtn-del');
@@ -1495,7 +2048,16 @@ window.rebindSVGCallout = function(wrap) {
 
     function selectWrap(e) {
         if (isLocked()) return;
-        if (!e.target.closest('.callout-controls') && !e.target.closest('.callout-resizer') && !e.target.closest('.callout-rotator') && !e.target.closest('.callout-lock-btn') && !e.target.closest('.callout-handle-width') && !e.target.closest('.callout-handle-length')) {
+        const alreadySelected = (controls && controls.style.display === 'flex') ||
+                                (selectBorder && selectBorder.style.display === 'block') ||
+                                wrap.classList.contains('el-selected') ||
+                                (el && el.classList.contains('el-selected')) ||
+                                (typeof selectedCalloutEl !== 'undefined' && selectedCalloutEl === el) ||
+                                (window.selectedEl === wrap || window.selectedEl === el);
+        wrap._wasSelectedOnDown = alreadySelected;
+        wrap._downClientX = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+        wrap._downClientY = (e.touches && e.touches[0]) ? e.touches[0].clientY : e.clientY;
+        if (!e.target.closest('.callout-controls') && !e.target.closest('.callout-resizer') && !e.target.closest('.callout-rotator') && !e.target.closest('.callout-lock-btn') && !e.target.closest('.callout-handle-width') && !e.target.closest('.callout-handle-length') && !e.target.closest('.dco-tip-handle')) {
             selectCallout();
         }
     }
@@ -1505,6 +2067,9 @@ window.rebindSVGCallout = function(wrap) {
         if (isLocked()) return;
         selectCallout();
     };
+    if (typeof window.bindSvgCalloutInlineEditing === 'function') {
+        window.bindSvgCalloutInlineEditing(wrap, el);
+    }
 
     if (controls) {
         controls.onclick = function(e) {
@@ -1647,8 +2212,11 @@ window.rebindSVGCallout = function(wrap) {
                 innerItem.style.height = '100%';
             }
             wrap.dataset.customW = newW;
-            const svg = wrap.querySelector('svg');
-            if (svg) svg.setAttribute('preserveAspectRatio', 'none');
+            const svg = wrap.querySelector('svg:not(.dco-leader-svg)');
+            if (svg && wrap.dataset.isArrow === 'true') svg.setAttribute('preserveAspectRatio', 'none');
+            if (window.DynamicCallout && (wrap.classList.contains('dco-upgraded-wrap') || wrap.classList.contains('dynamic-callout-wrap'))) {
+                window.DynamicCallout.renderLeader(wrap);
+            }
             
             const coW = document.getElementById('coWidth');
             const coWV = document.getElementById('coWidthVal');
@@ -1706,8 +2274,11 @@ window.rebindSVGCallout = function(wrap) {
                 innerItem.style.height = '100%';
             }
             wrap.dataset.customH = newH;
-            const svg = wrap.querySelector('svg');
-            if (svg) svg.setAttribute('preserveAspectRatio', 'none');
+            const svg = wrap.querySelector('svg:not(.dco-leader-svg)');
+            if (svg && wrap.dataset.isArrow === 'true') svg.setAttribute('preserveAspectRatio', 'none');
+            if (window.DynamicCallout && (wrap.classList.contains('dco-upgraded-wrap') || wrap.classList.contains('dynamic-callout-wrap'))) {
+                window.DynamicCallout.renderLeader(wrap);
+            }
             
             const coH = document.getElementById('coHeight');
             const coHV = document.getElementById('coHeightVal');
@@ -1984,7 +2555,7 @@ window.rebindNeonCallout = function(el) {
 
     function selectNeon(e) {
         if (isLocked()) return;
-        if (!e.target.closest('.callout-controls') && !e.target.closest('.callout-resizer') && !e.target.closest('.callout-rotator') && !e.target.closest('.callout-lock-btn') && !e.target.closest('.callout-handle-width') && !e.target.closest('.callout-handle-length')) {
+        if (!e.target.closest('.callout-controls') && !e.target.closest('.callout-resizer') && !e.target.closest('.callout-rotator') && !e.target.closest('.callout-lock-btn') && !e.target.closest('.callout-handle-width') && !e.target.closest('.callout-handle-length') && !e.target.closest('.dco-tip-handle')) {
             if (typeof selectElement === 'function') selectElement(el);
             else if (typeof selectCalloutEl === 'function') selectCalloutEl(el, true);
         }
@@ -2104,6 +2675,9 @@ window.getNeonIconSvg = getNeonIconSvg;
 function addNeonToCanvas(n) {
     const workArea = document.getElementById('workArea') || document.getElementById('canvas-container') || document.querySelector('.main-preview');
     if (!workArea) { alert('Canvas alanı bulunamadı!'); return; }
+    if (window.CalloutQuickTools && typeof window.CalloutQuickTools.recordUsage === 'function') {
+        window.CalloutQuickTools.recordUsage('neon', n);
+    }
 
     const cContainer = document.getElementById('canvas-container');
     const cW = (cContainer && parseFloat(cContainer.style.width)) || (typeof uploadedImgW !== 'undefined' && uploadedImgW > 0 ? uploadedImgW : 1920);
@@ -2474,7 +3048,7 @@ function addNeonToCanvas(n) {
 
     function selectNeon(e) {
         if (isLocked()) return;
-        if (!e.target.closest('.callout-controls') && !e.target.closest('.callout-resizer') && !e.target.closest('.callout-rotator') && !e.target.closest('.callout-lock-btn') && !e.target.closest('.callout-handle-width') && !e.target.closest('.callout-handle-length')) {
+        if (!e.target.closest('.callout-controls') && !e.target.closest('.callout-resizer') && !e.target.closest('.callout-rotator') && !e.target.closest('.callout-lock-btn') && !e.target.closest('.callout-handle-width') && !e.target.closest('.callout-handle-length') && !e.target.closest('.dco-tip-handle')) {
             if (typeof selectElement === 'function') selectElement(el);
             else selectCalloutEl(el, true);
         }
@@ -2606,8 +3180,10 @@ function selectCalloutEl(el, isUserClick = false) {
     const wrapEl = el.closest('.callout-wrap') || el;
     const hw = wrapEl.querySelector('.callout-handle-width');
     const hl = wrapEl.querySelector('.callout-handle-length');
+    const tipH = wrapEl.querySelector('.dco-tip-handle');
     if (hw && wrapEl.dataset.locked !== 'true') hw.style.display = 'flex';
     if (hl && wrapEl.dataset.locked !== 'true') hl.style.display = 'flex';
+    if (tipH && wrapEl.dataset.locked !== 'true' && wrapEl.dataset.dcoLeaderStyle !== 'none') tipH.style.display = 'flex';
 
     if (typeof window.syncNeonTextUI === 'function') {
         window.syncNeonTextUI(wrapEl);
@@ -2656,7 +3232,42 @@ function selectCalloutEl(el, isUserClick = false) {
         if (hCont) hCont.style.display = 'flex';
     }
     
-    if (isNeon) {
+    const isDynamicCard = wrap.classList.contains('dynamic-callout-wrap');
+    const hasMovablePointer = isDynamicCard || wrap.classList.contains('dco-upgraded-wrap');
+    const ptrGrp = document.getElementById('dcoPointerSettingsGroup');
+    if (ptrGrp) {
+        ptrGrp.style.display = hasMovablePointer ? 'block' : 'none';
+        if (hasMovablePointer) {
+            const lsSel = document.getElementById('coLeaderStyle');
+            const tsSel = document.getElementById('coTipStyle');
+            if (lsSel) lsSel.value = wrap.dataset.dcoLeaderStyle || 'elbow';
+            if (tsSel) tsSel.value = wrap.dataset.dcoTipStyle || 'ring';
+        }
+    }
+
+    if (isDynamicCard) {
+        if (ic) ic.value = wrap.dataset.dcoAccentColor || '#38bdf8';
+        if (tc) tc.value = wrap.dataset.dcoTextColor || '#ffffff';
+        if (bc) bc.value = wrap.dataset.dcoBgColor || '#0f172a';
+
+        const bop = document.getElementById('coBgOpacity');
+        const is = document.getElementById('coIconSize');
+        const ts = document.getElementById('coTextSize');
+        const rd = document.getElementById('coRadius');
+        const pd = document.getElementById('coPadding');
+        const lt = document.getElementById('coLabelText');
+
+        if (bop) { const c = bop.closest('.slider-group'); if (c) c.style.display = 'flex'; bop.value = wrap.dataset.dcoBgOpacity ?? 90; const v = document.getElementById('coBgOpacityVal'); if (v) v.textContent = bop.value + '%'; }
+        if (is) { const c = is.closest('.slider-group'); if (c) c.style.display = 'none'; }
+        if (ts) { const c = ts.closest('.slider-group'); if (c) c.style.display = 'flex'; ts.value = wrap.dataset.dcoFontSize || 15; const v = document.getElementById('coTextSizeVal'); if (v) v.textContent = ts.value + 'px'; }
+        if (rd) { const c = rd.closest('.slider-group'); if (c) c.style.display = 'flex'; rd.value = wrap.dataset.dcoRadius ?? 8; const v = document.getElementById('coRadiusVal'); if (v) v.textContent = rd.value + 'px'; }
+        if (pd) { const c = pd.closest('.slider-group'); if (c) c.style.display = 'flex'; pd.value = wrap.dataset.dcoPadding ?? 12; const v = document.getElementById('coPaddingVal'); if (v) v.textContent = pd.value + 'px'; }
+        if (lt) {
+            const c = lt.closest('.input-group') || lt.parentElement;
+            if (c) c.style.display = 'block';
+            lt.value = [wrap.dataset.dcoBadge, wrap.dataset.dcoTitle, wrap.dataset.dcoSubtitle].filter(Boolean).join('\n');
+        }
+    } else if (isNeon) {
         if (ic) ic.value = d.coIconColor || '#93c5fd';
         if (tc) tc.value = d.coTextColor || '#ffffff';
         if (bc) bc.value = d.coBgColor || '#0d1b2e';
@@ -2690,7 +3301,7 @@ function selectCalloutEl(el, isUserClick = false) {
         if (pd) { const c = pd.closest('.slider-group'); if (c) c.style.display = 'none'; }
         
         // SVG renklerini ve metnini oku
-        const svg = el.querySelector('svg');
+        const svg = el.querySelector('svg:not(.dco-leader-svg)');
         if (svg) {
             // Metin içeriği ve rengi (Tüm SVG metin ve alt başlıklarını oku)
             const textNodes = Array.from(svg.querySelectorAll('text, tspan')).filter(t => t.textContent && t.textContent.trim().length > 0);
@@ -2838,8 +3449,8 @@ function applyCalloutSettings() {
                     innerItem.style.width = '100%';
                     innerItem.style.height = '100%';
                 }
-                const svg = wrap.querySelector('svg');
-                if (svg) {
+                const svg = wrap.querySelector('svg:not(.dco-leader-svg)');
+                if (svg && wrap.dataset.isArrow === 'true') {
                     svg.setAttribute('preserveAspectRatio', 'none');
                 }
             } else if (el.classList.contains('co-neon-block')) {
@@ -2850,7 +3461,48 @@ function applyCalloutSettings() {
             }
         }
 
-        if (neonBlock) {
+        const dynWrap = (el.classList.contains('dynamic-callout-wrap') ? el : (el.closest ? el.closest('.dynamic-callout-wrap') : null));
+        if (dynWrap && window.DynamicCallout) {
+            const bgOpacity = parseInt(document.getElementById('coBgOpacity')?.value ?? 90);
+            const textSize = parseInt(document.getElementById('coTextSize')?.value || 15);
+            const radius = parseInt(document.getElementById('coRadius')?.value ?? 8);
+            const padding = parseInt(document.getElementById('coPadding')?.value ?? 12);
+            const leaderStyle = document.getElementById('coLeaderStyle')?.value || dynWrap.dataset.dcoLeaderStyle || 'elbow';
+            const tipStyle = document.getElementById('coTipStyle')?.value || dynWrap.dataset.dcoTipStyle || 'ring';
+
+            dynWrap.dataset.dcoAccentColor = iconColor;
+            dynWrap.dataset.dcoBorderColor = iconColor;
+            dynWrap.dataset.dcoTextColor = textColor;
+            dynWrap.dataset.dcoBgColor = bgColor;
+            dynWrap.dataset.dcoBgOpacity = String(bgOpacity);
+            dynWrap.dataset.dcoFontSize = String(textSize);
+            dynWrap.dataset.dcoRadius = String(radius);
+            dynWrap.dataset.dcoPadding = String(padding);
+            dynWrap.dataset.dcoLeaderStyle = leaderStyle;
+            dynWrap.dataset.dcoTipStyle = tipStyle;
+
+            if ((targets.length === 1 || el === selectedCalloutEl) && labelRaw !== undefined && labelRaw !== null) {
+                const lines = String(labelRaw).split('\n').map(l => l.trim()).filter(Boolean);
+                if (lines.length >= 3) {
+                    dynWrap.dataset.dcoBadge = lines[0];
+                    dynWrap.dataset.dcoTitle = lines[1];
+                    dynWrap.dataset.dcoSubtitle = lines.slice(2).join(' ');
+                } else if (lines.length === 2) {
+                    dynWrap.dataset.dcoTitle = lines[0];
+                    dynWrap.dataset.dcoSubtitle = lines[1];
+                } else if (lines.length === 1) {
+                    dynWrap.dataset.dcoTitle = lines[0];
+                    dynWrap.dataset.dcoSubtitle = '';
+                } else {
+                    dynWrap.dataset.dcoTitle = '';
+                    dynWrap.dataset.dcoSubtitle = '';
+                }
+            }
+
+            const tipH = dynWrap.querySelector(':scope > .dco-tip-handle');
+            if (tipH) tipH.style.display = leaderStyle === 'none' ? 'none' : 'flex';
+            window.DynamicCallout.applyCardVisuals(dynWrap);
+        } else if (neonBlock) {
             const bgOpacity = parseInt(document.getElementById('coBgOpacity')?.value || 0);
             const iconSize = parseInt(document.getElementById('coIconSize')?.value || 64);
             const textSize = parseInt(document.getElementById('coTextSize')?.value || 14);
@@ -2873,7 +3525,17 @@ function applyCalloutSettings() {
 
             renderCalloutFromDataset(neonBlock);
         } else {
-            const svg = el.querySelector('svg');
+            const svg = el.querySelector('svg:not(.dco-leader-svg)');
+            if (wrap && wrap.classList.contains('dco-upgraded-wrap') && window.DynamicCallout) {
+                const leaderStyle = document.getElementById('coLeaderStyle')?.value || wrap.dataset.dcoLeaderStyle || 'elbow';
+                const tipStyle = document.getElementById('coTipStyle')?.value || wrap.dataset.dcoTipStyle || 'ring';
+                wrap.dataset.dcoLeaderStyle = leaderStyle;
+                wrap.dataset.dcoTipStyle = tipStyle;
+                wrap.dataset.dcoAccentColor = iconColor;
+                const tipH = wrap.querySelector(':scope > .dco-tip-handle');
+                if (tipH) tipH.style.display = leaderStyle === 'none' ? 'none' : 'flex';
+                window.DynamicCallout.renderLeader(wrap);
+            }
             if (svg) {
                 // Çoklu seçimde her rozetin kendi metnini ezme (yalnızca tek seçimde metin uygula)
                 if (targets.length === 1 && labelRaw !== undefined && labelRaw !== null) {
@@ -3058,7 +3720,7 @@ function resetCalloutToDefault() {
         const tc = document.getElementById('coTextColor');
         const bc = document.getElementById('coBgColor');
         const ic = document.getElementById('coIconColor');
-        const svg = primarySvgHost.querySelector('svg');
+        const svg = primarySvgHost.querySelector('svg:not(.dco-leader-svg)');
         if (svg) {
             const textEl = svg.querySelector('text, tspan');
             if (textEl && tc) {

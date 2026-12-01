@@ -220,7 +220,7 @@ function resetPhotoPos(){
 window.resetPhotoPos = resetPhotoPos;
 
 window.getWebGLPhotoOptions = function(targetAdj) {
-    if (!targetAdj && window.PhotoLayerManager) window.PhotoLayerManager.saveActiveState();
+    if (!targetAdj && window.PhotoLayerManager) window.PhotoLayerManager.saveActiveState(true);
     
     const getVal = (id, def = 0) => {
         if (targetAdj) {
@@ -972,7 +972,12 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
         }
         ctx.drawImage(drawSourceImg, baseX, baseY, drawW, drawH);
         imageDrawn = true;
-    } else if (window.WebGLPhotoEngine && window.WebGLPhotoEngine.initialized && typeof window.getWebGLPhotoOptions === 'function') {
+    } else if (window.WebGLPhotoEngine && !window.WebGLPhotoEngine.initialized && !window._warnedWebGLUninit) {
+        window._warnedWebGLUninit = true;
+        console.error('WebGLPhotoEngine aktif değil (initialized=false), fotoğraf/maske filtreleri 2D yedekte uygulanmıyor.');
+    }
+
+    if (window.WebGLPhotoEngine && window.WebGLPhotoEngine.initialized && typeof window.getWebGLPhotoOptions === 'function' && !imageDrawn) {
         const opts = window.getWebGLPhotoOptions();
         const hasFilters = hasActiveWebGLFilters(opts);
         
@@ -1060,7 +1065,7 @@ window.PhotoLayerManager = {
     activeIndex: 0,
     nextId: 2,
     
-    saveActiveState: function() {
+    saveActiveState: function(fastMode = false) {
         if (!this.layers[this.activeIndex]) return;
         const state = this.layers[this.activeIndex].state;
         
@@ -1082,7 +1087,7 @@ window.PhotoLayerManager = {
         state.aiPhotoEnhanceSlider = getV('aiPhotoEnhanceSlider');
         
         if (window.PhotoMasksManager && typeof window.PhotoMasksManager.getState === 'function') {
-            state.masks = window.PhotoMasksManager.getState();
+            state.masks = window.PhotoMasksManager.getState({ skipCanvasDataUrl: !!fastMode });
         }
     },
     

@@ -108,7 +108,7 @@ window.CALLOUT_LIBRARY = {
             },
             {
                 name: "F17  Çerçeve Lüks",
-                svg: `<svg width="220" height="110" viewBox="0 0 220 110"> <rect x="10" y="10" width="200" height="85" rx="0" fill="none" stroke="#c9a227" stroke-width="2"/> <rect x="15" y="15" width="190" height="75" rx="0" fill="none" stroke="#c9a227" stroke-width="0.5"/> <line x1="10" y1="10" x2="25" y2="10" stroke="none"/> <text x="110" y="38" text-anchor="middle" fill="#c9a227" font-size="8" letter-spacing="5">PREMIUM</text> <text x="110" y="65" text-anchor="middle" fill="white" font-size="22" font-weight="300" letter-spacing="2">₺ 12.500.000</text> <text x="110" y="82" text-anchor="middle" fill="#c9a227" font-size="8" letter-spacing="3">VİLLA</text> </svg>`
+                svg: `<svg width="220" height="110" viewBox="0 0 220 110"> <rect x="10" y="10" width="200" height="85" rx="0" fill="#0a0e27" fill-opacity="0.9" stroke="#c9a227" stroke-width="2"/> <rect x="15" y="15" width="190" height="75" rx="0" fill="none" stroke="#c9a227" stroke-width="0.5"/> <line x1="10" y1="10" x2="25" y2="10" stroke="none"/> <text x="110" y="38" text-anchor="middle" fill="#c9a227" font-size="8" letter-spacing="5">PREMIUM</text> <text x="110" y="65" text-anchor="middle" fill="white" font-size="22" font-weight="300" letter-spacing="2">₺ 12.500.000</text> <text x="110" y="82" text-anchor="middle" fill="#c9a227" font-size="8" letter-spacing="3">VİLLA</text> </svg>`
             },
             {
                 name: "F18  Dikey Fiyat",
@@ -116,7 +116,7 @@ window.CALLOUT_LIBRARY = {
             },
             {
                 name: "F19  Highlight Fiyat",
-                svg: `<svg width="240" height="90" viewBox="0 0 240 90"> <rect x="5" y="15" width="230" height="55" rx="6" fill="white"/> <rect x="5" y="15" width="80" height="55" rx="6" fill="#e63946"/> <text x="45" y="42" text-anchor="middle" fill="white" font-size="8" letter-spacing="2">FİYAT</text> <text x="45" y="58" text-anchor="middle" fill="white" font-size="14" font-weight="700">₺</text> <text x="165" y="50" text-anchor="middle" fill="#1a1a2e" font-size="24" font-weight="700">2.450.000</text> </svg>`
+                svg: `<svg width="240" height="90" viewBox="0 0 240 90"> <rect x="5" y="15" width="230" height="55" rx="6" fill="white"/> <rect x="5" y="15" width="80" height="55" rx="6" fill="#e63946"/> <text x="45" y="42" text-anchor="middle" fill="white" font-size="8" letter-spacing="2">FİYAT</text> <text x="45" y="58" text-anchor="middle" fill="white" font-size="14" font-weight="700">₺</text> <text x="160" y="50" text-anchor="middle" fill="#1a1a2e" font-size="21" font-weight="700">2.450.000</text> </svg>`
             },
             {
                 name: "F20  3D Gölge Fiyat",
@@ -137,7 +137,7 @@ window.CALLOUT_LIBRARY = {
             },
             {
                 name: "Cetvel Şerit",
-                svg: `<svg width="320" height="120" viewBox="0 0 320 120"><rect x="10" y="40" width="300" height="40" fill="#ffc300"/><g stroke="#1a1a2e" stroke-width="1"><line x1="30" y1="40" x2="30" y2="55"/><line x1="60" y1="40" x2="60" y2="50"/><line x1="90" y1="40" x2="90" y2="55"/><line x1="120" y1="40" x2="120" y2="50"/><line x1="150" y1="40" x2="150" y2="55"/><line x1="180" y1="40" x2="180" y2="50"/><line x1="210" y1="40" x2="210" y2="55"/><line x1="240" y1="40" x2="240" y2="50"/><line x1="270" y1="40" x2="270" y2="55"/></g><text x="160" y="75" text-anchor="middle" fill="#1a1a2e" font-size="20" font-weight="700">145 m²</text><text x="160" y="105" text-anchor="middle" fill="white" font-size="10" letter-spacing="3">NET KULLANIM ALANI</text></svg>`
+                svg: `<svg width="320" height="120" viewBox="0 0 320 120"><rect x="10" y="40" width="300" height="40" fill="#ffc300"/><g stroke="#1a1a2e" stroke-width="1"><line x1="30" y1="40" x2="30" y2="55"/><line x1="60" y1="40" x2="60" y2="50"/><line x1="90" y1="40" x2="90" y2="55"/><line x1="120" y1="40" x2="120" y2="50"/><line x1="150" y1="40" x2="150" y2="55"/><line x1="180" y1="40" x2="180" y2="50"/><line x1="210" y1="40" x2="210" y2="55"/><line x1="240" y1="40" x2="240" y2="50"/><line x1="270" y1="40" x2="270" y2="55"/></g><text x="160" y="75" text-anchor="middle" fill="#1a1a2e" font-size="20" font-weight="700">145 m²</text><text x="160" y="105" text-anchor="middle" fill="#1a1a2e" font-size="10" font-weight="700" letter-spacing="3">NET KULLANIM ALANI</text></svg>`
             },
             {
                 name: "Neon Ölçüm",
@@ -145,7 +145,7 @@ window.CALLOUT_LIBRARY = {
             },
             {
                 name: "Mimari Plan",
-                svg: `<svg width="280" height="180" viewBox="0 0 280 180"><rect x="20" y="30" width="240" height="130" fill="white"/><rect x="20" y="30" width="240" height="130" fill="none" stroke="#003566" stroke-width="2"/><line x1="120" y1="30" x2="120" y2="100" stroke="#003566" stroke-width="1"/><line x1="120" y1="100" x2="260" y2="100" stroke="#003566" stroke-width="1"/><line x1="60" y1="100" x2="120" y2="100" stroke="#003566" stroke-width="1"/><text x="70" y="65" fill="#003566" font-size="9">65m²</text><text x="190" y="65" fill="#003566" font-size="9">85m²</text><text x="90" y="135" fill="#003566" font-size="9">40m²</text><text x="190" y="135" fill="#003566" font-size="9">30m²</text><text x="140" y="20" text-anchor="middle" fill="white" font-size="10" letter-spacing="3">TOPLAM 220 m²</text></svg>`
+                svg: `<svg width="280" height="180" viewBox="0 0 280 180"><rect x="20" y="30" width="240" height="130" fill="white"/><rect x="20" y="30" width="240" height="130" fill="none" stroke="#003566" stroke-width="2"/><line x1="120" y1="30" x2="120" y2="100" stroke="#003566" stroke-width="1"/><line x1="120" y1="100" x2="260" y2="100" stroke="#003566" stroke-width="1"/><line x1="60" y1="100" x2="120" y2="100" stroke="#003566" stroke-width="1"/><text x="70" y="65" fill="#003566" font-size="9">65m²</text><text x="190" y="65" fill="#003566" font-size="9">85m²</text><text x="90" y="135" fill="#003566" font-size="9">40m²</text><text x="190" y="135" fill="#003566" font-size="9">30m²</text><text x="140" y="20" text-anchor="middle" fill="#003566" font-size="10" font-weight="700" letter-spacing="3">TOPLAM 220 m²</text></svg>`
             },
             {
                 name: "Şerit Etiket",
@@ -185,7 +185,7 @@ window.CALLOUT_LIBRARY = {
             },
             {
                 name: "M5  Ölçü Planı",
-                svg: `<svg width="160" height="160" viewBox="0 0 160 160"> <rect x="20" y="20" width="120" height="120" rx="0" fill="none" stroke="white" stroke-width="2" stroke-dasharray="8 4"/> <line x1="20" y1="140" x2="140" y2="140" stroke="#FFD700" stroke-width="2"/> <text x="80" y="152" text-anchor="middle" fill="#FFD700" font-size="9">15m</text> <line x1="140" y1="20" x2="140" y2="140" stroke="#FFD700" stroke-width="2"/> <text x="155" y="82" text-anchor="middle" fill="#FFD700" font-size="9" transform="rotate(90,155,82)">10m</text> <text x="80" y="75" text-anchor="middle" fill="white" font-size="20" font-weight="700">150</text> <text x="80" y="95" text-anchor="middle" fill="white" font-size="12">m²</text> </svg>`
+                svg: `<svg width="160" height="160" viewBox="0 0 160 160"> <rect x="20" y="20" width="120" height="120" rx="0" fill="#0a0e27" fill-opacity="0.9" stroke="white" stroke-width="2" stroke-dasharray="8 4"/> <line x1="20" y1="140" x2="140" y2="140" stroke="#FFD700" stroke-width="2"/> <text x="80" y="152" text-anchor="middle" fill="#FFD700" font-size="9" font-weight="700">15m</text> <line x1="140" y1="20" x2="140" y2="140" stroke="#FFD700" stroke-width="2"/> <text x="151" y="82" text-anchor="middle" fill="#FFD700" font-size="9" font-weight="700" transform="rotate(90,151,82)">10m</text> <text x="80" y="75" text-anchor="middle" fill="white" font-size="20" font-weight="700">150</text> <text x="80" y="95" text-anchor="middle" fill="white" font-size="12">m²</text> </svg>`
             },
             {
                 name: "M6  Altıgen m",
@@ -213,7 +213,7 @@ window.CALLOUT_LIBRARY = {
             },
             {
                 name: "M12  Altıgen Arsa",
-                svg: `<svg width="160" height="160" viewBox="0 0 160 160"> <polygon points="80,10 150,45 150,115 80,150 10,115 10,45" fill="none" stroke="#FFD700" stroke-width="2"/> <text x="80" y="70" text-anchor="middle" fill="white" font-size="28" font-weight="700">500</text> <text x="80" y="95" text-anchor="middle" fill="#FFD700" font-size="14">m²</text> <text x="80" y="115" text-anchor="middle" fill="#8b9dc3" font-size="8" letter-spacing="1">ARSA</text> </svg>`
+                svg: `<svg width="160" height="160" viewBox="0 0 160 160"> <polygon points="80,10 150,45 150,115 80,150 10,115 10,45" fill="#0a0e27" fill-opacity="0.9" stroke="#FFD700" stroke-width="2"/> <text x="80" y="70" text-anchor="middle" fill="white" font-size="28" font-weight="700">500</text> <text x="80" y="95" text-anchor="middle" fill="#FFD700" font-size="14">m²</text> <text x="80" y="115" text-anchor="middle" fill="#8b9dc3" font-size="8" letter-spacing="1">ARSA</text> </svg>`
             },
             {
                 name: "M13  Köşe Ölçü",
@@ -330,11 +330,11 @@ window.CALLOUT_LIBRARY = {
             },
             {
                 name: "O10  Çerçeve Tip",
-                svg: `<svg width="160" height="100" viewBox="0 0 160 100"> <rect x="5" y="10" width="150" height="75" rx="0" fill="none" stroke="#00d4ff" stroke-width="2"/> <rect x="30" y="0" width="100" height="20" fill="#0a0e27"/> <text x="80" y="14" text-anchor="middle" fill="#00d4ff" font-size="9" letter-spacing="3">ODA TİPİ</text> <text x="80" y="60" text-anchor="middle" fill="white" font-size="36" font-weight="700">4+2</text> <text x="80" y="78" text-anchor="middle" fill="#00d4ff" font-size="9">DÜBLEX</text> </svg>`
+                svg: `<svg width="160" height="100" viewBox="0 0 160 100"> <rect x="5" y="10" width="150" height="75" rx="0" fill="#0a0e27" fill-opacity="0.9" stroke="#00d4ff" stroke-width="2"/> <rect x="30" y="0" width="100" height="20" fill="#0a0e27"/> <text x="80" y="14" text-anchor="middle" fill="#00d4ff" font-size="9" letter-spacing="3">ODA TİPİ</text> <text x="80" y="60" text-anchor="middle" fill="white" font-size="36" font-weight="700">4+2</text> <text x="80" y="78" text-anchor="middle" fill="#00d4ff" font-size="9">DÜBLEX</text> </svg>`
             },
             {
                 name: "O11  Daire Oda",
-                svg: `<svg width="220" height="80" viewBox="0 0 220 80"> <circle cx="30" cy="40" r="25" fill="#e63946"/> <text x="30" y="46" text-anchor="middle" fill="white" font-size="18" font-weight="700">3</text> <text x="65" y="46" text-anchor="middle" fill="white" font-size="18">+</text> <circle cx="100" cy="40" r="25" fill="#0077b6"/> <text x="100" y="46" text-anchor="middle" fill="white" font-size="18" font-weight="700">1</text> <rect x="135" y="20" width="80" height="40" rx="8" fill="#264653"/> <text x="175" y="35" text-anchor="middle" fill="#8b9dc3" font-size="7">TİP</text> <text x="175" y="52" text-anchor="middle" fill="white" font-size="11" font-weight="700">DAİRE</text> </svg>`
+                svg: `<svg width="220" height="80" viewBox="0 0 220 80"> <circle cx="30" cy="40" r="25" fill="#e63946"/> <text x="30" y="46" text-anchor="middle" fill="white" font-size="18" font-weight="700">3</text> <text x="65" y="46" text-anchor="middle" fill="#475569" font-size="18" font-weight="800">+</text> <circle cx="100" cy="40" r="25" fill="#0077b6"/> <text x="100" y="46" text-anchor="middle" fill="white" font-size="18" font-weight="700">1</text> <rect x="135" y="20" width="80" height="40" rx="8" fill="#264653"/> <text x="175" y="35" text-anchor="middle" fill="#8b9dc3" font-size="7">TİP</text> <text x="175" y="52" text-anchor="middle" fill="white" font-size="11" font-weight="700">DAİRE</text> </svg>`
             },
             {
                 name: "O12  Lüks Penthouse",
@@ -342,15 +342,15 @@ window.CALLOUT_LIBRARY = {
             },
             {
                 name: "O13  Grid Layout",
-                svg: `<svg width="180" height="120" viewBox="0 0 180 120"> <rect x="10" y="10" width="75" height="95" rx="10" fill="#e63946"/> <rect x="95" y="10" width="75" height="45" rx="10" fill="#0077b6"/> <rect x="95" y="65" width="75" height="40" rx="10" fill="#2a9d8f"/> <text x="47" y="40" text-anchor="middle" fill="white" font-size="9">YATAK</text> <text x="47" y="40" text-anchor="middle" fill="white" font-size="9">YATAK ODASI</text> <text x="47" y="72" text-anchor="middle" fill="white" font-size="34" font-weight="700">3</text> <text x="132" y="30" text-anchor="middle" fill="white" font-size="8">BANYO</text> <text x="132" y="48" text-anchor="middle" fill="white" font-size="18" font-weight="700">2</text> <text x="132" y="82" text-anchor="middle" fill="white" font-size="8">BALKON</text> <text x="132" y="100" text-anchor="middle" fill="white" font-size="18" font-weight="700">1</text> </svg>`
+                svg: `<svg width="180" height="120" viewBox="0 0 180 120"> <rect x="10" y="10" width="75" height="95" rx="10" fill="#e63946"/> <rect x="95" y="10" width="75" height="45" rx="10" fill="#0077b6"/> <rect x="95" y="65" width="75" height="40" rx="10" fill="#2a9d8f"/> <text x="47" y="40" text-anchor="middle" fill="white" font-size="8">YATAK ODASI</text> <text x="47" y="72" text-anchor="middle" fill="white" font-size="34" font-weight="700">3</text> <text x="132" y="30" text-anchor="middle" fill="white" font-size="8">BANYO</text> <text x="132" y="48" text-anchor="middle" fill="white" font-size="18" font-weight="700">2</text> <text x="132" y="82" text-anchor="middle" fill="white" font-size="8">BALKON</text> <text x="132" y="100" text-anchor="middle" fill="white" font-size="18" font-weight="700">1</text> </svg>`
             },
             {
                 name: "O14  Stüdyo",
-                svg: `<svg width="200" height="80" viewBox="0 0 200 80"> <rect x="5" y="10" width="190" height="55" rx="27" fill="none" stroke="#00ff88" stroke-width="2"/> <text x="40" y="44" text-anchor="middle" fill="#00ff88" font-size="24" font-weight="700">1+1</text> <line x1="75" y1="20" x2="75" y2="55" stroke="#00ff88" stroke-width="0.5"/> <text x="140" y="38" text-anchor="middle" fill="white" font-size="9" letter-spacing="2">STÜDYO</text> <text x="140" y="52" text-anchor="middle" fill="#00ff88" font-size="9">55 m²</text> </svg>`
+                svg: `<svg width="200" height="80" viewBox="0 0 200 80"> <rect x="5" y="10" width="190" height="55" rx="27" fill="#0a0e27" fill-opacity="0.9" stroke="#00ff88" stroke-width="2"/> <text x="40" y="44" text-anchor="middle" fill="#00ff88" font-size="24" font-weight="700">1+1</text> <line x1="75" y1="20" x2="75" y2="55" stroke="#00ff88" stroke-width="0.5"/> <text x="140" y="38" text-anchor="middle" fill="white" font-size="9" font-weight="700" letter-spacing="2">STÜDYO</text> <text x="140" y="52" text-anchor="middle" fill="#00ff88" font-size="9">55 m²</text> </svg>`
             },
             {
                 name: "O15  Emoji Oda",
-                svg: `<svg width="200" height="100" viewBox="0 0 200 100"> <rect x="5" y="10" width="190" height="75" rx="10" fill="#264653"/> <text x="30" y="55" fill="white" font-size="20">🛏️</text> <text x="55" y="55" fill="white" font-size="16" font-weight="700">3</text> <text x="80" y="55" fill="white" font-size="20">🚿</text> <text x="105" y="55" fill="white" font-size="16" font-weight="700">2</text> <text x="130" y="55" fill="white" font-size="20">🍳</text> <text x="155" y="55" fill="white" font-size="16" font-weight="700">1</text> <text x="180" y="55" fill="white" font-size="20">🚗</text> </svg>`
+                svg: `<svg width="220" height="100" viewBox="0 0 220 100"> <rect x="5" y="10" width="210" height="75" rx="10" fill="#264653"/> <text x="24" y="55" fill="white" font-size="19">🛏️</text> <text x="50" y="55" fill="white" font-size="16" font-weight="700">3</text> <text x="74" y="55" fill="white" font-size="19">🚿</text> <text x="100" y="55" fill="white" font-size="16" font-weight="700">2</text> <text x="124" y="55" fill="white" font-size="19">🍳</text> <text x="150" y="55" fill="white" font-size="16" font-weight="700">1</text> <text x="174" y="55" fill="white" font-size="19">🚗</text> </svg>`
             },
             {
                 name: "O16  Şekil Oda",

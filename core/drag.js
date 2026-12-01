@@ -106,7 +106,7 @@ function getActivePhotoPanel() {
 
 function _getZoomTarget(target){
     if (!target) return null;
-    if (target.closest && target.closest('.editable-draw, .draggable, .canvas-el, .cvi-item, .added-icon, .callout-wrap, .svg-callout, .co-neon-block, .vertex-handle, .text-handle, .text-rotate-handle, .text-resize-handle, .callout-controls, .callout-resizer, .callout-rotator, .callout-handle-width, .callout-handle-length, .arrow-heads-group, .color-picker, .ui-panel, button, input, select, textarea')) {
+    if (target.closest && target.closest('.editable-draw, .draggable, .canvas-el, .cvi-item, .added-icon, .callout-wrap, .svg-callout, .co-neon-block, .vertex-handle, .text-handle, .text-rotate-handle, .text-resize-handle, .callout-controls, .callout-resizer, .callout-rotator, .callout-handle-width, .callout-handle-length, .dco-tip-handle, .dco-card, .arrow-heads-group, .color-picker, .ui-panel, button, input, select, textarea')) {
         return null;
     }
     var el = target;
@@ -170,8 +170,18 @@ function bindDrag(el){
         if (el.classList.contains('tb-image-frame') && (el.classList.contains('tb-pan-mode') || e.altKey)) {
             return;
         }
-        if (e.target.closest('.vertex-handle, .text-rotate-handle, .text-resize-handle, .text-delete-handle, .callout-controls, .callout-resizer, .callout-rotator, .callout-handle-width, .callout-handle-length, .tb-frame-handle, .tb-frame-floating-tools, .tb-floating-btn')) {
+        if (e.target.closest('#freeCornerWarpOverlay, .free-corner-dot, .vertex-handle, .text-rotate-handle, .text-resize-handle, .text-delete-handle, .callout-controls, .callout-resizer, .callout-rotator, .callout-handle-width, .callout-handle-length, .dco-tip-handle, .tb-frame-handle, .tb-frame-floating-tools, .tb-floating-btn')) {
             return;
+        }
+        if (el.classList.contains('free-corner-editing')) {
+            const cTest = e.touches ? e.touches[0] : e;
+            const dots = document.querySelectorAll('#freeCornerWarpOverlay .free-corner-dot');
+            for (const d of dots) {
+                const dr = d.getBoundingClientRect();
+                if (cTest.clientX >= dr.left - 8 && cTest.clientX <= dr.right + 8 && cTest.clientY >= dr.top - 8 && cTest.clientY <= dr.bottom + 8) {
+                    return;
+                }
+            }
         }
           
         let wasSelected = true;
@@ -201,11 +211,18 @@ function bindDrag(el){
         
         const isCallout = el.classList.contains('callout-wrap') || el.classList.contains('svg-callout') || el.classList.contains('co-neon-block') || el.classList.contains('editable-draw') || el.classList.contains('tb-image-frame');
         
-        if (!isCallout && (c.clientX >= rect.right - 20 && c.clientY >= rect.bottom - 20)) {
+        const isFreeCornerEditing = el.classList.contains('free-corner-editing');
+        if (!isCallout && !isFreeCornerEditing && (c.clientX >= rect.right - 20 && c.clientY >= rect.bottom - 20)) {
             resizing = true;
+            if (typeof window.isStretchableFreeText === 'function' && window.isStretchableFreeText(el) && typeof window.captureStretchStartState === 'function') {
+                el._dragStretchState = window.captureStretchStartState(el);
+            } else {
+                el._dragStretchState = null;
+            }
             iw = el.offsetWidth;
             ih = el.offsetHeight;
             el.dataset.startFontSize = parseFloat(window.getComputedStyle(el).fontSize) || 16;
+            el.dataset.dragHadFixedWidth = (el.style.width && el.style.width !== 'auto') ? 'true' : 'false';
         } else {
             dragging = true;
             el.classList.add('dragging');
@@ -313,7 +330,11 @@ function bindDrag(el){
     }
     function move(e){
         if(!dragging && !resizing)return;
-        if(el.dataset.editingText){dragging=false;resizing=false;return}
+        if (e.type === 'mousemove' && e.buttons === 0) {
+            up();
+            return;
+        }
+        if(el.dataset.editingText){up();return;}
         
         if(e.touches && e.touches.length > 1) {
             dragging = false;
@@ -393,35 +414,70 @@ function bindDrag(el){
                     window.CustomBadges._setSliderVal('cbgSizeSlider', 'cbgSizeVal', calcW, 'px');
                 }
             } else {
-                if (el.id === 'elLogo' || el.classList.contains('sh-logo') || el.querySelector('img') || el.tagName === 'IMG') {
+                const isPureImage = (
+                    el.id === 'elLogo' ||
+                    el.classList.contains('sh-logo') ||
+                    el.tagName === 'IMG' ||
+                    el.dataset.type === 'qr' ||
+                    (!!el.querySelector('img') && !el.classList.contains('canva-generated') && !el.classList.contains('editable-text') && !(el.innerText || '').trim())
+                );
+                if (isPureImage) {
                     el.style.width = newW + 'px';
                     el.style.height = 'auto';
+                } else if (el.classList.contains('canva-panel')) {
+                    el.style.width = newW + 'px';
+                    el.style.height = newH + 'px';
                 } else if (el.classList.contains('editable-text') || el.classList.contains('canvas-el') || el.classList.contains('cvi-item')) {
                     if (el.dataset.label === 'Özel Kutu') {
                         // Kutu serbest boyutlandırılır, yazı boyutu değişmez (Ratcheting / küçülme bug'ını çözer)
+                        el.style.width = newW + 'px';
+                        el.style.minHeight = newH + 'px';
+                        el.style.height = 'auto';
+                    } else if (el._dragStretchState && typeof window.applyStretchResizeFrame === 'function') {
+                        window.applyStretchResizeFrame(el, el._dragStretchState, dx, dy, rotDeg, !!c.shiftKey);
                     } else {
-                        // Serbest yazı veya diğerleri orantılı büyür/küçülür
-                        const ratio = (iw > 0) ? (newW / iw) : 1;
-                        newH = ih > 0 ? (ih * ratio) : newW; // Kutu en-boy oranını korur
-                        
+                        // Köşegen projeksiyonu ile yazı + inline ikon orantılı büyür/küçülür
+                        const diagLen = Math.hypot(iw, ih);
+                        const proj = diagLen > 0.001 ? (dx * iw + dy * ih) / diagLen : 0;
+                        const ratio = (diagLen > 0.001 && isFinite(proj)) ? Math.max(0.15, 1 + proj / diagLen) : ((iw > 0) ? (newW / iw) : 1);
+                        newW = Math.max(20, Math.round(iw * ratio));
+                        newH = Math.max(12, Math.round(ih * ratio));
+
                         const startFs = parseFloat(el.dataset.startFontSize) || 24;
                         const calcFs = startFs * ratio;
                         const newFontSize = Math.max(8, isFinite(calcFs) ? calcFs : startFs);
                         el.style.fontSize = newFontSize + 'px';
-                        
+
+                        const prevW = Math.max(1, el.offsetWidth || parseFloat(el.style.width) || iw);
+                        if (el.dataset.textWarpActive === 'true') {
+                            el.style.width = newW + 'px';
+                            const wImg = el.querySelector('.warped-text-img');
+                            if (wImg) {
+                                wImg.style.width = '100%';
+                                wImg.style.height = 'auto';
+                            }
+                        } else if (el.dataset.dragHadFixedWidth === 'true') {
+                            el.style.width = newW + 'px';
+                        } else {
+                            el.style.width = 'auto';
+                        }
+                        el.style.minHeight = '0px';
+                        el.style.height = 'auto';
+                        if (window.TextFreeCorner) {
+                            if (el.dataset.textWarpActive === 'true' && typeof window.TextFreeCorner.syncScale === 'function') {
+                                const cL = parseFloat(el.style.left) || el.offsetLeft || 0;
+                                const cT = parseFloat(el.style.top) || el.offsetTop || 0;
+                                window.TextFreeCorner.syncScale(el, prevW, newW, cL, cT, cL, cT);
+                            } else if (typeof window.TextFreeCorner.syncBoxFromDom === 'function') {
+                                window.TextFreeCorner.syncBoxFromDom(el);
+                            }
+                        }
+
                         if (typeof selectedEl !== 'undefined' && selectedEl === el) {
                             const fsInput = document.getElementById('elFontSize');
                             const fsVal = document.getElementById('elFontSizeVal');
                             if(fsInput) { fsInput.value = newFontSize; if(fsVal) fsVal.textContent = Math.round(newFontSize); }
                         }
-                    }
-                    
-                    el.style.width = newW + 'px';
-                    if (el.classList.contains('canvas-el') && !el.classList.contains('co-neon-block')) {
-                        el.style.minHeight = newH + 'px';
-                        el.style.height = 'auto';
-                    } else {
-                        el.style.height = newH + 'px';
                     }
                 } else {
                     el.style.width = newW + 'px';
@@ -433,8 +489,12 @@ function bindDrag(el){
                     const wVal = document.getElementById('elWidthVal');
                     const hInput = document.getElementById('elHeight');
                     const hVal = document.getElementById('elHeightVal');
-                    if(wInput) { wInput.value = newW; if(wVal) wVal.textContent = Math.round(newW) + 'px'; }
-                    if(hInput && el.tagName !== 'IMG') { hInput.value = newH; if(hVal) hVal.textContent = Math.round(newH) + 'px'; }
+                    if(el._dragStretchState) {
+                        // Serbest esnetmede yükseklik/genişlik slider'ları applyStretchResizeFrame tarafından zaten güncellendi
+                    } else {
+                        if(wInput) { wInput.value = newW; if(wVal) wVal.textContent = Math.round(newW) + 'px'; }
+                        if(hInput && el.tagName !== 'IMG') { hInput.value = newH; if(hVal) hVal.textContent = Math.round(newH) + 'px'; }
+                    }
                 }
             }
             
@@ -515,6 +575,8 @@ function bindDrag(el){
                         window.Template3DFrame.updateGizmoPosition(el);
                     }
                 }
+            } else if (typeof window.syncElementTransform === 'function') {
+                window.syncElementTransform(el);
             } else {
                 const rot = el.dataset.rotation || 0;
                 const scale = el.dataset.scale || 1;
@@ -722,8 +784,13 @@ function bindDrag(el){
             }
         }
 
+        const wasResizingDrag = resizing;
         dragging=false;
         resizing=false;
+        if (el) el._dragStretchState = null;
+        if (wasResizingDrag && el && el.dataset && el.dataset.textWarpActive === 'true' && window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
+            window.TextProTools.rerenderTextWarp(el);
+        }
         el.classList.remove('dragging');
         if (window.SaberEngine && typeof window.SaberEngine.updateTextSaberPositions === 'function') {
             window.SaberEngine.updateTextSaberPositions();
@@ -1092,7 +1159,8 @@ function selectElement(el, isMulti = false, noTabSwitch = false, openSettings = 
         selectedEl = window.selectedElements[window.selectedElements.length - 1]; // last one selected is primary
         window.selectedEl = selectedEl;
     } else {
-        deselectAll();
+        window._suppressDockDeselect = true;
+        try { deselectAll(); } finally { window._suppressDockDeselect = false; }
         window.selectedElements = [el];
         selectedEl=el;
         window.selectedEl = el;
@@ -1115,6 +1183,7 @@ function selectElement(el, isMulti = false, noTabSwitch = false, openSettings = 
                 const brd = selEl.querySelector('.callout-select-border');
                 const hw = selEl.querySelector('.callout-handle-width');
                 const hl = selEl.querySelector('.callout-handle-length');
+                const tipH = selEl.querySelector('.dco-tip-handle');
                 const isSingleCallout = (window.selectedElements && window.selectedElements.length === 1);
                 if(ctl) ctl.style.display = 'none';
                 if(res && !selEl.classList.contains('shape-el')) res.style.display = isSingleCallout ? 'flex' : 'none';
@@ -1123,6 +1192,7 @@ function selectElement(el, isMulti = false, noTabSwitch = false, openSettings = 
                 if(brd) brd.style.display = 'block';
                 if(hw && !selEl.classList.contains('shape-el')) hw.style.display = isSingleCallout ? 'flex' : 'none';
                 if(hl && !selEl.classList.contains('shape-el')) hl.style.display = isSingleCallout ? 'flex' : 'none';
+                if(tipH) tipH.style.display = (isSingleCallout && selEl.dataset.dcoLeaderStyle !== 'none') ? 'flex' : 'none';
             }
             if (selEl.classList.contains('editable-draw') && selEl.dataset.locked !== 'true') {
                 const isNeon = selEl.classList.contains('neon-active') || selEl.dataset.saberActive === 'true';
@@ -1291,6 +1361,7 @@ function selectElement(el, isMulti = false, noTabSwitch = false, openSettings = 
 }
 
 window.updateDockContextUI = function(el) {
+    if (!el && window._suppressDockDeselect) return;
     if (window.DockContextManager) {
         if (el) {
             window.DockContextManager.onElementSelected(el);
@@ -1301,11 +1372,18 @@ window.updateDockContextUI = function(el) {
 };
 
 function deselect2DElements() {
+    if (window.TextFreeCorner && typeof window.TextFreeCorner.hide === 'function') {
+        window.TextFreeCorner.hide();
+    }
     document.querySelectorAll('.el-selected, .multi-selected').forEach(e => {
-        e.classList.remove('el-selected', 'multi-selected');
+        if (!e.closest('#threeDBoxHandlesOverlay')) {
+            e.classList.remove('el-selected', 'multi-selected');
+        }
     });
-    document.querySelectorAll('.text-handle:not(.text-lock-handle)').forEach(h => h.remove());
-    document.querySelectorAll('.callout-controls, .callout-resizer, .callout-rotator, .callout-select-border, .callout-handle-width, .callout-handle-length').forEach(c => c.style.display = 'none');
+    document.querySelectorAll('.text-handle:not(.text-lock-handle)').forEach(h => {
+        if (!h.closest('#threeDBoxHandlesOverlay')) h.remove();
+    });
+    document.querySelectorAll('.callout-controls, .callout-resizer, .callout-rotator, .callout-select-border, .callout-handle-width, .callout-handle-length, .dco-tip-handle').forEach(c => c.style.display = 'none');
     document.querySelectorAll('.callout-lock-btn').forEach(c => c.style.display = 'flex');
     document.querySelectorAll('.co-neon-block, .shape-el, .editable-draw').forEach(n => {
         n.style.outline = 'none';
@@ -1360,13 +1438,20 @@ function deselectAll(preserveEl){
         deselect2DElements();
         return;
     }
+    if (window.TextFreeCorner && typeof window.TextFreeCorner.hide === 'function') {
+        if (!preserveEl || !window.TextFreeCorner.isActiveFor || !window.TextFreeCorner.isActiveFor(preserveEl)) {
+            window.TextFreeCorner.hide();
+        }
+    }
     document.querySelectorAll('.el-selected, .multi-selected').forEach(e => {
-        if (!preserveEl || e !== preserveEl) {
+        if ((!preserveEl || e !== preserveEl) && !e.closest('#threeDBoxHandlesOverlay')) {
             e.classList.remove('el-selected', 'multi-selected');
         }
     });
-    document.querySelectorAll('.text-handle:not(.text-lock-handle)').forEach(h=>h.remove());
-    document.querySelectorAll('.callout-controls, .callout-resizer, .callout-rotator, .callout-select-border, .callout-handle-width, .callout-handle-length').forEach(c => c.style.display = 'none');
+    document.querySelectorAll('.text-handle:not(.text-lock-handle)').forEach(h => {
+        if (!h.closest('#threeDBoxHandlesOverlay')) h.remove();
+    });
+    document.querySelectorAll('.callout-controls, .callout-resizer, .callout-rotator, .callout-select-border, .callout-handle-width, .callout-handle-length, .dco-tip-handle').forEach(c => c.style.display = 'none');
     document.querySelectorAll('.callout-lock-btn').forEach(c => c.style.display = 'flex');
     document.querySelectorAll('.co-neon-block, .shape-el, .editable-draw').forEach(n => {
         n.style.outline = 'none';

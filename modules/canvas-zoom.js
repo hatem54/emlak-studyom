@@ -16,6 +16,23 @@ let isTicking = false;
         return false;
     }
 
+    function isPhotoFreeMode() {
+        if (!hasUploadedPhoto()) return false;
+        if (window.isPhotoLocked === false || document.body.classList.contains('photo-unlocked')) return true;
+        return false;
+    }
+
+    function isBrushOrModalBlocked(target) {
+        if (window.CloneStamp && window.CloneStamp.isActive) return true;
+        if (window.PhotoMasksManager && window.PhotoMasksManager.isGuidesVisible) return true;
+        if (target && target.closest && target.closest('#satelliteMapModal, .sat-modal-overlay, #omniSearchModal, #recentToolsModal, #cropModal, .swal2-container, .modal-overlay')) return true;
+        return false;
+    }
+
+    function isForegroundMaskEditing() {
+        return !!(window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive());
+    }
+
     function isInteractiveTarget(target) {
         if (!target || typeof target.closest !== 'function') return false;
         return !!target.closest(
@@ -73,17 +90,34 @@ let isTicking = false;
         // Sayfa açıldığında transform'u sıfırla
         window.resetCanvasZoom(false);
 
-        // --- MASAÜSTÜ FARE TEKERLEĞİ ZOOM (Görsel yokken tuvaldeki ögeleri yakınlaştır/uzaklaştır) ---
+        // --- MASAÜSTÜ FARE TEKERLEĞİ ZOOM (Öge seçili değilken veya Ctrl/Sabit modda tuvali yakınlaştır/uzaklaştır) ---
         previewArea.addEventListener('wheel', function(e) {
-            if (hasUploadedPhoto()) {
+            if (window.spaceBarPressed) return;
+            const fgEditing = isForegroundMaskEditing();
+            if (e.ctrlKey && isPhotoFreeMode() && !fgEditing) return;
+            if (!e.ctrlKey && isBrushOrModalBlocked(e.target)) return;
+            if (e.ctrlKey && e.target.closest && e.target.closest('#satelliteMapModal, .sat-modal-overlay, #omniSearchModal, #recentToolsModal, #cropModal, .swal2-container, .modal-overlay')) return;
+
+            // Yan paneller, açılır kutular, güneş tutamacı veya dock üzerinde kaydırmaya müdahale etme
+            if (e.target.closest && e.target.closest('input, select, textarea, .panel, .mobile-panel, .tab-content, .preset-picker, .font-list, .swal2-container, #canvasBottomDock, #threeDStudioPanel, .three-d-panel, #threeDGizmoSun')) return;
+
+            // Ctrl/Pinch zoom değilse ve maske düzenlenmiyorsa: seçili öge varsa tuval zoom'u yerine öge boyutlandırmaya bırak
+            if (!e.ctrlKey && !fgEditing) {
+                if (typeof window.handleSelectedElementsWheel === 'function' && window.handleSelectedElementsWheel(e)) {
+                    return;
+                }
+                if (typeof window.hasAnySelectedCanvasElement === 'function' && window.hasAnySelectedCanvasElement()) {
+                    return;
+                }
+            }
+
+            // Serbest fotoğraf modunda Ctrl olmadan boşta tekerlek fotoğraf içi kadraja aittir (photo-zoom.js)
+            if (!e.ctrlKey && isPhotoFreeMode()) {
                 if (window.pinchScale !== 1 || window.pinchPanX !== 0 || window.pinchPanY !== 0) {
                     window.resetCanvasZoom(false);
                 }
                 return;
             }
-
-            // Yan paneller, açılır kutular veya dock üzerinde kaydırmaya müdahale etme
-            if (e.target.closest && e.target.closest('input, select, textarea, .panel, .mobile-panel, .tab-content, .preset-picker, .font-list, .swal2-container, #canvasBottomDock, #threeDStudioPanel, .three-d-panel')) return;
             
             e.preventDefault();
             e.stopPropagation();
@@ -103,6 +137,9 @@ let isTicking = false;
             window.pinchScale = newScale;
 
             applyTransform();
+            if (window.ThreeDEngine && typeof window.ThreeDEngine.updateGizmo === 'function') {
+                window.ThreeDEngine.updateGizmo();
+            }
         }, { passive: false });
 
         // --- MASAÜSTÜ PAN & ÇİFT TIKLAMA İLE SIFIRLAMA ---
@@ -115,10 +152,15 @@ let isTicking = false;
         let lastDownY = 0;
 
         previewArea.addEventListener('mousedown', function(e) {
-            if (hasUploadedPhoto()) return;
+            const hasPhoto = hasUploadedPhoto();
+            if (isPhotoFreeMode()) return;
+            const fgEditing = isForegroundMaskEditing();
+            if (fgEditing && e.button === 0 && !window.spaceBarPressed) return;
+            const isCanvasZoomed = Math.abs((window.pinchScale || 1) - 1) > 0.02 || Math.abs(window.pinchPanX || 0) > 2 || Math.abs(window.pinchPanY || 0) > 2;
+            if (hasPhoto && e.button !== 1 && !isCanvasZoomed) return;
 
             // 🎯 HIZLI ÇİFT TIKLAMA YAKALAYICI (Tarayıcı dblclick'i yutsa bile kesin sıfırlama)
-            if (e.button === 0) {
+            if (e.button === 0 && !fgEditing) {
                 const now = Date.now();
                 const timeDiff = now - lastDownTime;
                 const distDiff = Math.hypot(e.clientX - lastDownX, e.clientY - lastDownY);
@@ -139,8 +181,8 @@ let isTicking = false;
             const isMiddle = e.button === 1;
             const isSpacePan = (e.button === 0 && window.spaceBarPressed);
             const isInteractive = isInteractiveTarget(e.target);
-            const isFreePan = !window.isPhotoLocked || document.body.classList.contains('photo-unlocked');
-            const isCanvasEmpty = e.button === 0 && !isInteractive && (typeof drawMode === 'undefined' || drawMode === 'off' || drawMode === null);
+            const isFreePan = !hasPhoto && (!window.isPhotoLocked || document.body.classList.contains('photo-unlocked'));
+            const isCanvasEmpty = e.button === 0 && !fgEditing && !isInteractive && (typeof drawMode === 'undefined' || drawMode === 'off' || drawMode === null);
 
             if (isMiddle || isSpacePan || ((window.pinchScale > 1.02 || isFreePan) && isCanvasEmpty)) {
                 isPanInitiated = true;
@@ -165,7 +207,7 @@ let isTicking = false;
 
         function onDesktopPanMove(e) {
             if (!isPanInitiated) return;
-            if (hasUploadedPhoto()) {
+            if (isPhotoFreeMode()) {
                 onDesktopPanUp();
                 return;
             }
@@ -197,11 +239,14 @@ let isTicking = false;
             }
         }
 
-        // Çift tık ile tuvali sıfırla (görsel yokken yedek güvence)
+        // Çift tık ile tuvali sıfırla
         function triggerDblClickReset(e) {
-            if (hasUploadedPhoto()) return;
+            if (isPhotoFreeMode() || isForegroundMaskEditing()) return;
+            const isCanvasZoomed = Math.abs((window.pinchScale || 1) - 1) > 0.01 || Math.abs(window.pinchPanX || 0) > 1 || Math.abs(window.pinchPanY || 0) > 1;
+            if (hasUploadedPhoto() && !isCanvasZoomed) return;
+            if (isInteractiveTarget(e.target)) return;
             if (e.target.closest && e.target.closest('input, button, select, textarea, .panel, .mobile-panel, .tab-content, .preset-picker, .swal2-container, #canvasBottomDock, #threeDStudioPanel')) return;
-            if (typeof drawMode !== 'undefined' && drawMode !== 'off') return;
+            if (typeof drawMode !== 'undefined' && drawMode !== 'off' && drawMode !== null && drawMode !== '') return;
             e.preventDefault();
             e.stopPropagation();
             window.resetCanvasZoom(true);
@@ -209,7 +254,7 @@ let isTicking = false;
 
         previewArea.addEventListener('dblclick', triggerDblClickReset, { capture: true });
         document.addEventListener('dblclick', function(e) {
-            if (hasUploadedPhoto()) return;
+            if (isPhotoFreeMode()) return;
             if (e.target.closest && e.target.closest('.preview-area, .canvas-wrapper, #canvas-container, #three-d-layer')) {
                 triggerDblClickReset(e);
             }

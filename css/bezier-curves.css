@@ -10,7 +10,7 @@
     height: 24px;
     transform: translate(-50%, -50%);
     background: transparent;
-    cursor: crosshair;
+    cursor: default;
     pointer-events: auto !important;
     z-index: 10015 !important;
     display: flex;

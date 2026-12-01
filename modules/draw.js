@@ -1589,6 +1589,8 @@ window.toggleArrowPicker = function(e) {
 };
 
 window.arrowPickerDocClick = function(e) {
+    const popover = document.getElementById('arrowPickerPopover');
+    if (popover && popover._wasDraggedRecently) return;
     if (!e.target.closest('#arrowPickerPopover') && !e.target.closest('#dmArrow')) {
         window.closeArrowPicker();
     }
@@ -1625,10 +1627,20 @@ window.openArrowPicker = function(e) {
             top = Math.max(10, rect.top - 320);
         }
         
+        popover.style.removeProperty('bottom');
+        popover.style.removeProperty('right');
+        popover.style.removeProperty('transform');
+        popover.style.removeProperty('animation');
         popover.style.top = top + 'px';
         popover.style.left = left + 'px';
     }
     popover.style.display = 'block';
+
+    const arrowHeader = popover.querySelector('.arrow-picker-header');
+    if (arrowHeader && typeof window.makeFloatingPanelDraggable === 'function') {
+        arrowHeader.title = 'Sürüklemek için basılı tutun';
+        window.makeFloatingPanelDraggable(popover, arrowHeader);
+    }
 
     // Click handler'ı bağla
     document.removeEventListener('click', window.arrowPickerDocClick);
@@ -2810,8 +2822,17 @@ window.redrawAllToContext = function(targetCtx, scaleMultiplier, options = {}) {
     drawCtx.setTransform(1, 0, 0, 1, 0, 0); // Reset html2canvas's residual transform!
     drawCtx.scale(scaleMultiplier, scaleMultiplier);
     const activeDrawPaths = (typeof drawPaths !== 'undefined' && Array.isArray(drawPaths)) ? drawPaths : (window.drawPaths || []);
+    const depthFilter = options && options.depthFilter;
+    const cutoutZ = (window.ForegroundMask && window.ForegroundMask.FOREGROUND_Z_INDEX) || 18;
     if (activeDrawPaths && activeDrawPaths.length > 0) {
         activeDrawPaths.forEach(p => {
+            if (depthFilter === 'back' || depthFilter === 'front') {
+                const pEl = p && p.el;
+                const rawZ = pEl ? parseInt(pEl.dataset?.layerZIndex || pEl.style?.getPropertyValue?.('z-index') || pEl.style?.zIndex || '50', 10) : 50;
+                const isBehind = !!(pEl && ((pEl.dataset && pEl.dataset.behindMask === 'true') || (!isNaN(rawZ) && rawZ < cutoutZ)));
+                if (depthFilter === 'back' && !isBehind) return;
+                if (depthFilter === 'front' && isBehind) return;
+            }
             if (typeof drawSinglePath === 'function') {
                 drawSinglePath(p, options);
             }

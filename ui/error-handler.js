@@ -102,7 +102,7 @@
             msgStr.includes('interrupted')) {
             return false;
         }
-        console.error("Global JS Error:", message, "at", source, lineno + ":" + colno, error);
+        console.warn("Global JS Error:", message, "at", source, lineno + ":" + colno, error);
         return false;
     };
 
@@ -117,7 +117,7 @@
             reason.includes('user gesture')) {
             return;
         }
-        console.error("Unhandled Promise Rejection:", event.reason);
+        console.warn("Unhandled Promise Rejection:", event.reason);
     });
 
 })();

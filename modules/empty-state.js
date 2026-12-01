@@ -70,6 +70,20 @@
                     }
                 });
             }
+
+            // 4. Kart: Bilgisayardan JSON Şablon Aç
+            const openJsonCard = document.getElementById('emptyCardOpenJson');
+            if (openJsonCard) {
+                openJsonCard.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (typeof window.loadProject === 'function') {
+                        window.loadProject();
+                    } else if (typeof loadProject === 'function') {
+                        loadProject();
+                    }
+                });
+            }
         },
 
         bindDragAndDrop() {

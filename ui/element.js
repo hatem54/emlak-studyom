@@ -13,11 +13,98 @@
  * - main.js
  */
 
+function isStretchableFreeText(el) {
+    if (!el || !el.classList) return false;
+    if (el.dataset && el.dataset.textWarpActive === 'true') return false;
+    if (el.id === 'elLogo' || el.classList.contains('sh-logo') || el.tagName === 'IMG' || el.dataset.type === 'qr') return false;
+    if (el.classList.contains('custom-text-box') || el.dataset.label === 'Özel Kutu' || el.classList.contains('shape-el') || el.classList.contains('editable-draw')) return false;
+    if (el.classList.contains('custom-graphic-badge') || el.classList.contains('callout-wrap') || el.classList.contains('svg-callout') || el.classList.contains('added-icon') || el.classList.contains('is-svg-icon')) return false;
+    const hasNonHandleMedia = el.querySelector && Array.from(el.querySelectorAll('svg, img')).some(
+        n => !n.closest('.text-handle, .callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn')
+    );
+    if (hasNonHandleMedia) return false;
+    return el.classList.contains('custom-text-el') || el.dataset.label === 'Serbest Yazı' || el.classList.contains('neon-text-el');
+}
+window.isStretchableFreeText = isStretchableFreeText;
+
+window.captureStretchStartState = function(el) {
+    el.style.width = 'max-content';
+    el.style.height = 'auto';
+    const baseW = Math.max(10, el.offsetWidth);
+    const baseH = Math.max(10, el.offsetHeight);
+    const initSx = parseFloat(el.dataset.scaleX) || parseFloat(el.dataset.scale) || 1;
+    const initSy = parseFloat(el.dataset.scaleY) || parseFloat(el.dataset.scale) || 1;
+    return {
+        startBaseW: baseW,
+        startBaseH: baseH,
+        startVisW: baseW * initSx,
+        startVisH: baseH * initSy,
+        startLeft: parseFloat(el.style.left) || el.offsetLeft || 0,
+        startTop: parseFloat(el.style.top) || el.offsetTop || 0
+    };
+};
+
+window.applyStretchResizeFrame = function(el, st, dx, dy, rotDeg, lockAspect) {
+    if (!el || !st) return;
+    let newVisW, newVisH;
+    if (lockAspect) {
+        const diag = Math.hypot(st.startVisW, st.startVisH) || 1;
+        const proj = (dx * st.startVisW + dy * st.startVisH) / diag;
+        const uniRatio = Math.max(0.15, 1 + proj / diag);
+        newVisW = Math.max(24, st.startVisW * uniRatio);
+        newVisH = Math.max(16, st.startVisH * uniRatio);
+    } else {
+        newVisW = Math.max(24, st.startVisW + dx);
+        newVisH = Math.max(16, st.startVisH + dy);
+    }
+
+    el.dataset.scaleX = String(+(newVisW / st.startBaseW).toFixed(4));
+    el.dataset.scaleY = String(+(newVisH / st.startBaseH).toFixed(4));
+
+    const dW = newVisW - st.startVisW;
+    const dH = newVisH - st.startVisH;
+    const rRad = (rotDeg || 0) * Math.PI / 180;
+    el.style.left = (st.startLeft + (dW * 0.5) * Math.cos(rRad) - (dH * 0.5) * Math.sin(rRad)) + 'px';
+    el.style.top = (st.startTop + (dW * 0.5) * Math.sin(rRad) + (dH * 0.5) * Math.cos(rRad)) + 'px';
+
+    if (typeof window.syncElementTransform === 'function') {
+        window.syncElementTransform(el);
+    }
+    if (typeof selectedEl !== 'undefined' && selectedEl === el) {
+        const wSl = document.getElementById('elWidth');
+        const wVl = document.getElementById('elWidthVal');
+        const hSl = document.getElementById('elHeight');
+        const hVl = document.getElementById('elHeightVal');
+        const rW = Math.round(newVisW);
+        const rH = Math.round(newVisH);
+        if (wSl) wSl.value = rW;
+        if (wVl) wVl.textContent = rW + 'px';
+        if (hSl) hSl.value = rH;
+        if (hVl) hVl.textContent = rH + 'px';
+    }
+};
+
+window.syncElementTransform = function(el) {
+    if (!el || !el.style || !el.dataset) return;
+    const rot = parseFloat(el.dataset.rotation) || 0;
+    const baseScale = parseFloat(el.dataset.scale) || 1;
+    const sx = (el.dataset.scaleX !== undefined ? parseFloat(el.dataset.scaleX) : baseScale) || 1;
+    const sy = (el.dataset.scaleY !== undefined ? parseFloat(el.dataset.scaleY) : baseScale) || 1;
+    const flipH = el.getAttribute('data-flipped-h') === 'true' ? -1 : 1;
+    const finalSx = sx * flipH;
+
+    el.style.setProperty('--inv-sx', (1 / Math.max(0.05, Math.abs(sx))).toFixed(4));
+    el.style.setProperty('--inv-sy', (1 / Math.max(0.05, Math.abs(sy))).toFixed(4));
+    el.style.transform = `rotate(${rot}deg) scale(${finalSx}, ${sy})`;
+};
+
 function loadElSettings(el){
     window._loadingElSettings=true;
     const cs=getComputedStyle(el);
-    let curFs = parseInt(cs.fontSize) || 32;
-    if (el.querySelector('img') || el.tagName === 'IMG') {
+    const isWarpedText = el.dataset.textWarpActive === 'true';
+    const isLogoOrImg = !isWarpedText && (!!el.querySelector('img') || el.tagName === 'IMG');
+    let curFs = parseInt(el.style.fontSize) || parseInt(cs.fontSize) || parseInt(el.dataset.defaultFont) || 32;
+    if (isLogoOrImg) {
         const curW = el.offsetWidth || parseFloat(el.style.width) || 80;
         curFs = Math.round(curW / 3.33) || 24;
     }
@@ -46,7 +133,7 @@ function loadElSettings(el){
     if (fsLabel) {
         if (el.classList.contains('added-icon') || el.classList.contains('is-svg-icon')) {
             fsLabel.textContent = 'İkon Boyutu';
-        } else if (el.querySelector('img') || el.tagName === 'IMG') {
+        } else if (isLogoOrImg) {
             fsLabel.textContent = 'Logo Boyutu';
         } else {
             fsLabel.textContent = 'Yazı Boyutu';
@@ -56,8 +143,15 @@ function loadElSettings(el){
     $('elPadding').value=parseInt(cs.paddingTop)||0;
     $('elPaddingVal').textContent=parseInt(cs.paddingTop)||0;
 
-    const curW = parseInt(el.style.width) || el.offsetWidth || parseInt(el.dataset.defaultWidth) || 200;
-    const curH = parseInt(el.style.height) || el.offsetHeight || parseInt(el.dataset.defaultHeight) || 100;
+    const stretchText = isStretchableFreeText(el);
+    const curSx = stretchText ? (parseFloat(el.dataset.scaleX) || parseFloat(el.dataset.scale) || 1) : 1;
+    const curSy = stretchText ? (parseFloat(el.dataset.scaleY) || parseFloat(el.dataset.scale) || 1) : 1;
+    const curW = stretchText
+        ? Math.max(10, Math.round((el.offsetWidth || 150) * curSx))
+        : (parseInt(el.style.width) || el.offsetWidth || parseInt(el.dataset.defaultWidth) || 200);
+    const curH = stretchText
+        ? Math.max(10, Math.round((el.offsetHeight || 40) * curSy))
+        : (parseInt(el.style.height) || el.offsetHeight || parseInt(el.dataset.defaultHeight) || 100);
 
     if ($('elWidth')) {
         $('elWidth').value = curW;
@@ -69,7 +163,7 @@ function loadElSettings(el){
     }
     if ($('elHeightVal')) $('elHeightVal').textContent = curH + 'px';
 
-    $('elTextColor').value=rgbToHex(cs.color);
+    $('elTextColor').value = rgbToHex((isWarpedText && el.dataset.preWarpColor) ? el.dataset.preWarpColor : cs.color);
     
     // Eğer elemanın özel bir arkaplanı tanımlanmamışsa, hesaplanan renge bak
     let curBgHex = el.dataset.storedBgHex;
@@ -160,7 +254,9 @@ function applyElSettings(){
 
     targets.forEach(el => {
         if(el.dataset.editingText) return;
-        if (el.querySelector('img') || el.tagName === 'IMG') {
+        const isWarpedText = el.dataset.textWarpActive === 'true';
+        const isLogoOrImg = !isWarpedText && (!!el.querySelector('img') || el.tagName === 'IMG');
+        if (isLogoOrImg) {
             const logoW = Math.max(20, Math.round(fs * 3.33));
             el.style.width = logoW + 'px';
             el.style.height = 'auto';
@@ -169,7 +265,29 @@ function applyElSettings(){
         }
         el.style.padding=pd+'px';
         if (!el.classList.contains('editable-draw')) {
-            el.style.color=tc;
+            if (isWarpedText) {
+                if (window._activeElSettingProp === 'textColor') {
+                    el.dataset.preWarpColor = tc;
+                    el.dataset.storedTextColor = tc;
+                    delete el.dataset.customFillMode;
+                    delete el.dataset.typographyStyle;
+                    delete el.dataset.typoFill;
+                    Array.from(el.classList).forEach(c => { if (c.startsWith('typo-')) el.classList.remove(c); });
+                } else if (!el.dataset.preWarpColor) {
+                    el.dataset.preWarpColor = tc;
+                }
+                el.style.color = 'transparent';
+            } else {
+                if (window._activeElSettingProp === 'textColor') {
+                    el.dataset.storedTextColor = tc;
+                    el.dataset.preWarpColor = tc;
+                    delete el.dataset.customFillMode;
+                    delete el.dataset.typographyStyle;
+                    delete el.dataset.typoFill;
+                    Array.from(el.classList).forEach(c => { if (c.startsWith('typo-')) el.classList.remove(c); });
+                }
+                el.style.color = tc;
+            }
         }
         const isDetails = (el.id === 'elDetails' || el.dataset?.layerUid === 'ui_details' || (el.classList && el.classList.contains('sh-box')) || !!(el.querySelector && el.querySelector('#infoLineText')));
         if(el.dataset.saberActive === 'true' && !isDetails) {
@@ -197,8 +315,8 @@ function applyElSettings(){
             }
         }
         el.dataset.rotation=rot;
-        const currentScale = el.dataset.scale || 1; 
-        el.style.transform='rotate('+rot+'deg) scale(' + currentScale + ')';
+        const currentScale = el.dataset.scale || 1;
+        window.syncElementTransform(el);
         if (el.classList.contains('editable-draw')) {
             const pIdx = parseInt(el.dataset.pathIndex);
             const pObj = (typeof drawPaths !== 'undefined')
@@ -228,7 +346,11 @@ function applyElSettings(){
         el.style.borderRadius=rad+'px';
         el.dataset.shadowVal=sh;
         if (!el.classList.contains('neon-box-active') && el.dataset.saberActive !== 'true') {
-            el.style.boxShadow=+sh>0?'0 '+sh+'px '+(sh*2)+'px rgba(0,0,0,.5)':'none';
+            if (isWarpedText) {
+                el.dataset.preWarpTextShadow = +sh > 0 ? ('0 ' + sh + 'px ' + (sh * 2) + 'px rgba(0,0,0,0.6)') : '';
+            } else {
+                el.style.boxShadow=+sh>0?'0 '+sh+'px '+(sh*2)+'px rgba(0,0,0,.5)':'none';
+            }
         }
         el.dataset.blurVal=bl;
         el.style.backdropFilter=+bl>0?'blur('+bl+'px)':'none';
@@ -239,12 +361,49 @@ function applyElSettings(){
         }
         el.dataset.storedTextStrokeColor=tsc;
         el.dataset.storedTextStrokeWidth=tsw;
-        el.style.webkitTextStroke=+tsw>0?tsw+'px '+tsc:'';
-        // Genişlik & Yükseklik Uygulama (Kullanıcı dilediği gibi genişlik ve darlık ayarlayabilir)
+        if (isWarpedText) {
+            el.dataset.preWarpStroke = +tsw > 0 ? (tsw + 'px ' + tsc) : '';
+        } else {
+            el.style.webkitTextStroke=+tsw>0?tsw+'px '+tsc:'';
+        }
+        // Genişlik & Yükseklik Uygulama (Serbest yazıda metnin kendisini yana ve aşağı esnetir; kutularda çerçeveyi büyütür)
         const wVal = $('elWidth') ? parseInt($('elWidth').value) : null;
         const hVal = $('elHeight') ? parseInt($('elHeight').value) : null;
 
-        if (!el.classList.contains('editable-draw')) {
+        if (isStretchableFreeText(el)) {
+            el.style.width = 'max-content';
+            el.style.height = 'auto';
+            el.style.maxWidth = 'none';
+            el.style.maxHeight = 'none';
+            const baseW = Math.max(10, el.offsetWidth || 100);
+            const baseH = Math.max(10, el.offsetHeight || 30);
+            const prevSx = parseFloat(el.dataset.scaleX) || parseFloat(el.dataset.scale) || 1;
+            const prevSy = parseFloat(el.dataset.scaleY) || parseFloat(el.dataset.scale) || 1;
+
+            if (window._activeElSettingProp === 'size') {
+                const oldVisW = baseW * prevSx;
+                const oldVisH = baseH * prevSy;
+                const nextVisW = (wVal !== null && !isNaN(wVal) && wVal >= 16) ? wVal : oldVisW;
+                const nextVisH = (hVal !== null && !isNaN(hVal) && hVal >= 12) ? hVal : oldVisH;
+                el.dataset.scaleX = (nextVisW / baseW).toFixed(4);
+                el.dataset.scaleY = (nextVisH / baseH).toFixed(4);
+
+                const dW = nextVisW - oldVisW;
+                const dH = nextVisH - oldVisH;
+                const rotRad = (parseFloat(rot) || 0) * Math.PI / 180;
+                const curL = parseFloat(el.style.left) || el.offsetLeft || 0;
+                const curT = parseFloat(el.style.top) || el.offsetTop || 0;
+                el.style.left = (curL + (dW * 0.5) * Math.cos(rotRad) - (dH * 0.5) * Math.sin(rotRad)) + 'px';
+                el.style.top = (curT + (dW * 0.5) * Math.sin(rotRad) + (dH * 0.5) * Math.cos(rotRad)) + 'px';
+                window.syncElementTransform(el);
+            } else {
+                window.syncElementTransform(el);
+                const updW = Math.max(10, Math.round(baseW * prevSx));
+                const updH = Math.max(10, Math.round(baseH * prevSy));
+                if ($('elWidth')) $('elWidth').value = updW;
+                if ($('elHeight')) $('elHeight').value = updH;
+            }
+        } else if (!el.classList.contains('editable-draw') && (!isWarpedText || window._activeElSettingProp === 'size')) {
             if (wVal !== null && !isNaN(wVal) && wVal >= 10) {
                 if (window.getComputedStyle(el).display === 'inline') el.style.display = 'inline-block';
                 el.style.width = wVal + 'px';
@@ -267,6 +426,12 @@ function applyElSettings(){
             if (svg) {
                 svg.style.width = '100%';
                 svg.style.height = '100%';
+            }
+        }
+
+        if (isWarpedText && window._activeElSettingProp !== 'size' && window._activeElSettingProp !== 'bg' && window._activeElSettingProp !== 'box') {
+            if (window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
+                window.TextProTools.rerenderTextWarp(el);
             }
         }
         
@@ -330,7 +495,12 @@ window.resetElSettingSlider = function(target) {
             break;
         }
         case 'elWidth': {
-            if (isBadge) {
+            if (isStretchableFreeText(el)) {
+                delete el.dataset.scaleX;
+                el.style.width = 'max-content';
+                window.syncElementTransform(el);
+                defVal = el.offsetWidth || 150;
+            } else if (isBadge) {
                 defVal = parseInt(el.dataset.defaultWidth) || 200;
             } else {
                 el.style.width = 'auto';
@@ -341,7 +511,12 @@ window.resetElSettingSlider = function(target) {
             break;
         }
         case 'elHeight': {
-            if (isBadge) {
+            if (isStretchableFreeText(el)) {
+                delete el.dataset.scaleY;
+                el.style.height = 'auto';
+                window.syncElementTransform(el);
+                defVal = el.offsetHeight || 40;
+            } else if (isBadge) {
                 defVal = parseInt(el.dataset.defaultHeight) || 100;
             } else {
                 el.style.height = 'auto';
@@ -457,12 +632,15 @@ window.resetElementToAutoSize = function() {
             if ($('elHeightVal')) $('elHeightVal').textContent = defH + 'px';
         }
     } else {
-        el.style.width = 'auto';
+        el.style.width = isStretchableFreeText(el) ? 'max-content' : 'auto';
         el.style.height = 'auto';
         el.style.maxWidth = '';
         el.style.maxHeight = '';
         delete el.dataset.customW;
         delete el.dataset.customH;
+        delete el.dataset.scaleX;
+        delete el.dataset.scaleY;
+        window.syncElementTransform(el);
 
         const newW = el.offsetWidth || 150;
         const newH = el.offsetHeight || 40;
@@ -507,6 +685,12 @@ function bindElSettings(){
                     ? window.selectedElements
                     : (selectedEl ? [selectedEl] : []);
                 bgTargets.forEach(t => { if (t && t.dataset) t.dataset.storedBgModified = 'true'; });
+            } else if (id === 'elWidth' || id === 'elHeight') {
+                window._activeElSettingProp = 'size';
+            } else if (id === 'elTextColor') {
+                window._activeElSettingProp = 'textColor';
+            } else if (id === 'elOpacity' || id === 'elRotate' || id === 'elRadius' || id === 'elBlur' || id === 'elBorderColor' || id === 'elBorderWidth' || id === 'elPadding') {
+                window._activeElSettingProp = 'box';
             } else {
                 window._activeElSettingProp = null;
             }
@@ -753,6 +937,8 @@ function addCustomTextOnly(initialText = 'SERBEST YAZI'){
     el.style.fontSize = baseFontSize + 'px';
     el.style.padding = '10px 16px';
     el.style.background = 'transparent';
+    el.style.whiteSpace = 'pre';
+    el.style.width = 'max-content';
 
     const isMob = (typeof window.isMobileDevice === 'function' && window.isMobileDevice()) || window.innerWidth <= 768;
     const isLight = !isMob && (document.documentElement.getAttribute('data-theme') === 'light' || 

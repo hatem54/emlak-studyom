@@ -190,7 +190,7 @@
                     <div class="sat-toolbar-unified">
                         <div class="sat-search-group">
                             <i class="fas fa-search sat-search-icon"></i>
-                            <input type="text" id="satSearchInput" placeholder="İl, İlçe, Mahalle veya Ada/Parsel ara (Örn: Sakarya Sapanca, Bodrum Yalıkavak)..." onkeydown="if(event.key==='Enter') window.searchSatelliteLocation()">
+                            <input type="text" id="satSearchInput" placeholder="İl, İlçe, Mahalle veya Sokak ara — örn: Sakarya Sapanca, Bodrum Yalıkavak" onkeydown="if(event.key==='Enter') window.searchSatelliteLocation()">
                             <button type="button" id="satSearchBtn" class="sat-btn-search" onclick="window.searchSatelliteLocation()">
                                 <i class="fas fa-search"></i> Bul
                             </button>
@@ -201,7 +201,7 @@
 
                         <div class="sat-toolbar-right-actions">
                             <button type="button" id="satUploadKmlBtn" class="sat-btn-kml-action" onclick="document.getElementById('satKmlFileInput').click()" title="TKGM'den indirilen KML veya GeoJSON dosyasını haritaya yükleyin">
-                                <i class="fas fa-draw-polygon"></i> <span>KML / Parsel Yükle</span>
+                                <i class="fas fa-draw-polygon"></i> <span>Parsel Yükle</span>
                             </button>
                             <input type="file" id="satKmlFileInput" accept=".kml,.kmz,.geojson,.json" style="display:none;" onchange="window.handleSatelliteKmlUpload(event)">
 
@@ -235,7 +235,7 @@
 
                         <div class="sat-ctrl-group sat-labels-dropdown-wrap" id="satLabelsDropdownWrap">
                             <button type="button" id="satToggleLabelsBtn" class="sat-btn-toggle-labels active" onclick="window.toggleSatelliteLabelsMenu(event)" title="Harita Bilgilerini Yönet">
-                                <i class="fas fa-tags"></i> <span>Bilgiler:</span> <b id="satLabelsStatusText">Tüm Bilgiler</b> <i class="fas fa-chevron-down sat-labels-chevron" id="satLabelsChevron"></i>
+                                <i class="fas fa-tags"></i> <b id="satLabelsStatusText">Tüm Bilgiler</b> <i class="fas fa-chevron-down sat-labels-chevron" id="satLabelsChevron"></i>
                             </button>
                             <div class="sat-labels-dropdown-menu" id="satLabelsDropdownMenu" style="display: none;">
                                 <button type="button" class="sat-lbl-btn active" data-mode="all" onclick="window.setSatelliteLabelMode('all')" title="Cadde, sokak ve yer isimleri dahil tüm bilgiler"><i class="fas fa-list-ul"></i> Tüm Bilgiler</button>
@@ -345,9 +345,9 @@
                                             <i class="fas fa-draw-polygon" style="color:#38bdf8;"></i> <span>TKGM Arsa & Parsel</span>
                                         </div>
                                         <div class="sat-parcel-upload-box">
-                                            <button type="button" class="sat-btn-upload-big" onclick="document.getElementById('satKmlFileInput').click()">
+                                            <button type="button" class="sat-btn-upload-big" onclick="document.getElementById('satKmlFileInput').click()" title="KML veya GeoJSON dosyası seç">
                                                 <i class="fas fa-file-arrow-up"></i>
-                                                <span>KML / GeoJSON Dosyası Seç</span>
+                                                <span>Dosya Seç</span>
                                             </button>
                                             <span class="sat-upload-hint">veya dosyayı harita üzerine sürükleyin</span>
                                         </div>
@@ -3621,8 +3621,10 @@
                         if (dataUrl && dataUrl.length > 1000) {
                             if (typeof window.applyProjectImageFromDataUrl === 'function') {
                                 window._skipDrawConfirm = true;
+                                window._skipStagingAutoAdd = true;
                                 window.applyProjectImageFromDataUrl(dataUrl, (err) => {
                                     delete window._skipDrawConfirm;
+                                    delete window._skipStagingAutoAdd;
                                     if (captureBtn) {
                                         captureBtn.innerHTML = '<i class="fa-solid fa-camera"></i> <span>Şablona Aktar</span>';
                                         captureBtn.disabled = false;
@@ -3832,8 +3834,10 @@
                 // Ana uygulamaya aktar (Şablonun boyutunu bozmadan tam çözünürlükte uygular)
                 if (typeof window.applyProjectImageFromDataUrl === 'function') {
                     window._skipDrawConfirm = true;
+                    window._skipStagingAutoAdd = true;
                     window.applyProjectImageFromDataUrl(dataUrl, (err) => {
                         delete window._skipDrawConfirm;
+                        delete window._skipStagingAutoAdd;
                         if (captureBtn) {
                             captureBtn.innerHTML = '<i class="fa-solid fa-camera"></i> <span>Şablona Aktar</span>';
                             captureBtn.disabled = false;

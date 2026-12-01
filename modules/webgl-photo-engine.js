@@ -391,6 +391,51 @@
                     return clamp(result, 0.0, 1.0);
                 }
 
+                // Yerel Maske Ortak Renk/Işık Motoru (Radyal, Doğrusal, AI ve Fırça için Tek Standart)
+                vec3 applyLocalMaskAdjust(vec3 rgb, float maskWeight, vec4 adj, float satVal, float dehazeVal, float sharpVal, vec3 sharpDiff) {
+                    if (abs(adj.x) > 0.001) {
+                        float ev = adj.x * 1.5 * maskWeight;
+                        vec3 linRgb = pow(max(rgb, vec3(0.0001)), vec3(2.2));
+                        linRgb *= pow(2.0, ev);
+                        if (ev > 0.0) {
+                            float shoulder = clamp(ev * 0.25, 0.0, 0.5);
+                            linRgb = linRgb / (1.0 + linRgb * shoulder);
+                        }
+                        rgb = pow(max(linRgb, vec3(0.0001)), vec3(1.0 / 2.2));
+                    }
+                    if (abs(adj.y) > 0.001) {
+                        float tVal = adj.y * maskWeight;
+                        if (tVal > 0.0) {
+                            rgb.r += tVal * 0.22;
+                            rgb.g += tVal * 0.08;
+                            rgb.b -= tVal * 0.20;
+                        } else {
+                            rgb.r += tVal * 0.16;
+                            rgb.g -= tVal * 0.04;
+                            rgb.b -= tVal * 0.26;
+                        }
+                    }
+                    rgb = clamp(rgb, 0.0, 1.0);
+                    if (abs(adj.z) > 0.001 || abs(adj.w) > 0.001) {
+                        rgb = adjustTonePhotographic(rgb, adj.w * maskWeight, adj.z * maskWeight, 0.0, 0.0);
+                    }
+                    if (abs(satVal - 1.0) > 0.005) {
+                        float pLum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                        float effSat = mix(1.0, satVal, clamp(maskWeight, 0.0, 1.0));
+                        rgb = clamp(mix(vec3(pLum), rgb, effSat), 0.0, 1.0);
+                    }
+                    if (abs(dehazeVal) > 0.001) {
+                        float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                        float dWeight = 1.0 - lum;
+                        rgb += (rgb - vec3(0.5)) * (dehazeVal * 0.35 * maskWeight) * dWeight;
+                        rgb = clamp(rgb, 0.0, 1.0);
+                    }
+                    if (abs(sharpVal) > 0.001) {
+                        rgb = clamp(rgb + sharpDiff * (sharpVal * 1.5 * maskWeight), 0.0, 1.0);
+                    }
+                    return rgb;
+                }
+
                 void main() {
                     vec4 texColor = texture2D(u_image, v_texCoord);
                     if (texColor.a <= 0.001) {
@@ -674,26 +719,7 @@
                             rMask *= clamp(u_radial_amount[i], 0.0, 2.0);
                             
                             if (rMask > 0.001) {
-                                rgb *= pow(2.0, u_radial_adjust[i].x * rMask);
-                                rgb.r += u_radial_adjust[i].y * 0.15 * rMask;
-                                rgb.b -= u_radial_adjust[i].y * 0.15 * rMask;
-                                if (abs(u_radial_adjust[i].z) > 0.001 || abs(u_radial_adjust[i].w) > 0.001) {
-                                    rgb = adjustTonePhotographic(rgb, u_radial_adjust[i].w * rMask, u_radial_adjust[i].z * rMask, 0.0, 0.0);
-                                }
-                                if (abs(u_radial_sat[i] - 1.0) > 0.01) {
-                                    vec3 rHsl = rgb2hsl(clamp(rgb, 0.0, 1.0));
-                                    rHsl.y = clamp(rHsl.y * mix(1.0, u_radial_sat[i], rMask), 0.0, 1.0);
-                                    rgb = hsl2rgb(rHsl);
-                                }
-                                if (abs(u_radial_dehaze[i]) > 0.001) {
-                                    float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                                    float dWeight = 1.0 - lum;
-                                    rgb += (rgb - vec3(0.5)) * (u_radial_dehaze[i] * 0.35 * rMask) * dWeight;
-                                    rgb = clamp(rgb, 0.0, 1.0);
-                                }
-                                if (abs(u_radial_sharp[i]) > 0.001) {
-                                    rgb = clamp(rgb + sharpDiff * (u_radial_sharp[i] * 1.5 * rMask), 0.0, 1.0);
-                                }
+                                rgb = applyLocalMaskAdjust(rgb, rMask, u_radial_adjust[i], u_radial_sat[i], u_radial_dehaze[i], u_radial_sharp[i], sharpDiff);
                                 if (u_radial_overlay[i] == 1 && rMask > 0.01) {
                                     vec3 rubyRed = vec3(0.95, 0.15, 0.25);
                                     rgb = mix(rgb, rubyRed, clamp(rMask * 0.45, 0.0, 0.7));
@@ -728,26 +754,7 @@
                                 lMask *= clamp(u_linear_amount[j], 0.0, 2.0);
                                 
                                 if (lMask > 0.001) {
-                                    rgb *= pow(2.0, u_linear_adjust[j].x * lMask);
-                                    rgb.r += u_linear_adjust[j].y * 0.15 * lMask;
-                                    rgb.b -= u_linear_adjust[j].y * 0.15 * lMask;
-                                    if (abs(u_linear_adjust[j].z) > 0.001 || abs(u_linear_adjust[j].w) > 0.001) {
-                                        rgb = adjustTonePhotographic(rgb, u_linear_adjust[j].w * lMask, u_linear_adjust[j].z * lMask, 0.0, 0.0);
-                                    }
-                                    if (abs(u_linear_sat[j] - 1.0) > 0.01) {
-                                        vec3 lHsl = rgb2hsl(clamp(rgb, 0.0, 1.0));
-                                        lHsl.y = clamp(lHsl.y * mix(1.0, u_linear_sat[j], lMask), 0.0, 1.0);
-                                        rgb = hsl2rgb(lHsl);
-                                    }
-                                    if (abs(u_linear_dehaze[j]) > 0.001) {
-                                        float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                                        float dWeight = 1.0 - lum;
-                                        rgb += (rgb - vec3(0.5)) * (u_linear_dehaze[j] * 0.35 * lMask) * dWeight;
-                                        rgb = clamp(rgb, 0.0, 1.0);
-                                    }
-                                    if (abs(u_linear_sharp[j]) > 0.001) {
-                                        rgb = clamp(rgb + sharpDiff * (u_linear_sharp[j] * 1.5 * lMask), 0.0, 1.0);
-                                    }
+                                    rgb = applyLocalMaskAdjust(rgb, lMask, u_linear_adjust[j], u_linear_sat[j], u_linear_dehaze[j], u_linear_sharp[j], sharpDiff);
                                     if (u_linear_overlay[j] == 1 && lMask > 0.01) {
                                         vec3 rubyRed = vec3(0.95, 0.15, 0.25);
                                         rgb = mix(rgb, rubyRed, clamp(lMask * 0.45, 0.0, 0.7));
@@ -768,26 +775,7 @@
                                 aMask *= clamp(u_ai_amount[k], 0.0, 2.0);
 
                                 if (aMask > 0.001) {
-                                    rgb *= pow(2.0, u_ai_adjust[k].x * aMask);
-                                    rgb.r += u_ai_adjust[k].y * 0.15 * aMask;
-                                    rgb.b -= u_ai_adjust[k].y * 0.15 * aMask;
-                                    if (abs(u_ai_adjust[k].z) > 0.001 || abs(u_ai_adjust[k].w) > 0.001) {
-                                        rgb = adjustTonePhotographic(rgb, u_ai_adjust[k].w * aMask, u_ai_adjust[k].z * aMask, 0.0, 0.0);
-                                    }
-                                    if (abs(u_ai_sat[k] - 1.0) > 0.01) {
-                                        vec3 aHsl = rgb2hsl(clamp(rgb, 0.0, 1.0));
-                                        aHsl.y = clamp(aHsl.y * mix(1.0, u_ai_sat[k], aMask), 0.0, 1.0);
-                                        rgb = hsl2rgb(aHsl);
-                                    }
-                                    if (abs(u_ai_dehaze[k]) > 0.001) {
-                                        float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                                        float dWeight = 1.0 - lum;
-                                        rgb += (rgb - vec3(0.5)) * (u_ai_dehaze[k] * 0.35 * aMask) * dWeight;
-                                        rgb = clamp(rgb, 0.0, 1.0);
-                                    }
-                                    if (abs(u_ai_sharp[k]) > 0.001) {
-                                        rgb = clamp(rgb + sharpDiff * (u_ai_sharp[k] * 1.5 * aMask), 0.0, 1.0);
-                                    }
+                                    rgb = applyLocalMaskAdjust(rgb, aMask, u_ai_adjust[k], u_ai_sat[k], u_ai_dehaze[k], u_ai_sharp[k], sharpDiff);
                                     if (u_ai_overlay[k] == 1 && aMask > 0.01) {
                                         vec3 rubyRed = vec3(0.95, 0.15, 0.25);
                                         rgb = mix(rgb, rubyRed, clamp(aMask * 0.45, 0.0, 0.7));
@@ -834,6 +822,9 @@
 
             const vs = this.compileShader(gl.VERTEX_SHADER, vsSource);
             const fs = this.compileShader(gl.FRAGMENT_SHADER, fsSource);
+            if (!vs || !fs) {
+                throw new Error('WebGL shader derlenemedi (vs=' + !!vs + ', fs=' + !!fs + ')');
+            }
 
             this.program = gl.createProgram();
             gl.attachShader(this.program, vs);
@@ -922,7 +913,8 @@
         initTextures() {
             const gl = this.gl;
 
-            // Görsel Dokusu
+            // Görsel Dokusu (TEXTURE0)
+            gl.activeTexture(gl.TEXTURE0);
             this.texture = gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, this.texture);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -930,7 +922,8 @@
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
-            // 1D LUT Ton Eğrisi Dokusu (256x1 RGBA)
+            // 1D LUT Ton Eğrisi Dokusu (256x1 RGBA - TEXTURE1)
+            gl.activeTexture(gl.TEXTURE1);
             this.curveTexture = gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, this.curveTexture);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -940,7 +933,8 @@
             
             this.updateCurveTexture(this.lutData);
 
-            // 3. Akıllı AI Maske Dokusu (RGBA: R=Sky, G=Ground, B=Subject, A=Person)
+            // 3. Akıllı AI Maske Dokusu (RGBA: R=Sky, G=Ground, B=Subject, A=Person - TEXTURE2)
+            gl.activeTexture(gl.TEXTURE2);
             this.aiMaskTexture = gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, this.aiMaskTexture);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -949,11 +943,13 @@
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
             // 1x1 Boş başlangıç pikseli
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+            gl.activeTexture(gl.TEXTURE0);
         }
 
         updateCurveTexture(lutData) {
             if (!this.gl || !this.curveTexture) return;
             const gl = this.gl;
+            gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D, this.curveTexture);
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutData);
@@ -972,6 +968,7 @@
                 return true;
             }
 
+            gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, this.texture);
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);

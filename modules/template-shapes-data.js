@@ -1080,6 +1080,198 @@
     "icon": "fa-tv",
     "viewBox": "0 0 120 90",
     "path": "M 20,0 C 5,0 0,8 0,22 L 0,68 C 0,82 5,90 20,90 L 100,90 C 115,90 120,82 120,68 L 120,22 C 120,8 115,0 100,0 Z"
+  },
+  {
+    "id": "arch-modern-corner",
+    "name": "Üst Sağ Kemer Köşe",
+    "category": "mimari",
+    "icon": "fa-archway",
+    "viewBox": "0 0 100 120",
+    "path": "M 0,0 L 45,0 C 78,0 100,24 100,56 L 100,120 L 0,120 Z"
+  },
+  {
+    "id": "arch-diagonal-arch",
+    "name": "Çapraz Köşe Kemer",
+    "category": "mimari",
+    "icon": "fa-archway",
+    "viewBox": "0 0 100 120",
+    "path": "M 0,48 C 0,20 20,0 48,0 L 100,0 L 100,72 C 100,100 80,120 52,120 L 0,120 Z"
+  },
+  {
+    "id": "arch-split-step",
+    "name": "Basamaklı Teras Pencere",
+    "category": "mimari",
+    "icon": "fa-archway",
+    "viewBox": "0 0 120 100",
+    "path": "M 0,22 L 45,22 L 45,0 L 120,0 L 120,78 L 75,78 L 75,100 L 0,100 Z"
+  },
+  {
+    "id": "arch-villa-roof",
+    "name": "Üçgen Çatı Kadrajı",
+    "category": "mimari",
+    "icon": "fa-house",
+    "viewBox": "0 0 100 120",
+    "polygon": "50,2 98,38 98,118 2,118 2,38"
+  },
+  {
+    "id": "arch-mansard",
+    "name": "Mansart Çatı Penceresi",
+    "category": "mimari",
+    "icon": "fa-house",
+    "viewBox": "0 0 120 110",
+    "polygon": "24,2 96,2 118,34 118,108 2,108 2,34"
+  },
+  {
+    "id": "arch-pagoda",
+    "name": "Kademeli Villa Silüeti",
+    "category": "mimari",
+    "icon": "fa-building",
+    "viewBox": "0 0 120 120",
+    "polygon": "28,2 92,2 92,24 118,24 118,118 2,118 2,24 28,24"
+  },
+  {
+    "id": "arch-modern-L",
+    "name": "L-Blok Mimari Kadraj",
+    "category": "mimari",
+    "icon": "fa-vector-square",
+    "viewBox": "0 0 100 100",
+    "polygon": "2,2 62,2 62,38 98,38 98,98 2,98"
+  },
+  {
+    "id": "arch-horizon-cut",
+    "name": "Ufuk Açılı Pencere",
+    "category": "mimari",
+    "icon": "fa-archway",
+    "viewBox": "0 0 120 100",
+    "polygon": "2,18 118,2 118,98 2,98"
+  },
+  {
+    "id": "arch-colonade",
+    "name": "Üçlü Sütun Kemeri",
+    "category": "mimari",
+    "icon": "fa-archway",
+    "viewBox": "0 0 150 110",
+    "path": "M 0,110 L 0,32 C 0,14 11,0 25,0 C 39,0 50,14 50,32 C 50,14 61,0 75,0 C 89,0 100,14 100,32 C 100,14 111,0 125,0 C 139,0 150,14 150,32 L 150,110 Z"
+  },
+  {
+    "id": "arch-oval-arch",
+    "name": "Elips Galeri Kemeri",
+    "category": "mimari",
+    "icon": "fa-archway",
+    "viewBox": "0 0 100 130",
+    "path": "M 0,130 L 0,42 C 0,15 22,0 50,0 C 78,0 100,15 100,42 L 100,130 Z"
+  },
+  {
+    "id": "arch-corner-notched",
+    "name": "Mimari Girintili Kadraj",
+    "category": "mimari",
+    "icon": "fa-vector-square",
+    "viewBox": "0 0 120 100",
+    "polygon": "2,2 118,2 118,74 90,74 90,98 2,98"
+  },
+  {
+    "id": "arch-facade-slice",
+    "name": "Eğimli Cephe Kesiti",
+    "category": "mimari",
+    "icon": "fa-building",
+    "viewBox": "0 0 100 120",
+    "polygon": "22,2 98,2 98,118 2,118 2,28"
+  },
+  {
+    "id": "geo-slash-wide",
+    "name": "İsviçre Çapraz Kesim",
+    "category": "geometrik",
+    "icon": "fa-shapes",
+    "viewBox": "0 0 120 90",
+    "polygon": "22,2 118,2 98,88 2,88"
+  },
+  {
+    "id": "geo-slash-reverse",
+    "name": "Ters Çapraz Kesim",
+    "category": "geometrik",
+    "icon": "fa-shapes",
+    "viewBox": "0 0 120 90",
+    "polygon": "2,2 98,2 118,88 22,88"
+  },
+  {
+    "id": "geo-chamfer-diagonal",
+    "name": "Çift Köşe Pahlı Pencere",
+    "category": "geometrik",
+    "icon": "fa-vector-square",
+    "viewBox": "0 0 100 100",
+    "polygon": "22,2 98,2 98,78 78,98 2,98 2,22"
+  },
+  {
+    "id": "geo-stepped-frame",
+    "name": "Basamaklı Modern Kadraj",
+    "category": "geometrik",
+    "icon": "fa-vector-square",
+    "viewBox": "0 0 120 100",
+    "polygon": "2,2 96,2 96,24 118,24 118,98 24,98 24,76 2,76"
+  },
+  {
+    "id": "geo-trapezoid-side",
+    "name": "Yan Perspektif Trapez",
+    "category": "geometrik",
+    "icon": "fa-shapes",
+    "viewBox": "0 0 100 100",
+    "polygon": "2,2 98,16 98,84 2,98"
+  },
+  {
+    "id": "geo-pill-diagonal",
+    "name": "Diyagonal Kapsül Pencere",
+    "category": "geometrik",
+    "icon": "fa-circle",
+    "viewBox": "0 0 120 100",
+    "path": "M 42,0 L 120,0 L 120,58 C 120,82 100,100 78,100 L 0,100 L 0,42 C 0,18 20,0 42,0 Z"
+  },
+  {
+    "id": "geo-leaf-dual",
+    "name": "Yaprak Köşe Kadraj",
+    "category": "geometrik",
+    "icon": "fa-shapes",
+    "viewBox": "0 0 100 100",
+    "path": "M 0,40 C 0,14 14,0 40,0 L 100,0 L 100,60 C 100,86 86,100 60,100 L 0,100 Z"
+  },
+  {
+    "id": "geo-ribbon-frame",
+    "name": "Şerit Kesimli Çerçeve",
+    "category": "geometrik",
+    "icon": "fa-shapes",
+    "viewBox": "0 0 120 90",
+    "polygon": "2,2 102,2 118,45 102,88 2,88 18,45"
+  },
+  {
+    "id": "geo-diamond-tall",
+    "name": "Dikey Pırlanta Pencere",
+    "category": "geometrik",
+    "icon": "fa-diamond",
+    "viewBox": "0 0 80 120",
+    "polygon": "40,2 78,60 40,118 2,60"
+  },
+  {
+    "id": "geo-pentagon-house",
+    "name": "Ev Çatılı Beşgen",
+    "category": "geometrik",
+    "icon": "fa-house",
+    "viewBox": "0 0 100 100",
+    "polygon": "50,2 98,32 82,98 18,98 2,32"
+  },
+  {
+    "id": "geo-asym-quad",
+    "name": "Asimetrik Modern Dörtgen",
+    "category": "geometrik",
+    "icon": "fa-shapes",
+    "viewBox": "0 0 120 100",
+    "polygon": "12,2 118,12 106,98 2,86"
+  },
+  {
+    "id": "geo-octa-wide",
+    "name": "Geniş Yatay Sekizgen",
+    "category": "geometrik",
+    "icon": "fa-stop",
+    "viewBox": "0 0 140 90",
+    "polygon": "26,2 114,2 138,26 138,64 114,88 26,88 2,64 2,26"
   }
 ];
 

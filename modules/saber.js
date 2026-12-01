@@ -413,6 +413,161 @@ window.SaberEngine = (function() {
         return saberData;
     }
     
+    let _isExportFilterActive = false;
+
+    function _isObjBehindMask(obj) {
+        return !!(obj && obj.el && obj.el.dataset && obj.el.dataset.behindMask === 'true');
+    }
+
+    function _setSaberItemVisible(item, vis) {
+        if (!item) return;
+        if (item.pixiText) item.pixiText.visible = vis;
+        if (item.particleContainer) item.particleContainer.visible = vis;
+        if (item.branchContainer) item.branchContainer.visible = vis;
+        if (item.graphics) item.graphics.visible = vis;
+    }
+
+    function _collectAllSaberItems() {
+        const items = [];
+        if (app && app.textObjects) {
+            Object.values(app.textObjects).forEach(o => { if (o) items.push(o); });
+        }
+        sabers.forEach(s => { if (s && !items.includes(s)) items.push(s); });
+        return items;
+    }
+
+    function _getOrCreateBackSaberCanvas() {
+        if (!app || !app.view || !app.view.parentNode) return null;
+        let backCvs = document.getElementById('saber-layer-back');
+        if (!backCvs) {
+            backCvs = document.createElement('canvas');
+            backCvs.id = 'saber-layer-back';
+            backCvs.style.position = 'absolute';
+            backCvs.style.top = '0';
+            backCvs.style.left = '0';
+            backCvs.style.width = '100%';
+            backCvs.style.height = '100%';
+            backCvs.style.pointerEvents = 'none';
+            backCvs.style.zIndex = '16';
+            backCvs.style.display = 'none';
+            app.view.parentNode.appendChild(backCvs);
+        }
+        if (backCvs.width !== app.view.width || backCvs.height !== app.view.height) {
+            backCvs.width = app.view.width;
+            backCvs.height = app.view.height;
+        }
+        return backCvs;
+    }
+
+    function renderSplitStage() {
+        if (!app || !app.renderer || !app.stage) return;
+        if (_isExportFilterActive) {
+            try { app.renderer.render(app.stage); } catch (e) {}
+            return;
+        }
+        const fgActive = !!(window.ForegroundMask && typeof window.ForegroundMask.isActive === 'function' && window.ForegroundMask.isActive());
+        const items = _collectAllSaberItems();
+        const hasBehind = fgActive && items.some(it => _isObjBehindMask(it));
+        const existingBack = document.getElementById('saber-layer-back');
+        if (!hasBehind) {
+            if (existingBack) existingBack.style.display = 'none';
+            try { app.renderer.render(app.stage); } catch (e) {}
+            return;
+        }
+
+        const backCvs = _getOrCreateBackSaberCanvas();
+        if (!backCvs) {
+            try { app.renderer.render(app.stage); } catch (e) {}
+            return;
+        }
+
+        const saved = items.map(it => ({
+            it,
+            visText: it.pixiText ? it.pixiText.visible : undefined,
+            visPart: it.particleContainer ? it.particleContainer.visible : undefined,
+            visBr: it.branchContainer ? it.branchContainer.visible : undefined,
+            visGfx: it.graphics ? it.graphics.visible : undefined
+        }));
+
+        try {
+            // 1. Maske arkasındaki neon ögeleri #saber-layer-back üzerine çiz
+            saved.forEach(s => {
+                if (!_isObjBehindMask(s.it)) _setSaberItemVisible(s.it, false);
+            });
+            app.renderer.render(app.stage);
+            const bCtx = backCvs.getContext('2d');
+            bCtx.clearRect(0, 0, backCvs.width, backCvs.height);
+            bCtx.drawImage(app.view, 0, 0, backCvs.width, backCvs.height);
+            backCvs.style.display = (app.view.style.display !== 'none') ? 'block' : 'none';
+
+            // 2. Maske önündeki neon ögeleri #saber-layer üzerine çiz
+            saved.forEach(s => {
+                if (_isObjBehindMask(s.it)) {
+                    _setSaberItemVisible(s.it, false);
+                } else {
+                    if (s.it.pixiText && s.visText !== undefined) s.it.pixiText.visible = s.visText;
+                    if (s.it.particleContainer && s.visPart !== undefined) s.it.particleContainer.visible = s.visPart;
+                    if (s.it.branchContainer && s.visBr !== undefined) s.it.branchContainer.visible = s.visBr;
+                    if (s.it.graphics && s.visGfx !== undefined) s.it.graphics.visible = s.visGfx;
+                }
+            });
+            app.renderer.render(app.stage);
+        } catch (e) {
+        } finally {
+            saved.forEach(s => {
+                if (s.it.pixiText && s.visText !== undefined) s.it.pixiText.visible = s.visText;
+                if (s.it.particleContainer && s.visPart !== undefined) s.it.particleContainer.visible = s.visPart;
+                if (s.it.branchContainer && s.visBr !== undefined) s.it.branchContainer.visible = s.visBr;
+                if (s.it.graphics && s.visGfx !== undefined) s.it.graphics.visible = s.visGfx;
+            });
+        }
+    }
+
+    function setExportMaskFilter(mode) {
+        const items = _collectAllSaberItems();
+        const saved = items.map(it => ({
+            it,
+            visText: it.pixiText ? it.pixiText.visible : undefined,
+            visPart: it.particleContainer ? it.particleContainer.visible : undefined,
+            visBr: it.branchContainer ? it.branchContainer.visible : undefined,
+            visGfx: it.graphics ? it.graphics.visible : undefined
+        }));
+        if (mode === 'back' || mode === 'front') {
+            _isExportFilterActive = true;
+            let matchCount = 0;
+            saved.forEach(s => {
+                const behind = _isObjBehindMask(s.it);
+                const match = (mode === 'back') ? behind : !behind;
+                if (!match) {
+                    _setSaberItemVisible(s.it, false);
+                } else {
+                    const anyVisible = Boolean(
+                        (s.it.pixiText && s.visText !== false) ||
+                        (s.it.graphics && s.visGfx !== false)
+                    );
+                    if (anyVisible) matchCount++;
+                }
+            });
+            return { saved, matchCount };
+        }
+        return { saved, matchCount: items.length };
+    }
+
+    function restoreExportMaskFilter(token) {
+        _isExportFilterActive = false;
+        if (!token || !Array.isArray(token.saved)) return;
+        token.saved.forEach(s => {
+            if (s.it.pixiText && s.visText !== undefined) s.it.pixiText.visible = s.visText;
+            if (s.it.particleContainer && s.visPart !== undefined) s.it.particleContainer.visible = s.visPart;
+            if (s.it.branchContainer && s.visBr !== undefined) s.it.branchContainer.visible = s.visBr;
+            if (s.it.graphics && s.visGfx !== undefined) s.it.graphics.visible = s.visGfx;
+        });
+    }
+
+    function hasBehindMaskItems() {
+        return _collectAllSaberItems().some(it => _isObjBehindMask(it));
+    }
+
     // 🎬 ANİMASYON DÖNGÜSÜ
     function animate(delta) {
         if (typeof updateTextSaberPositions === 'function') updateTextSaberPositions();
@@ -452,9 +607,7 @@ window.SaberEngine = (function() {
                     saber._wasDistorted = false;
                 }
             });
-            if (app && app.renderer && app.stage) {
-                try { app.renderer.render(app.stage); } catch(e) {}
-            }
+            renderSplitStage();
             if (app && app.ticker && app.ticker.started) {
                 app.ticker.stop();
             }
@@ -1646,7 +1799,7 @@ window.SaberEngine = (function() {
         if (obj.particleContainer) obj.particleContainer.visible = v;
         if (obj.branchContainer) obj.branchContainer.visible = v;
         if (app.renderer && app.stage) {
-            try { app.renderer.render(app.stage); } catch(e) {}
+            renderSplitStage();
         }
     }
 
@@ -1754,8 +1907,8 @@ window.SaberEngine = (function() {
             }
         }
 
-        if (app.renderer && app.stage && (!app.ticker || !app.ticker.started)) {
-            try { app.renderer.render(app.stage); } catch(e) {}
+        if (app && app.renderer && app.stage && (!app.ticker || !app.ticker.started)) {
+            renderSplitStage();
         }
     }
 
@@ -1883,7 +2036,11 @@ window.SaberEngine = (function() {
         getSabers: () => sabers,
         setSaberTransform: setSaberTransform,
         setSaberVisibility: setSaberVisibility,
-        setTextSaberVisibility: setTextSaberVisibility
+        setTextSaberVisibility: setTextSaberVisibility,
+        renderSplitStage: renderSplitStage,
+        setExportMaskFilter: setExportMaskFilter,
+        restoreExportMaskFilter: restoreExportMaskFilter,
+        hasBehindMaskItems: hasBehindMaskItems
     };
 })();
 

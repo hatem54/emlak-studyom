@@ -140,7 +140,7 @@
             if (this.svgEl) {
                 this.svgEl.style.display = '';
                 this.svgEl.style.pointerEvents = 'auto';
-                this.svgEl.style.cursor = 'none';
+                this.svgEl.style.cursor = (!this.isPickingSource && (this.mode === 'polygon' || this.mode === 'lasso')) ? 'default' : 'none';
             }
 
             // Klonlama panelini göster
@@ -359,6 +359,10 @@
             if (pBtn) pBtn.classList.toggle('active', this.mode === 'polygon');
             if (lBtn) lBtn.classList.toggle('active', this.mode === 'lasso');
 
+            if (this.svgEl && this.isActive) {
+                this.svgEl.style.cursor = (!this.isPickingSource && (this.mode === 'polygon' || this.mode === 'lasso')) ? 'default' : 'none';
+            }
+
             const isAreaMode = (this.mode === 'area_brush' || this.mode === 'polygon' || this.mode === 'lasso');
             const areaActionRow = document.getElementById('cloneAreaActionRow');
             if (areaActionRow) {
@@ -386,12 +390,18 @@
         togglePickSource: function() {
             this.isPickingSource = !this.isPickingSource;
             this.updateSourceStatusUI();
+            if (this.svgEl && this.isActive) {
+                this.svgEl.style.cursor = (!this.isPickingSource && (this.mode === 'polygon' || this.mode === 'lasso')) ? 'default' : 'none';
+            }
             this.renderSvg();
         },
 
         setPickingSource: function(val) {
             this.isPickingSource = !!val;
             this.updateSourceStatusUI();
+            if (this.svgEl && this.isActive) {
+                this.svgEl.style.cursor = (!this.isPickingSource && (this.mode === 'polygon' || this.mode === 'lasso')) ? 'default' : 'none';
+            }
             this.renderSvg();
         },
 
@@ -1627,12 +1637,7 @@
                     // Boş bırakılır, böylece sadece kaynak pini temizce görünür ve sürüklenebilir.
 
                 } else if (this.mode === 'polygon') {
-                    // Çokgen Modunda Hassas Ok & Köşe İpucu
-                    html += `<path d="M ${cx + 1} ${cy + 1} L ${cx + 1} ${cy + 18} L ${cx + 5.2} ${cy + 14.2} L ${cx + 8.5} ${cy + 21} L ${cx + 10.8} ${cy + 20} L ${cx + 7.6} ${cy + 13.2} L ${cx + 13} ${cy + 13.2} Z" fill="rgba(0, 0, 0, 0.45)" />`;
-                    html += `<path d="M ${cx} ${cy} L ${cx} ${cy + 17} L ${cx + 4.2} ${cy + 13.2} L ${cx + 7.5} ${cy + 20} L ${cx + 9.8} ${cy + 19} L ${cx + 6.6} ${cy + 12.2} L ${cx + 12} ${cy + 12.2} Z" fill="#ffffff" stroke="#0f172a" stroke-width="1.3" stroke-linejoin="round" />`;
-                    html += `<circle cx="${cx}" cy="${cy}" r="2.5" fill="#8b5cf6" stroke="#ffffff" stroke-width="1" />`;
-
-                    // Çokgen Köşe Bilgilendirme Rozeti
+                    // Çokgen modunda doğal fare oku (default cursor) kullanılır; yalnızca köşe ipucu rozeti gösterilir
                     if (!this.isAreaClosed && this.areaPoints.length > 0) {
                         const count = this.areaPoints.length;
                         const hintText = count === 1 ? '1. Köşe — 2. Köşeye Tıklayın' : (count === 2 ? '2. Köşe — 3. Köşeye Tıklayın' : `${count}. Köşe — Kapatmak İçin Çift Tıklayın`);
@@ -1642,10 +1647,7 @@
                     }
 
                 } else if (this.mode === 'lasso') {
-                    // Kement Modunda Hassas Ok
-                    html += `<path d="M ${cx + 1} ${cy + 1} L ${cx + 1} ${cy + 18} L ${cx + 5.2} ${cy + 14.2} L ${cx + 8.5} ${cy + 21} L ${cx + 10.8} ${cy + 20} L ${cx + 7.6} ${cy + 13.2} L ${cx + 13} ${cy + 13.2} Z" fill="rgba(0, 0, 0, 0.45)" />`;
-                    html += `<path d="M ${cx} ${cy} L ${cx} ${cy + 17} L ${cx + 4.2} ${cy + 13.2} L ${cx + 7.5} ${cy + 20} L ${cx + 9.8} ${cy + 19} L ${cx + 6.6} ${cy + 12.2} L ${cx + 12} ${cy + 12.2} Z" fill="#ffffff" stroke="#0f172a" stroke-width="1.3" stroke-linejoin="round" />`;
-                    html += `<circle cx="${cx}" cy="${cy}" r="2.5" fill="#10b981" stroke="#ffffff" stroke-width="1" />`;
+                    // Kement modunda doğal fare oku (default cursor) kullanılır
 
                 } else if (this.mode === 'area_brush') {
                     // Alan Fırçası: Turuncu Çember + Hassas Mikro Artı (+) (Daire tarzı şekiller kaldırıldı)

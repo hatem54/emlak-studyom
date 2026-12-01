@@ -23,7 +23,6 @@
     padding: 2.5px 6px !important;
     margin-left: auto !important;
     margin-right: auto !important;
-    transition: all 0.15s ease !important;
     z-index: 100 !important;
 }
 
@@ -71,7 +70,6 @@
     align-items: center;
     gap: 2.5px;
     flex-shrink: 0;
-    animation: dockContextFadeIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dock-context-group.active {

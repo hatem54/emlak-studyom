@@ -696,8 +696,18 @@ window.applyCanvasLayersOrder = function(layers) {
 
     let maxNeonZ = null;
     let max3DZ = null;
+    let backCursor = 0;
 
     layers.forEach((item, i) => {
+        if (item.type === '2d' && item.el && item.el.dataset.behindMask === 'true') {
+            const backZ = Math.min(16, 10 + backCursor);
+            backCursor++;
+            item.zIndex = backZ;
+            item.el.dataset.layerZIndex = String(backZ);
+            item.el.style.setProperty('z-index', String(backZ), 'important');
+            return;
+        }
+
         const assignedZ = baseZ + (total - 1 - i) * 5;
         item.zIndex = assignedZ;
 
@@ -711,8 +721,10 @@ window.applyCanvasLayersOrder = function(layers) {
                 }
             }
         } else if (item.type === '3d' || item.type === '3d_legacy') {
-            if (max3DZ === null || assignedZ > max3DZ) {
-                max3DZ = assignedZ;
+            if (!item.thEl || item.thEl.behindMask !== true) {
+                if (max3DZ === null || assignedZ > max3DZ) {
+                    max3DZ = assignedZ;
+                }
             }
         }
     });

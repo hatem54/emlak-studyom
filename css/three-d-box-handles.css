@@ -1,0 +1,43 @@
+/* ============================================================
+   3D Gizmo Kapalıyken Standart Köşe Kutusu (Boyutlandırma, Kilit, Silme)
+   ============================================================ */
+.three-d-box-handles-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 100412;
+    overflow: visible;
+}
+
+.three-d-box-frame {
+    position: absolute;
+    pointer-events: none;
+    border: 1.5px dashed #38bdf8;
+    border-radius: 4px;
+    background: rgba(56, 189, 248, 0.04);
+    box-sizing: border-box;
+    --inv-sx: 1;
+    --inv-sy: 1;
+}
+
+.three-d-box-frame.is-locked {
+    border-color: #f59e0b;
+    background: rgba(245, 158, 11, 0.04);
+}
+
+#threeDBoxHandlesOverlay #threeDBoxFrame .text-handle {
+    display: flex !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+}
+
+.is-exporting .three-d-box-handles-overlay {
+    display: none !important;
+}
+
+#threeDBoxHandlesOverlay #threeDBoxFrame.is-locked .text-resize-handle,
+#threeDBoxHandlesOverlay #threeDBoxFrame.is-locked .text-delete-handle {
+    opacity: 0.35 !important;
+    cursor: not-allowed !important;
+}

@@ -1001,3 +1001,118 @@ body[data-theme="dark"] .dock-format-ratio {
 body[data-theme="dark"] .dock-format-desc {
     color: #94a3b8;
 }
+
+/* Yerel Maskeleme Akıllı Araç ve Meşguliyet Durumu */
+.mask-tool-btn,
+.brush-mode-btn {
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.brush-mode-btn {
+    padding: 7px 6px;
+    font-size: 11px;
+}
+
+.mask-tool-btn.is-ai-busy,
+.brush-mode-btn.is-ai-busy,
+#photoMasksAccordion .btn-action.is-ai-busy {
+    opacity: 0.72;
+    pointer-events: none;
+    animation: photoMaskAiPulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes photoMaskAiPulse {
+    from { opacity: 0.55; }
+    to { opacity: 0.95; }
+}
+
+/* Ön Plan Maskesi ile Uyumlu Birleşik Yerel Maskeleme Stilleri */
+#photoMasksAccordion .mask-content-body {
+    padding: 8px 10px 10px 10px;
+}
+
+#photoMasksAccordion .photo-mask-top-row {
+    gap: 4px;
+}
+
+#photoMasksAccordion .photo-mask-top-row button.btn-action {
+    font-size: 10.5px;
+    padding: 0 3px !important;
+    gap: 3px;
+}
+
+#photoMasksAccordion .fg-mask-btn-row button.btn-action {
+    font-size: 11px;
+    padding: 0 5px !important;
+    gap: 4px;
+}
+
+#photoMasksAccordion .fg-mask-btn-row button.btn-action.active,
+html[data-theme="light"] #photoMasksAccordion .fg-mask-btn-row button.btn-action.active,
+body[data-theme="light"] #photoMasksAccordion .fg-mask-btn-row button.btn-action.active,
+#photoMasksAccordion .fg-mask-btn-row button.btn-action.active:hover,
+html[data-theme="light"] #photoMasksAccordion .fg-mask-btn-row button.btn-action.active:hover,
+body[data-theme="light"] #photoMasksAccordion .fg-mask-btn-row button.btn-action.active:hover {
+    background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%) !important;
+    color: #ffffff !important;
+    border-color: #0284c7 !important;
+}
+
+#photoMasksAccordion .fg-mask-btn-row button.btn-action.active i,
+html[data-theme="light"] #photoMasksAccordion .fg-mask-btn-row button.btn-action.active i,
+body[data-theme="light"] #photoMasksAccordion .fg-mask-btn-row button.btn-action.active i {
+    color: #ffffff !important;
+}
+
+#photoMasksAccordion .photo-mask-editor-block .mask-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+#photoMasksAccordion .photo-mask-editor-block .mask-header span {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#photoMasksAccordion .btn-mask-done {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #ffffff;
+    color: #0284c7;
+    border: 1.5px solid #0284c7;
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease;
+}
+
+#photoMasksAccordion .btn-mask-done:hover {
+    background: #f0f9ff;
+}
+
+body:not([data-theme="light"]) #photoMasksAccordion .btn-mask-done {
+    background: #0f2942;
+    color: #38bdf8;
+    border-color: #0284c7;
+}
+
+#photoMasksAccordion .mask-layers-container {
+    margin: 8px 0 4px 0;
+    padding: 8px 0 2px 0;
+    background: transparent !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-bottom: none !important;
+    border-radius: 0 !important;
+}

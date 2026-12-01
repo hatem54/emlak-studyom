@@ -197,6 +197,9 @@
          */
         resetSelectedElements: function() {
             if (!selected3DElements || selected3DElements.length === 0) return;
+            const activeEl = (window.ThreeDEngine && typeof window.ThreeDEngine.getActiveElement === 'function')
+                ? window.ThreeDEngine.getActiveElement()
+                : null;
             selected3DElements.forEach(el => {
                 el.orientation = 'flat';
                 el.planePitch = 0;
@@ -206,6 +209,12 @@
                 el.planeElevation = 0;
                 el.itemPitch = 0;
                 el.itemRoll = 0;
+                if (el === activeEl && window.ThreeDEngine && typeof window.ThreeDEngine.syncStateFromActiveElement === 'function') {
+                    window.ThreeDEngine.syncStateFromActiveElement();
+                }
+                if (window.ThreeDEngine && typeof window.ThreeDEngine.updatePlaneTransform === 'function') {
+                    window.ThreeDEngine.updatePlaneTransform(el);
+                }
                 if (window.ThreeDEngine && typeof window.ThreeDEngine.updateContentTransform === 'function') {
                     window.ThreeDEngine.updateContentTransform(el);
                 }
@@ -213,6 +222,12 @@
             if (window.ThreeDEngine) {
                 if (typeof window.ThreeDEngine.updateGizmoPositions === 'function') {
                     window.ThreeDEngine.updateGizmoPositions();
+                }
+                if (typeof window.ThreeDEngine.syncControlsUI === 'function') {
+                    window.ThreeDEngine.syncControlsUI();
+                }
+                if (typeof window.ThreeDEngine.notifyExternalUpdates === 'function') {
+                    window.ThreeDEngine.notifyExternalUpdates();
                 }
                 if (typeof window.ThreeDEngine.requestRender === 'function') {
                     window.ThreeDEngine.requestRender();
@@ -236,7 +251,13 @@
                 (typeof window.ThreeDEngine.isActive === 'function' && window.ThreeDEngine.isActive())
             );
 
-            if (selected3DElements.length < 1 || !is3DActive) {
+            const hideForBoxHandles = (
+                selected3DElements.length <= 1 &&
+                window.ThreeDEngine &&
+                typeof window.ThreeDEngine.isGizmoActive === 'function' &&
+                !window.ThreeDEngine.isGizmoActive()
+            );
+            if (selected3DElements.length < 1 || !is3DActive || hideForBoxHandles) {
                 for (let i = 0; i < overlay.children.length; i++) {
                     overlay.children[i].style.display = 'none';
                 }
@@ -989,13 +1010,13 @@
                 </div>
 
                 <div class="acm-section-label">📏 ARALIKLARI EŞİTLE</div>
-                <button class="app-context-item" id="acm3d-distribute-h">
+                <button class="app-context-item" id="acm3d-distribute-h" title="Yatay aralıkları eşitle">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2"><line x1="4" y1="3" x2="4" y2="21"/><line x1="20" y1="3" x2="20" y2="21"/><rect x="9" y="7" width="6" height="10" rx="1"/></svg>
-                    <span>Yatay Aralıkları Eşitle</span>
+                    <span>Yatay Eşitle</span>
                 </button>
-                <button class="app-context-item" id="acm3d-distribute-v">
+                <button class="app-context-item" id="acm3d-distribute-v" title="Dikey aralıkları eşitle">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2"><line x1="3" y1="4" x2="21" y2="4"/><line x1="3" y1="20" x2="21" y2="20"/><rect x="7" y="9" width="10" height="6" rx="1"/></svg>
-                    <span>Dikey Aralıkları Eşitle</span>
+                    <span>Dikey Eşitle</span>
                 </button>
 
                 <div class="acm-section-label">📐 AÇI VE BOYUT</div>
@@ -1060,6 +1081,7 @@
             };
 
             const onDocClick = (e) => {
+                if (menu._wasDraggedRecently) return;
                 if (e.target && (e.target.closest('#app-custom-context-menu') || menu.contains(e.target))) return;
                 closeMenu();
             };
@@ -1071,6 +1093,11 @@
                 document.addEventListener('pointerdown', onDocClick, true);
                 document.addEventListener('keydown', onKeyDown, true);
             }, 30);
+
+            const dragHeader = menu.querySelector('#acm-drag-header');
+            if (dragHeader && typeof window.makeFloatingPanelDraggable === 'function') {
+                window.makeFloatingPanelDraggable(menu, dragHeader);
+            }
 
             // Buton Olayları Bağlama
             menu.querySelector('#acm-close-btn').addEventListener('click', closeMenu);
@@ -1324,6 +1351,13 @@
                     } else {
                         const anyUnlocked = selected3DElements.some(el => !el.locked);
                         selected3DElements.forEach(el => { el.locked = anyUnlocked; });
+                        if (typeof window.renderLayers === 'function') window.renderLayers();
+                        if (window.ThreeDEngine && typeof window.ThreeDEngine.notifyExternalUpdates === 'function') {
+                            window.ThreeDEngine.notifyExternalUpdates();
+                        }
+                        if (typeof window.recordHistory === 'function') {
+                            window.recordHistory(anyUnlocked ? '3D Ögeler Kilitlendi' : '3D Ögelerin Kilidi Açıldı', true);
+                        }
                     }
                     closeMenu();
                 });

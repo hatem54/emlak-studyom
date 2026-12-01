@@ -52,6 +52,9 @@
             const tabs = document.querySelectorAll('#mainTabs .tab-btn');
             tabs.forEach(btn => {
                 btn.addEventListener('click', () => {
+                    const hasSelected2D = !!(this.selectedElement || document.querySelector('.el-selected'));
+                    const hasSelected3D = !!(window.ThreeDEngine && window.ThreeDEngine.isSelected && window.ThreeDEngine.isSelected());
+                    if (hasSelected2D || hasSelected3D) return;
                     const tab = btn.dataset.tab;
                     if (tab) {
                         this.setContext(tab);
@@ -206,11 +209,7 @@
 
             this.currentContext = contextName;
 
-            // Tüm kontekst gruplarını gizle
-            const groups = document.querySelectorAll('.dock-context-group');
-            groups.forEach(g => g.classList.remove('active'));
-
-            // Hedef grubu bul ve aktif yap
+            // Hedef grubu bul ve aktif yap (gereksiz sınıf sök/tak animasyonunu önle)
             let targetGroup = document.getElementById(`dockGroup_${contextName}`);
             if (!targetGroup) {
                 if (contextName === '3d' || contextName === 'shapes') {
@@ -223,7 +222,13 @@
                     targetGroup = document.getElementById('dockGroup_element') || document.getElementById('dockGroup_data');
                 }
             }
-            if (targetGroup) {
+            const groups = document.querySelectorAll('.dock-context-group');
+            groups.forEach(g => {
+                if (g !== targetGroup && g.classList.contains('active')) {
+                    g.classList.remove('active');
+                }
+            });
+            if (targetGroup && !targetGroup.classList.contains('active')) {
                 targetGroup.classList.add('active');
             }
 
@@ -291,15 +296,32 @@
                 btn.title = window.isSmartGuidesEnabled ? 'Akıllı Manyetik Hizalamayı Kapat' : 'Akıllı Manyetik Hizalamayı Aç';
             });
 
-            // 4. 3D Eksen Gizmo / Serbest Taşıma Buton Senkronizasyonu
+            // 4. 3D Eksen Gizmo / Serbest Taşıma ve 2D'ye Dön Buton Senkronizasyonu
             if (contextName === '3d' && window.ThreeDEngine) {
                 const isGizmo = (typeof window.ThreeDEngine.isGizmoActive === 'function')
                     ? window.ThreeDEngine.isGizmoActive()
                     : (window.ThreeDEngine.state ? !!window.ThreeDEngine.state.gizmoActive : false);
                 const btnFree = document.getElementById('dock3DBtnFree');
                 const btnGizmo = document.getElementById('dock3DBtnGizmo');
+                const btnDockGizmoToggle = document.getElementById('dock3DGizmoToggleBtn');
                 if (btnFree) btnFree.classList.toggle('active', !isGizmo);
                 if (btnGizmo) btnGizmo.classList.toggle('active', !!isGizmo);
+                if (btnDockGizmoToggle) {
+                    btnDockGizmoToggle.classList.toggle('active', !!isGizmo);
+                    btnDockGizmoToggle.classList.toggle('btn-accent', !!isGizmo);
+                    btnDockGizmoToggle.title = isGizmo ? '3D Gizmo Kapat' : '3D Gizmo Aç';
+                }
+                const dockPanelBtn = document.getElementById('dock3DPanelBtn');
+                if (dockPanelBtn) {
+                    const isPanelOpen = (typeof window.ThreeDEngine.isStudioPanelOpen === 'function') ? window.ThreeDEngine.isStudioPanelOpen() : false;
+                    dockPanelBtn.classList.toggle('active', !!isPanelOpen);
+                    dockPanelBtn.classList.toggle('btn-accent', !!isPanelOpen);
+                }
+                const revertBtn = document.getElementById('dock3DRevert2DBtn');
+                if (revertBtn) {
+                    const active3D = payload || (typeof window.ThreeDEngine.getActiveElement === 'function' ? window.ThreeDEngine.getActiveElement() : null);
+                    revertBtn.style.display = (active3D && active3D.source2DSnapshot) ? 'inline-flex' : 'none';
+                }
             }
         },
 
@@ -310,6 +332,9 @@
             this.selected3DElement = el || (window.ThreeDEngine && window.ThreeDEngine.getActiveElement && window.ThreeDEngine.getActiveElement());
             this.selectedElement = null;
             this.setContext('3d', this.selected3DElement);
+            if (window.TextStudioExtras && typeof window.TextStudioExtras.syncFrom3D === 'function') {
+                window.TextStudioExtras.syncFrom3D(this.selected3DElement);
+            }
         },
 
         /**
@@ -348,12 +373,8 @@
         DockContextManager.syncStateValues('element', el);
     };
 
-    // Geriye dönük uyumluluk köprüsü
-    const prevUpdateDock = window.updateDockContextUI;
     window.updateDockContextUI = function(el) {
-        if (typeof prevUpdateDock === 'function') {
-            try { prevUpdateDock(el); } catch(e) {}
-        }
+        if (!el && window._suppressDockDeselect) return;
         if (el) {
             DockContextManager.onElementSelected(el);
         } else {
@@ -520,7 +541,8 @@
             }
         }
         if (typeof window.multiSelectDuplicate === 'function') {
-            const el = DockContextManager.selectedElement || document.querySelector('.el-selected') || window.selectedEl;
+            const calloutNode = (window.selectedCalloutEl && window.selectedCalloutEl.closest) ? (window.selectedCalloutEl.closest('.callout-wrap') || window.selectedCalloutEl) : null;
+            const el = DockContextManager.selectedElement || calloutNode || (window.CustomBadges && window.CustomBadges.selectedBadgeEl) || document.querySelector('.el-selected') || window.selectedEl;
             if ((!window.selectedElements || window.selectedElements.length === 0) && el) {
                 window.selectedElements = [el];
             }
@@ -544,15 +566,28 @@
             }
         }
 
-        // 2. 🌟 Tekil 3D Öge Seçiliyse Sil (Çoklu 3D silindiyse yeni otomatik seçilen ögeyi hemen silme)
-        else if (window.ThreeDEngine && typeof window.ThreeDEngine.isSelected === 'function' && window.ThreeDEngine.isSelected()) {
-            const activeEl = window.ThreeDEngine.getActiveElement ? window.ThreeDEngine.getActiveElement() : null;
-            if (activeEl && !activeEl.locked) {
+        // 2. 🌟 Tekil 3D Öge Seçiliyse (veya 3D dock konteksti aktifse) Sil
+        const canDeleteActive3D = !!(
+            window.ThreeDEngine &&
+            typeof window.ThreeDEngine.getActiveElement === 'function' &&
+            window.ThreeDEngine.getActiveElement() &&
+            ((typeof window.ThreeDEngine.isSelected === 'function' && window.ThreeDEngine.isSelected()) ||
+             (DockContextManager.currentContext === '3d' && typeof window.ThreeDEngine.isActive === 'function' && window.ThreeDEngine.isActive()))
+        );
+        if (!deletedAny && canDeleteActive3D) {
+            const activeEl = window.ThreeDEngine.getActiveElement();
+            if (activeEl && activeEl.locked) {
+                if (typeof window.showAppToast === 'function') {
+                    window.showAppToast('Seçili 3D öge kilitli olduğu için silinemedi. Önce kilidi açın.', 'warning');
+                }
+                return;
+            }
+            if (activeEl) {
                 if (typeof window.ThreeDEngine.deleteElement === 'function') {
-                    window.ThreeDEngine.deleteElement();
+                    window.ThreeDEngine.deleteElement(activeEl.id);
                     deletedAny = true;
                 } else if (typeof window.ThreeDEngine.delete3DElement === 'function') {
-                    window.ThreeDEngine.delete3DElement();
+                    window.ThreeDEngine.delete3DElement(activeEl.id);
                     deletedAny = true;
                 }
             }
@@ -565,31 +600,43 @@
         }
 
         // 4. 🌟 2D Callout Seçiliyse Sil
-        if (typeof selectedCalloutEl !== 'undefined' && selectedCalloutEl && typeof deleteSelectedCallout === 'function') {
+        const activeCallout = window.selectedCalloutEl || (typeof selectedCalloutEl !== 'undefined' ? selectedCalloutEl : null);
+        if (activeCallout && typeof window.deleteSelectedCallout === 'function') {
+            window.deleteSelectedCallout();
+            deletedAny = true;
+        } else if (activeCallout && typeof deleteSelectedCallout === 'function') {
             deleteSelectedCallout();
             deletedAny = true;
         }
 
-        // 5. 🌟 Tekil 2D Seçili Öge (.el-selected / selectedEl) Silme
+        // 5. 🌟 Tekil 2D Seçili Öge (.el-selected / selectedEl / CustomBadge) Silme
         const targets = (Array.isArray(window.selectedElements) && window.selectedElements.length > 0)
             ? [...window.selectedElements]
-            : (window.selectedEl ? [window.selectedEl] : (DockContextManager.selectedElement ? [DockContextManager.selectedElement] : Array.from(document.querySelectorAll('.el-selected'))));
+            : (window.selectedEl
+                ? [window.selectedEl]
+                : (DockContextManager.selectedElement
+                    ? [DockContextManager.selectedElement]
+                    : ((window.CustomBadges && window.CustomBadges.selectedBadgeEl)
+                        ? [window.CustomBadges.selectedBadgeEl]
+                        : Array.from(document.querySelectorAll('.el-selected')))));
 
         if (targets.length > 0) {
             targets.forEach(sel => {
-                if (!sel || (sel.dataset && sel.dataset.locked === 'true')) return;
+                if (!sel) return;
+                const rootNode = (sel.closest && sel.closest('.callout-wrap')) || sel;
+                if ((sel.dataset && sel.dataset.locked === 'true') || (rootNode.dataset && rootNode.dataset.locked === 'true')) return;
                 if (window.SaberEngine && typeof window.SaberEngine.removeTextSaber === 'function') {
-                    window.SaberEngine.removeTextSaber(sel);
+                    window.SaberEngine.removeTextSaber(rootNode);
                 }
-                if (typeof drawPaths !== 'undefined' && sel.classList && sel.classList.contains('editable-draw')) {
-                    const idx = drawPaths.findIndex(p => p.el === sel || (p.id && sel.dataset && p.id === sel.dataset.pathId));
+                if (typeof drawPaths !== 'undefined' && rootNode.classList && rootNode.classList.contains('editable-draw')) {
+                    const idx = drawPaths.findIndex(p => p.el === rootNode || (p.id && rootNode.dataset && p.id === rootNode.dataset.pathId));
                     if (idx > -1) {
                         if (typeof window.deleteDrawItem === 'function') window.deleteDrawItem(idx);
                         else drawPaths.splice(idx, 1);
                     }
                 }
-                if (typeof sel.remove === 'function') {
-                    sel.remove();
+                if (typeof rootNode.remove === 'function' && rootNode.isConnected) {
+                    rootNode.remove();
                     deletedAny = true;
                 }
             });
@@ -597,18 +644,38 @@
 
         // 6. 🌟 Temizlik ve Arayüz Senkronizasyonu
         if (deletedAny) {
+            if (window.CustomBadges) window.CustomBadges.selectedBadgeEl = null;
+            const cbgPanel = document.getElementById('customBadgeSettingsPanel');
+            if (cbgPanel) cbgPanel.style.display = 'none';
+            window.selectedCalloutEl = null;
+            window.selectedEl = null;
+            DockContextManager.selectedElement = null;
             if (typeof editingDrawIndex !== 'undefined') editingDrawIndex = -1;
             if (typeof originalDrawState !== 'undefined') originalDrawState = null;
             if (typeof window.redrawAll === 'function') window.redrawAll();
             if (typeof window.renderLayers === 'function') window.renderLayers();
-            if (typeof window.deselectAll === 'function') window.deselectAll();
-            if (window.ThreeDGrouping && typeof window.ThreeDGrouping.clearSelection === 'function') {
-                window.ThreeDGrouping.clearSelection();
+
+            const hasRemaining3D = !!(
+                window.ThreeDEngine &&
+                typeof window.ThreeDEngine.isSelected === 'function' &&
+                window.ThreeDEngine.isSelected() &&
+                typeof window.ThreeDEngine.getActiveElement === 'function' &&
+                window.ThreeDEngine.getActiveElement()
+            );
+            if (typeof window.deselectAll === 'function') {
+                window.deselectAll(hasRemaining3D ? '3d' : undefined);
             }
-            if (window.ThreeDEngine && typeof window.ThreeDEngine.setSelected === 'function') {
-                window.ThreeDEngine.setSelected(false, { silent: true });
+            if (hasRemaining3D) {
+                DockContextManager.on3DElementSelected(window.ThreeDEngine.getActiveElement());
+            } else {
+                if (window.ThreeDGrouping && typeof window.ThreeDGrouping.clearSelection === 'function') {
+                    window.ThreeDGrouping.clearSelection();
+                }
+                if (window.ThreeDEngine && typeof window.ThreeDEngine.setSelected === 'function') {
+                    window.ThreeDEngine.setSelected(false, { silent: true });
+                }
+                DockContextManager.onElementDeselected();
             }
-            DockContextManager.onElementDeselected();
             if (typeof window.recordHistory === 'function') window.recordHistory('Öge Silindi', true);
         } else {
             // Eğer silinecek hiçbir şey silinemediyse ama hala seçili 2D ögeler varsa dock'u düşürme
@@ -647,12 +714,20 @@
             window.multiSelectToggleLock();
             return;
         }
-        const el = DockContextManager.selectedElement || document.querySelector('.el-selected') || window.selectedEl;
+        const rawEl = DockContextManager.selectedElement || document.querySelector('.el-selected') || window.selectedEl || window.selectedCalloutEl;
+        const el = (rawEl && rawEl.closest && rawEl.closest('.callout-wrap')) || rawEl;
         if (el) {
             const isLocked = el.dataset.locked === 'true' || el.classList.contains('locked-el');
             const nextLocked = !isLocked;
             el.dataset.locked = nextLocked.toString();
             el.classList.toggle('locked-el', nextLocked);
+            const innerCallout = el.querySelector && el.querySelector('.callout-item');
+            if (innerCallout) innerCallout.dataset.locked = nextLocked.toString();
+            const calloutLockBtn = el.querySelector && el.querySelector('.callout-lock-btn');
+            if (calloutLockBtn) {
+                calloutLockBtn.classList.toggle('is-locked', nextLocked);
+                calloutLockBtn.title = nextLocked ? 'Kilidi Aç' : 'Kilitle';
+            }
             if (el.classList.contains('editable-draw')) {
                 if (typeof drawPaths !== 'undefined') {
                     const p = drawPaths.find(dp => dp.el === el || (dp.id && dp.id === el.dataset.pathId));
@@ -730,6 +805,10 @@
         }
 
         const rect = btn.getBoundingClientRect();
+        pop.style.removeProperty('top');
+        pop.style.removeProperty('right');
+        pop.style.removeProperty('transform');
+        pop.style.removeProperty('animation');
         pop.style.bottom = `${Math.round(window.innerHeight - rect.top + 8)}px`;
         const popW = 270;
         let leftPos = Math.round(rect.left + (rect.width / 2) - (popW / 2));
@@ -737,6 +816,12 @@
         if (leftPos + popW > window.innerWidth - 10) leftPos = window.innerWidth - popW - 10;
         pop.style.left = `${leftPos}px`;
         pop.style.display = 'block';
+
+        const formatHeader = pop.querySelector('.dock-format-header');
+        if (formatHeader && typeof window.makeFloatingPanelDraggable === 'function') {
+            formatHeader.title = 'Sürüklemek için basılı tutun';
+            window.makeFloatingPanelDraggable(pop, formatHeader);
+        }
 
         // Aktif formatı işaretle
         const curFormat = (document.getElementById('exportFormat') || {}).value || '';
@@ -753,6 +838,7 @@
         // Dışına tıklandığında kapat
         setTimeout(() => {
             const onOutside = (e) => {
+                if (pop._wasDraggedRecently) return;
                 if (!pop.contains(e.target) && e.target !== btn && !btn.contains(e.target)) {
                     window.closeQuickFormatPopover();
                     document.removeEventListener('click', onOutside);
@@ -846,8 +932,12 @@
             targets.forEach(el => {
                 el.setAttribute('data-rotation', '0');
                 el.dataset.rotation = '0';
-                const currentScale = el.dataset.scale || 1;
-                el.style.transform = `rotate(0deg) scale(${currentScale})`;
+                if (typeof window.syncElementTransform === 'function') {
+                    window.syncElementTransform(el);
+                } else {
+                    const currentScale = el.dataset.scale || 1;
+                    el.style.transform = `rotate(0deg) scale(${currentScale})`;
+                }
             });
             const rotSlider = document.getElementById('elRotate');
             const rotVal = document.getElementById('elRotateVal');
@@ -930,8 +1020,12 @@
                 if (nextAngle < 0) nextAngle += 360;
                 el.setAttribute('data-rotation', nextAngle);
                 el.dataset.rotation = nextAngle;
-                const currentScale = el.dataset.scale || 1;
-                el.style.transform = `rotate(${nextAngle}deg) scale(${currentScale})`;
+                if (typeof window.syncElementTransform === 'function') {
+                    window.syncElementTransform(el);
+                } else {
+                    const currentScale = el.dataset.scale || 1;
+                    el.style.transform = `rotate(${nextAngle}deg) scale(${currentScale})`;
+                }
                 if (idx === 0) lastAngle = nextAngle;
             });
             const rotSlider = document.getElementById('elRotate');
@@ -1013,6 +1107,8 @@
                 el.planeElevation = 0;
                 el.itemPitch = 0;
                 el.itemRoll = 0;
+                el.contentQuat = null;
+                el._gizmoAngles = null;
                 
                 // Ölçeği varsayılana getir
                 el.planeScale = 1.0;
@@ -1057,8 +1153,14 @@
                 el.dataset.rotation = '0';
                 el.setAttribute('data-scale', '1');
                 el.dataset.scale = '1';
+                delete el.dataset.scaleX;
+                delete el.dataset.scaleY;
                 el.setAttribute('data-flipped-h', 'false');
-                el.style.transform = 'rotate(0deg) scale(1)';
+                if (typeof window.syncElementTransform === 'function') {
+                    window.syncElementTransform(el);
+                } else {
+                    el.style.transform = 'rotate(0deg) scale(1)';
+                }
 
                 if (el.dataset.defaultFont) {
                     el.style.fontSize = el.dataset.defaultFont + 'px';
@@ -1314,11 +1416,10 @@
                     advText.open = false;
                 }
 
-                // 4. Neon Paneli: Seçili yazıda neon aktifse göster, değilse gizle
-                const isNeonActive = el.classList.contains('neon-text-el') || el.dataset.saberActive === 'true' || !!(el.dataset && el.dataset.saberOpts);
+                // 4. Neon Paneli: Akordeon içinde kontrollerin görünür kalmasını sağla
                 const neonPanel = document.getElementById('neonTextControlPanel');
                 if (neonPanel) {
-                    neonPanel.style.display = isNeonActive ? 'block' : 'none';
+                    neonPanel.style.display = 'block';
                 }
 
                 // 5. Ayarları ve fontu yükle

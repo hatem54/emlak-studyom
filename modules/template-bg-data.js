@@ -484,6 +484,206 @@
     "category": "canli",
     "type": "color",
     "value": "#52796f"
+  },
+  {
+    "id": "bg_pat_1",
+    "name": "Mimari Teknik Izgara",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#ffffff",
+    "bgSize": "28px 28px",
+    "bgPosition": "0 0",
+    "value": "linear-gradient(to right, rgba(15,23,42,0.09) 1px, transparent 1px), linear-gradient(to bottom, rgba(15,23,42,0.09) 1px, transparent 1px)"
+  },
+  {
+    "id": "bg_pat_2",
+    "name": "İnce İmar Blueprint",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#0f2942",
+    "bgSize": "48px 48px, 48px 48px, 12px 12px, 12px 12px",
+    "bgPosition": "0 0",
+    "value": "linear-gradient(rgba(56,189,248,0.2) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.2) 1px, transparent 1px), linear-gradient(rgba(56,189,248,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.08) 1px, transparent 1px)"
+  },
+  {
+    "id": "bg_pat_3",
+    "name": "Şampanya Altın Nokta Matrisi",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#0b1320",
+    "bgSize": "22px 22px",
+    "bgPosition": "0 0",
+    "value": "radial-gradient(rgba(212,175,55,0.36) 1.3px, transparent 1.3px)"
+  },
+  {
+    "id": "bg_pat_4",
+    "name": "İnci Nokta Dokusu",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#fdfbf7",
+    "bgSize": "18px 18px",
+    "bgPosition": "0 0",
+    "value": "radial-gradient(rgba(15,23,42,0.16) 1.1px, transparent 1.1px)"
+  },
+  {
+    "id": "bg_pat_5",
+    "name": "Orman Yeşili Dikey Şerit",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#132b27",
+    "bgSize": "26px 26px",
+    "bgPosition": "0 0",
+    "value": "repeating-linear-gradient(90deg, rgba(214,195,159,0.16) 0px, rgba(214,195,159,0.16) 1px, transparent 1px, transparent 26px)"
+  },
+  {
+    "id": "bg_pat_6",
+    "name": "İsviçre Diyagonal Çizgi",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#f8fafc",
+    "bgSize": "20px 20px",
+    "bgPosition": "0 0",
+    "value": "repeating-linear-gradient(135deg, rgba(15,23,42,0.09) 0px, rgba(15,23,42,0.09) 1.5px, transparent 1.5px, transparent 14px)"
+  },
+  {
+    "id": "bg_pat_7",
+    "name": "Karbon Diyagonal Çizgi",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#111827",
+    "bgSize": "20px 20px",
+    "bgPosition": "0 0",
+    "value": "repeating-linear-gradient(45deg, rgba(255,255,255,0.07) 0px, rgba(255,255,255,0.07) 1.5px, transparent 1.5px, transparent 14px)"
+  },
+  {
+    "id": "bg_pat_8",
+    "name": "Traverten Çapraz Doku",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#f5f2ec",
+    "bgSize": "28px 48px",
+    "bgPosition": "0 0",
+    "value": "linear-gradient(30deg, rgba(107,91,62,0.09) 12%, transparent 12.5%, transparent 87%, rgba(107,91,62,0.09) 87.5%), linear-gradient(150deg, rgba(107,91,62,0.09) 12%, transparent 12.5%, transparent 87%, rgba(107,91,62,0.09) 87.5%)"
+  },
+  {
+    "id": "bg_pat_9",
+    "name": "Art Deco Baklava Altın",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#0f172a",
+    "bgSize": "32px 32px",
+    "bgPosition": "0 0",
+    "value": "linear-gradient(45deg, rgba(212,175,55,0.16) 1px, transparent 1px), linear-gradient(-45deg, rgba(212,175,55,0.16) 1px, transparent 1px)"
+  },
+  {
+    "id": "bg_pat_10",
+    "name": "Minimalist Damalı Taş",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#f1f5f9",
+    "bgSize": "24px 24px",
+    "bgPosition": "0 0, 12px 12px",
+    "value": "linear-gradient(45deg, rgba(15,23,42,0.045) 25%, transparent 25%, transparent 75%, rgba(15,23,42,0.045) 75%), linear-gradient(45deg, rgba(15,23,42,0.045) 25%, transparent 25%, transparent 75%, rgba(15,23,42,0.045) 75%)"
+  },
+  {
+    "id": "bg_pat_11",
+    "name": "İskandinav Çapraz Kafes",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#faf7f2",
+    "bgSize": "26px 26px",
+    "bgPosition": "0 0",
+    "value": "linear-gradient(45deg, rgba(100,116,139,0.1) 1px, transparent 1px), linear-gradient(-45deg, rgba(100,116,139,0.1) 1px, transparent 1px)"
+  },
+  {
+    "id": "bg_pat_12",
+    "name": "Koyu Mermer İzometrik",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#18181b",
+    "bgSize": "30px 52px",
+    "bgPosition": "0 0, 0 0, 15px 26px, 15px 26px",
+    "value": "linear-gradient(30deg, rgba(214,195,159,0.11) 12%, transparent 12.5%, transparent 87%, rgba(214,195,159,0.11) 87.5%), linear-gradient(150deg, rgba(214,195,159,0.11) 12%, transparent 12.5%, transparent 87%, rgba(214,195,159,0.11) 87.5%), linear-gradient(30deg, rgba(214,195,159,0.08) 12%, transparent 12.5%, transparent 87%, rgba(214,195,159,0.08) 87.5%), linear-gradient(150deg, rgba(214,195,159,0.08) 12%, transparent 12.5%, transparent 87%, rgba(214,195,159,0.08) 87.5%)"
+  },
+  {
+    "id": "bg_pat_13",
+    "name": "Zümrüt Kafes Dokusu",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#064e3b",
+    "bgSize": "24px 24px",
+    "bgPosition": "0 0",
+    "value": "linear-gradient(to right, rgba(255,255,255,0.09) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.09) 1px, transparent 1px)"
+  },
+  {
+    "id": "bg_pat_14",
+    "name": "Kentsel Ada Harita Izgarası",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#f0f9ff",
+    "bgSize": "44px 44px, 44px 44px",
+    "bgPosition": "0 0",
+    "value": "linear-gradient(to right, rgba(2,132,199,0.12) 1.5px, transparent 1.5px), linear-gradient(to bottom, rgba(2,132,199,0.12) 1.5px, transparent 1.5px)"
+  },
+  {
+    "id": "bg_pat_15",
+    "name": "Gece Safiri Mikro Nokta",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#172554",
+    "bgSize": "16px 16px",
+    "bgPosition": "0 0",
+    "value": "radial-gradient(rgba(147,197,253,0.28) 1px, transparent 1px)"
+  },
+  {
+    "id": "bg_pat_16",
+    "name": "Kumlu Bej Yatay Çizgiler",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#ede6dd",
+    "bgSize": "100% 22px",
+    "bgPosition": "0 0",
+    "value": "repeating-linear-gradient(0deg, rgba(120,53,15,0.11) 0px, rgba(120,53,15,0.11) 1px, transparent 1px, transparent 22px)"
+  },
+  {
+    "id": "bg_pat_17",
+    "name": "Beton Brüt Nokta",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#cbd5e1",
+    "bgSize": "20px 20px, 20px 20px",
+    "bgPosition": "0 0, 10px 10px",
+    "value": "radial-gradient(rgba(15,23,42,0.18) 1px, transparent 1px), radial-gradient(rgba(255,255,255,0.45) 1px, transparent 1px)"
+  },
+  {
+    "id": "bg_pat_18",
+    "name": "Espresso Bakır Çift Çizgi",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#1c1917",
+    "bgSize": "28px 28px",
+    "bgPosition": "0 0",
+    "value": "repeating-linear-gradient(90deg, rgba(217,119,6,0.18) 0px, rgba(217,119,6,0.18) 1px, transparent 1px, transparent 6px, rgba(217,119,6,0.08) 6px, rgba(217,119,6,0.08) 7px, transparent 7px, transparent 28px)"
+  },
+  {
+    "id": "bg_pat_19",
+    "name": "Sıcak Kum Çift Nokta",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#f3ece3",
+    "bgSize": "24px 24px, 24px 24px",
+    "bgPosition": "0 0, 12px 12px",
+    "value": "radial-gradient(rgba(146,64,14,0.18) 1.2px, transparent 1.2px), radial-gradient(rgba(146,64,14,0.1) 1.2px, transparent 1.2px)"
+  },
+  {
+    "id": "bg_pat_20",
+    "name": "Antrasit İnce Ölçü Gridi",
+    "category": "doku",
+    "type": "pattern",
+    "bgColor": "#1e293b",
+    "bgSize": "36px 36px, 36px 36px, 9px 9px, 9px 9px",
+    "bgPosition": "0 0",
+    "value": "linear-gradient(rgba(148,163,184,0.18) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.18) 1px, transparent 1px), linear-gradient(rgba(148,163,184,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.06) 1px, transparent 1px)"
   }
 ];
 

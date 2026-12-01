@@ -37,6 +37,9 @@ Bu beceri, **Emlak Stüdyom** projesinde yapılan tüm arayüz, buton, slider ve
    - Yan yana gelen kardeş butonlar eşit genişlikte (`flex: 1 1 0; min-width: 0;`), eşit yükseklikte (`height: 32px` veya `34px`) ve tek satırda (`white-space: nowrap;`) konumlandırılır. Metinlerin alt satıra kırılmasına izin verilmez.
    - Flex satırlarında `.btn-action`'dan gelen istenmeyen dış boşluklar (`margin: 0 !important;`) sıfırlanarak dikey ve yatay hizalama kusursuz sağlanır.
 
+7. **İmleç Standardı (Artı İşareti & Sahte Ok Yasağı):**
+   - Fırça çemberi gerektiren araçlar dışında (`Çokgen`, `Kement`, `Serbest Çizim`, `Nesne Yakala`, kavis/köşe tutamaçları, ton eğrisi, renk damlalığı vb.) `cursor: crosshair` (`+`) veya sahte SVG ok işaretçisi kullanılmaz; daima doğal fare oku (`cursor: default`) kullanılır.
+
 ---
 
 ## 2. Otomatik Doğrulama Adımı

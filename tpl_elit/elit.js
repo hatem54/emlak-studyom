@@ -13,12 +13,16 @@ function getCanvasSize(){
     };
 }
 
-// ========== YARDIMCI: Referans 1920x1080'e göre koordinat ölçekle ==========
-function scaleX(v){ return (v / 1920) * getCanvasSize().w; }
-function scaleY(v){ return (v / 1080) * getCanvasSize().h; }
+// ========== YARDIMCI: Referans boyuta göre koordinat ölçekle ==========
+let _customTplBaseW = 1920;
+let _customTplBaseH = 1080;
+function scaleX(v){ return (v / (_customTplBaseW || 1920)) * getCanvasSize().w; }
+function scaleY(v){ return (v / (_customTplBaseH || 1080)) * getCanvasSize().h; }
 function scaleSize(v){
     const size = getCanvasSize();
-    const scale = Math.min(size.w / 1920, size.h / 1080);
+    const baseW = _customTplBaseW || 1920;
+    const baseH = _customTplBaseH || 1080;
+    const scale = Math.min(size.w / baseW, size.h / baseH);
     let res = v * scale;
     const isMob = window.innerWidth <= 768 || (typeof window.isMobileDevice === 'function' && window.isMobileDevice());
     if (isMob) {
@@ -135,7 +139,84 @@ function buildCanvaCards(){
 window.activeCustomTemplateData = null;
 window.customSlotImages = window.customSlotImages || {};
 
-window.changeCustomSlotPhoto = function(slotIdx) {
+function _applyCustomSlotImage(slotIdx, dataUrl) {
+    if (!dataUrl) return;
+    if (!window.customSlotImages) window.customSlotImages = {};
+    window.customSlotImages[slotIdx] = dataUrl;
+
+    if (slotIdx === 0 && !uploadedImgUrl) {
+        uploadedImgUrl = dataUrl;
+        window.uploadedImgUrl = dataUrl;
+    }
+
+    const panel = document.querySelector(`.photo-panel[data-slot-idx="${slotIdx}"]`);
+    if (panel) {
+        const x = $('photoXCtrl') ? $('photoXCtrl').value : 50;
+        const y = $('photoYCtrl') ? $('photoYCtrl').value : 50;
+        panel._nativeImg = null;
+        panel._nativeImgSrc = null;
+        panel.dataset.savedBg = `url('${dataUrl}')`;
+        panel.dataset.hasSlotImage = '1';
+        const innerZoom = panel.querySelector('.photo-inner-zoom');
+        if (innerZoom) {
+            innerZoom.style.backgroundImage = `url('${dataUrl}')`;
+            panel.style.backgroundImage = 'none';
+        } else {
+            panel.style.backgroundImage = `url('${dataUrl}')`;
+            panel.style.backgroundSize = 'cover';
+            panel.style.backgroundPosition = `${x}% ${y}%`;
+        }
+        if (typeof _applyPhotoTransform === 'function') _applyPhotoTransform(panel);
+        if (typeof applyPhotoFilters === 'function') applyPhotoFilters();
+        if (typeof requestPhotoRepaint === 'function') requestPhotoRepaint();
+    }
+
+    if (typeof window.saveState === 'function') window.saveState();
+}
+
+function _bindCustomPhotoPanel(panel) {
+    if (!panel) return;
+    if (typeof _preparePhoto === 'function') _preparePhoto(panel);
+    if (typeof enablePhotoDrag === 'function') enablePhotoDrag(panel);
+    if (panel.dataset.customSlotBound === '1') return;
+    panel.dataset.customSlotBound = '1';
+
+    panel.addEventListener('dblclick', (e) => {
+        if (e.target && e.target.closest && e.target.closest('.draggable, .canva-generated, .canva-panel, .editable-text')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        panel.dataset.zpScale = '1';
+        panel.dataset.zpX = '0';
+        panel.dataset.zpY = '0';
+        delete panel.dataset.sX;
+        delete panel.dataset.sY;
+        if (typeof _applyPhotoTransform === 'function') _applyPhotoTransform(panel);
+        if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
+    });
+
+    panel.addEventListener('dragover', (e) => {
+        if (e.dataTransfer && e.dataTransfer.types && Array.from(e.dataTransfer.types).includes('Files')) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    });
+
+    panel.addEventListener('drop', (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || !files.length) return;
+        const file = files[0];
+        if (!file.type || !file.type.startsWith('image/')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const slotIdx = parseInt(panel.dataset.slotIdx, 10) || 0;
+        const reader = new FileReader();
+        reader.onload = (evt) => _applyCustomSlotImage(slotIdx, evt.target.result);
+        reader.readAsDataURL(file);
+    });
+}
+
+window.changeCustomSlotPhoto = function(slotIdx, forceOpen) {
+    if (!forceOpen && (window._isPhotoDragging || window._photoPanRecentlyMoved)) return;
     let picker = document.getElementById('customSlotPhotoPicker');
     if (!picker) {
         picker = document.createElement('input');
@@ -156,25 +237,7 @@ window.changeCustomSlotPhoto = function(slotIdx) {
         
         const reader = new FileReader();
         reader.onload = function(evt) {
-            const dataUrl = evt.target.result;
-            if (!window.customSlotImages) window.customSlotImages = {};
-            window.customSlotImages[slotIdx] = dataUrl;
-            
-            if (slotIdx === 0 && !uploadedImgUrl) {
-                uploadedImgUrl = dataUrl;
-                window.uploadedImgUrl = dataUrl;
-            }
-            
-            const panel = document.querySelector(`.photo-panel[data-slot-idx="${slotIdx}"]`);
-            if (panel) {
-                const x = $('photoXCtrl') ? $('photoXCtrl').value : 50;
-                const y = $('photoYCtrl') ? $('photoYCtrl').value : 50;
-                panel.style.backgroundImage = `url('${dataUrl}')`;
-                panel.style.backgroundSize = 'cover';
-                panel.style.backgroundPosition = `${x}% ${y}%`;
-            }
-            
-            if (typeof window.saveState === 'function') window.saveState();
+            _applyCustomSlotImage(slotIdx, evt.target.result);
         };
         reader.readAsDataURL(file);
         picker.value = '';
@@ -183,9 +246,26 @@ window.changeCustomSlotPhoto = function(slotIdx) {
     picker.click();
 };
 
+function formatRadiusCss(r) {
+    if (r === undefined || r === null || r === '') return '0px';
+    if (typeof r === 'number' || /^-?\d+(\.\d+)?$/.test(String(r).trim())) {
+        return Math.round(scaleSize(Number(r))) + 'px';
+    }
+    return String(r);
+}
+
 function renderCustomDynamicTemplate(tplData) {
     if (!tplData) return;
     window.activeCustomTemplateData = tplData;
+    _customTplBaseW = Number(tplData.uploadedImgW) || 1920;
+    _customTplBaseH = Number(tplData.uploadedImgH) || 1080;
+
+    if (window.CanvasEmptyState && typeof window.CanvasEmptyState.dismiss === 'function') {
+        window.CanvasEmptyState.dismiss();
+    } else {
+        const es = document.getElementById('canvasEmptyState');
+        if (es) { es.classList.add('is-hidden'); es.style.display = 'none'; }
+    }
 
     try {
         if(typeof _kolajTemizle === 'function') _kolajTemizle();
@@ -220,9 +300,9 @@ function renderCustomDynamicTemplate(tplData) {
             tplData.photoSlots.forEach((ps, idx) => {
                 const pLeft = scaleX(ps.left || 0);
                 const pTop = scaleY(ps.top || 0);
-                const pWidth = scaleX(ps.width || 1920);
-                const pHeight = scaleY(ps.height || 1080);
-                const pRadius = ps.radius ? (ps.radius + 'px') : '0px';
+                const pWidth = scaleX(ps.width || _customTplBaseW);
+                const pHeight = scaleY(ps.height || _customTplBaseH);
+                const pRadius = formatRadiusCss(ps.radius);
                 const pBorder = ps.border || 'none';
                 const pShadow = ps.shadow || 'none';
                 const pZIndex = ps.zIndex ? `z-index:${ps.zIndex};` : '';
@@ -240,19 +320,19 @@ function renderCustomDynamicTemplate(tplData) {
                 }
 
                 const slotBg = `background-image:url('${slotImg}');background-size:cover;background-position:${x}% ${y}%;background-repeat:no-repeat;`;
-                const slotTitle = ps.title || `Fotoğraf Yuvası #${idx+1} (Değiştirmek İçin Tıklayın)`;
+                const slotTitle = ps.title || `Fotoğraf Yuvası #${idx+1} (Sağ tıkla değiştir)`;
 
                 baseHtml += `
-                    <div class="photo-panel" data-slot-idx="${idx}" title="${slotTitle}" style="width:${pWidth}px;height:${pHeight}px;position:absolute;left:${pLeft}px;top:${pTop}px;border-radius:${pRadius};border:${pBorder};box-shadow:${pShadow};overflow:hidden;${slotBg}${pZIndex}cursor:pointer;" onclick="window.changeCustomSlotPhoto(${idx})"></div>
+                    <div class="photo-panel" data-slot-idx="${idx}" data-has-slot-image="1" title="${slotTitle}" style="width:${pWidth}px;height:${pHeight}px;position:absolute;left:${pLeft}px;top:${pTop}px;border-radius:${pRadius};border:${pBorder};box-shadow:${pShadow};overflow:hidden;${slotBg}${pZIndex}"></div>
                 `;
             });
         } else if (tplData.photoSlot) {
             const ps = tplData.photoSlot;
             const pLeft = scaleX(ps.left || 0);
             const pTop = scaleY(ps.top || 0);
-            const pWidth = scaleX(ps.width || 1920);
-            const pHeight = scaleY(ps.height || 1080);
-            const pRadius = ps.radius ? (ps.radius + 'px') : '0px';
+            const pWidth = scaleX(ps.width || _customTplBaseW);
+            const pHeight = scaleY(ps.height || _customTplBaseH);
+            const pRadius = formatRadiusCss(ps.radius);
             const pBorder = ps.border || 'none';
             const pShadow = ps.shadow || 'none';
             const pZIndex = ps.zIndex ? `z-index:${ps.zIndex};` : '';
@@ -261,13 +341,13 @@ function renderCustomDynamicTemplate(tplData) {
             const slotBg = `background-image:url('${slotImg}');background-size:cover;background-position:${x}% ${y}%;background-repeat:no-repeat;`;
 
             baseHtml += `
-                <div class="photo-panel" data-slot-idx="0" title="Fotoğrafı Değiştirmek İçin Tıklayın" style="width:${pWidth}px;height:${pHeight}px;position:absolute;left:${pLeft}px;top:${pTop}px;border-radius:${pRadius};border:${pBorder};box-shadow:${pShadow};overflow:hidden;${slotBg}${pZIndex}cursor:pointer;" onclick="window.changeCustomSlotPhoto(0)"></div>
+                <div class="photo-panel" data-slot-idx="0" data-has-slot-image="1" title="Fotoğrafı Değiştirmek İçin Sağ Tıklayın" style="width:${pWidth}px;height:${pHeight}px;position:absolute;left:${pLeft}px;top:${pTop}px;border-radius:${pRadius};border:${pBorder};box-shadow:${pShadow};overflow:hidden;${slotBg}${pZIndex}"></div>
             `;
         } else {
             let slotImg = (window.customSlotImages && window.customSlotImages[0]) ? window.customSlotImages[0] : (uploadedImgUrl || 'assets/luxury_villa.jpg');
             const slotBg = `background-image:url('${slotImg}');background-size:cover;background-position:${x}% ${y}%;background-repeat:no-repeat;`;
             baseHtml += `
-                <div class="photo-panel" data-slot-idx="0" style="width:100%;height:100%;position:absolute;left:0;top:0;${slotBg}"></div>
+                <div class="photo-panel" data-slot-idx="0" data-has-slot-image="1" title="Fotoğrafı Değiştirmek İçin Sağ Tıklayın" style="width:100%;height:100%;position:absolute;left:0;top:0;${slotBg}"></div>
             `;
         }
 
@@ -282,11 +362,12 @@ function renderCustomDynamicTemplate(tplData) {
                     extraStyle.backdropFilter = p.backdropFilter;
                     extraStyle.webkitBackdropFilter = p.backdropFilter;
                 }
-                if (p.opacity) extraStyle.opacity = p.opacity;
-                if (p.zIndex) extraStyle.zIndex = String(p.zIndex);
+                if (p.opacity !== undefined) extraStyle.opacity = p.opacity;
+                if (p.zIndex !== undefined) extraStyle.zIndex = String(p.zIndex);
                 if (p.transform) extraStyle.transform = p.transform;
+                if (p.radius !== undefined) extraStyle.borderRadius = formatRadiusCss(p.radius);
 
-                addCanvaPanel(p.left || 0, p.top || 0, p.width || 200, p.height || 200, p.bg || '#0f172a', p.radius || 0, p.border || '', p.shadow || '', extraStyle);
+                addCanvaPanel(p.left || 0, p.top || 0, p.width || 200, p.height || 200, p.bg || '#0f172a', 0, p.border || '', p.shadow || '', extraStyle);
             });
         }
 
@@ -332,22 +413,34 @@ function renderCustomDynamicTemplate(tplData) {
                 );
 
                 if (item.fontWeight) el.style.fontWeight = String(item.fontWeight);
+                if (item.fontStyle) el.style.fontStyle = item.fontStyle;
                 if (item.fontFamily) el.style.fontFamily = item.fontFamily;
                 if (item.letterSpacing) el.style.letterSpacing = item.letterSpacing;
+                if (item.lineHeight) el.style.lineHeight = String(item.lineHeight);
                 if (item.textTransform) el.style.textTransform = item.textTransform;
-                if (item.zIndex) el.style.zIndex = String(item.zIndex);
+                if (item.border) el.style.border = item.border;
+                if (item.shadow || item.boxShadow) el.style.boxShadow = item.shadow || item.boxShadow;
+                if (item.textShadow) el.style.textShadow = item.textShadow;
+                if (item.zIndex !== undefined) el.style.zIndex = String(item.zIndex);
             });
         }
 
-        // 4. Tutamaçları bağla
+        // 4. Tutamaçları ve sürükleme olaylarını bağla
+        document.querySelectorAll('.photo-panel').forEach(p => {
+            _bindCustomPhotoPanel(p);
+        });
         document.querySelectorAll('.canva-generated, .canva-panel').forEach(el => {
             if (typeof window.addTextHandles === 'function') {
                 window.addTextHandles(el);
             }
         });
+        if (typeof redrawAll === 'function') redrawAll();
 
     } catch(err) {
         console.error("renderCustomDynamicTemplate HATA:", err);
+    } finally {
+        _customTplBaseW = 1920;
+        _customTplBaseH = 1080;
     }
 }
 
@@ -355,6 +448,8 @@ window.renderCustomDynamicTemplate = renderCustomDynamicTemplate;
 
 // ========== CANVA RENDER (Tüm şablonlar — cover mode) ==========
 function buildCanvaRender(){
+    _customTplBaseW = 1920;
+    _customTplBaseH = 1080;
     try {
         if(activeCanvaId === 'custom' && window.activeCustomTemplateData) {
             renderCustomDynamicTemplate(window.activeCustomTemplateData);

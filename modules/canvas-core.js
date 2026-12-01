@@ -613,6 +613,8 @@ window.fitImageToCanvas = function(targetMode) {
             p.dataset.zpX = 0;
             p.dataset.zpY = 0;
             p.dataset.zpScale = 1;
+            p.dataset.sX = 50;
+            p.dataset.sY = 50;
             const inner = p.querySelector('.photo-inner-zoom');
             if (inner) {
                 inner.style.transform = 'translate(0px, 0px) scale(1)';
@@ -1024,13 +1026,23 @@ window.openGridSettingsPopover = function(e) {
     const customColor = document.getElementById('gridCustomColorInput');
     if (customColor) customColor.value = s.color;
 
-    // Popover'ı göster
+    // Popover'ı göster ve serbest sürüklenebilir yap
     popover.style.display = 'block';
+    const popHeader = popover.querySelector('.popover-header');
+    if (popHeader && typeof window.makeFloatingPanelDraggable === 'function') {
+        popHeader.title = 'Sürüklemek için basılı tutun';
+        window.makeFloatingPanelDraggable(popover, popHeader);
+    }
 };
 
 window.closeGridSettingsPopover = function() {
     const popover = document.getElementById('gridSettingsPopover');
-    if (popover) popover.style.display = 'none';
+    if (popover) {
+        popover.style.display = 'none';
+        ['position', 'left', 'top', 'right', 'bottom', 'transform', 'animation'].forEach(p => {
+            popover.style.removeProperty(p);
+        });
+    }
 };
 
 window.setGridType = function(type) {
@@ -1124,6 +1136,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const popover = document.getElementById('gridSettingsPopover');
         const gridBtn = document.getElementById('dockGridBtn');
         if (popover && popover.style.display !== 'none') {
+            if (popover._wasDraggedRecently) return;
             if (!popover.contains(e.target) && (!gridBtn || !gridBtn.contains(e.target))) {
                 window.closeGridSettingsPopover();
             }

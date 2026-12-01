@@ -38,7 +38,7 @@
         if (window.openSatelliteMapModal && window.SatelliteMapModule && typeof window.SatelliteMapModule.openModal === 'function') {
             return true;
         }
-        const v = '20260918-6';
+        const v = '20261126-4';
         try {
             await loadScript(`modules/satellite-core.js?v=${v}`);
             await loadScript(`modules/satellite-cadastre.js?v=${v}`);
@@ -73,4 +73,54 @@
             }
         };
     }
+
+    /**
+     * Alt dock "KML" butonundan yüklenen KML / KMZ / GeoJSON dosyasını işler
+     */
+    window.handleDockKmlUpload = async function(event) {
+        const input = event && event.target;
+        const file = input && input.files && input.files[0];
+        if (!file) return;
+        if (input) input.value = '';
+
+        if (window.innerWidth <= 768) {
+            if (typeof window.showAppToast === 'function') {
+                window.showAppToast('Uydu ve kadastro haritası bilgisayar veya tablette kullanılabilir.', 'warning');
+            }
+            return;
+        }
+
+        if (typeof window.openSatelliteMapModal === 'function') {
+            await window.openSatelliteMapModal(false);
+        }
+
+        const waitUntil = Date.now() + 4000;
+        let ready = false;
+        while (Date.now() < waitUntil) {
+            const mod = window.SatelliteMapModule;
+            if (mod && typeof mod.handleKmlFile === 'function' && mod.map) {
+                ready = true;
+                break;
+            }
+            await new Promise(r => setTimeout(r, 60));
+        }
+
+        // openModal içindeki 100ms başlangıç akışının tamamen oturması için kısa bekleme
+        if (ready) {
+            await new Promise(r => setTimeout(r, 120));
+        }
+
+        if (window.SatelliteMapModule && typeof window.SatelliteMapModule.handleKmlFile === 'function') {
+            try {
+                await window.SatelliteMapModule.handleKmlFile(file);
+            } catch (err) {
+                console.warn('[SatelliteMap] KML yükleme uyarısı:', err);
+                if (typeof window.showAppToast === 'function') {
+                    window.showAppToast('KML dosyası işlenirken sorun oluştu.', 'warning');
+                }
+            }
+        } else if (typeof window.showAppToast === 'function') {
+            window.showAppToast('KML dosyası açılamadı. Uydu haritası modülü yüklenemedi.', 'error');
+        }
+    };
 })(typeof window !== 'undefined' ? window : this);

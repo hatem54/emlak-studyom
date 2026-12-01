@@ -45,7 +45,7 @@
 
         multiPanel.innerHTML = `
             <summary style="border-left: 3.5px solid #0284c7 !important;">
-                <span><i class="fa-solid fa-layer-group" style="color:#0284c7; margin-right:6px;"></i>Toplu İşlemler (<span id="multi-select-count">0</span>)</span>
+                <span><i class="fa-solid fa-layer-group" style="color:#0284c7; margin-right:6px;"></i>Toplu İşlemler · <span id="multi-select-count">0</span></span>
                 <i class="fa-solid fa-chevron-down" style="font-size:11px;"></i>
             </summary>
             <div style="padding:10px;">
@@ -1328,7 +1328,7 @@
     /**
      * 🌟 Sadece 2D Elemanları (çizim, metin, rozet, callout, görsel çerçeve vb.) Orantılı Boyutlandırır
      */
-    window.multiSelectScale2DElements = function(factor = 1.1, customTargets = null) {
+    window.multiSelectScale2DElements = function(factor = 1.1, customTargets = null, options = {}) {
         const rawList = customTargets || window.selectedElements;
         const targets = getValidMultiSelectElements(rawList);
         if (!targets || targets.length === 0) return;
@@ -1380,13 +1380,43 @@
             el.style.top = newTop + 'px';
 
             // Scale dimensions
-            if (el.querySelector('img') || el.tagName === 'IMG') {
+            const isPureImage = (
+                el.id === 'elLogo' ||
+                el.classList.contains('sh-logo') ||
+                el.tagName === 'IMG' ||
+                el.dataset.type === 'qr' ||
+                (!!el.querySelector('img') && !el.classList.contains('canva-generated') && !el.classList.contains('editable-text') && !(el.innerText || '').trim())
+            );
+            if (el.dataset && el.dataset.textWarpActive === 'true') {
                 el.style.width = newW + 'px';
                 el.style.height = 'auto';
-            } else if (el.classList.contains('tb-image-frame')) {
+                const curFs = parseFloat(window.getComputedStyle(el).fontSize) || 16;
+                let nextFs = Math.max(8, Math.round(curFs * factor));
+                if (nextFs === curFs && factor !== 1) nextFs = Math.max(8, curFs + (factor > 1 ? 1 : -1));
+                el.style.fontSize = nextFs + 'px';
+                const wImg = el.querySelector('.warped-text-img');
+                if (wImg) {
+                    wImg.style.width = '100%';
+                    wImg.style.height = 'auto';
+                }
+                if (window.TextFreeCorner && typeof window.TextFreeCorner.syncScale === 'function') {
+                    window.TextFreeCorner.syncScale(el, curW, newW, curL, curT, newLeft, newTop);
+                }
+                if (window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
+                    clearTimeout(el._warpWheelTimer);
+                    el._warpWheelTimer = setTimeout(() => {
+                        if (el.isConnected && el.dataset && el.dataset.textWarpActive === 'true') {
+                            window.TextProTools.rerenderTextWarp(el);
+                        }
+                    }, 160);
+                }
+            } else if (isPureImage) {
+                el.style.width = newW + 'px';
+                el.style.height = 'auto';
+            } else if (el.classList.contains('canva-panel') || el.classList.contains('tb-image-frame')) {
                 el.style.width = newW + 'px';
                 el.style.height = newH + 'px';
-                if (window.Template3DFrame) {
+                if (el.classList.contains('tb-image-frame') && window.Template3DFrame) {
                     window.Template3DFrame.applyTransform(el);
                     if (window.Template3DFrame.isGizmoActive() && window.Template3DFrame.activeGizmoFrame === el) {
                         window.Template3DFrame.updateGizmoPosition(el);
@@ -1394,12 +1424,28 @@
                 }
             } else if (el.classList.contains('editable-text') || el.classList.contains('canvas-el') || el.classList.contains('brand-element')) {
                 const curFs = parseFloat(window.getComputedStyle(el).fontSize) || 16;
-                el.style.fontSize = Math.max(8, Math.round(curFs * factor)) + 'px';
-                el.style.width = 'auto';
+                let nextFs = Math.max(8, Math.round(curFs * factor));
+                if (nextFs === curFs && factor !== 1) {
+                    nextFs = Math.max(8, curFs + (factor > 1 ? 1 : -1));
+                }
+                el.style.fontSize = nextFs + 'px';
+                if (el.style.width && el.style.width !== 'auto') {
+                    el.style.width = newW + 'px';
+                } else {
+                    el.style.width = 'auto';
+                }
+                el.style.minHeight = '0px';
                 el.style.height = 'auto';
             } else {
                 el.style.width = newW + 'px';
                 el.style.height = newH + 'px';
+                if (el.classList.contains('added-icon')) {
+                    const iconSvg = el.querySelector('svg');
+                    if (iconSvg) {
+                        iconSvg.style.width = '100%';
+                        iconSvg.style.height = '100%';
+                    }
+                }
             }
 
             if (el.classList.contains('callout-wrap') || el.classList.contains('svg-callout') || el.classList.contains('co-neon-block')) {
@@ -1477,7 +1523,9 @@
         if (typeof redrawAll === 'function') redrawAll();
         if (typeof updateDrawHistory === 'function') updateDrawHistory();
         if (typeof renderLayers === 'function') renderLayers();
-        if (typeof window.recordHistory === 'function') window.recordHistory('Toplu Boyutlandırma');
+        if (!(options && options.silentHistory) && typeof window.recordHistory === 'function') {
+            window.recordHistory('Toplu Boyutlandırma');
+        }
 
         targets.forEach(el => {
             if (el && el.classList && el.classList.contains('editable-draw')) {
@@ -1501,7 +1549,7 @@
     /**
      * 🌟 Hibrit Çoklu Boyutlandırma (2D & 3D Birleşik)
      */
-    window.multiSelectScale = function(factor = 1.1) {
+    window.multiSelectScale = function(factor = 1.1, options = {}) {
         // 1. Seçili 3D ögeleri orantılı boyutlandır
         let sel3D = [];
         if (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function') {
@@ -1509,8 +1557,8 @@
         }
         if (window.ThreeDEngine && typeof window.ThreeDEngine.getActiveElement === 'function') {
             const activeEl = window.ThreeDEngine.getActiveElement();
-            const is3DActive = (typeof window.ThreeDEngine.is3DSelected === 'function')
-                ? window.ThreeDEngine.is3DSelected()
+            const is3DActive = (typeof window.ThreeDEngine.isSelected === 'function')
+                ? window.ThreeDEngine.isSelected()
                 : true;
             if (activeEl && is3DActive && !sel3D.some(e => e.id === activeEl.id)) {
                 sel3D.push(activeEl);
@@ -1518,10 +1566,16 @@
         }
 
         if (sel3D.length > 0) {
+            const activeEl = (window.ThreeDEngine && typeof window.ThreeDEngine.getActiveElement === 'function')
+                ? window.ThreeDEngine.getActiveElement()
+                : null;
             sel3D.forEach(item => {
                 const oldSc = item.planeScale || 1.0;
                 const newSc = Math.max(0.15, Math.min(5.0, parseFloat((oldSc * factor).toFixed(3))));
                 item.planeScale = newSc;
+                if (item === activeEl && window.ThreeDEngine && window.ThreeDEngine.state) {
+                    window.ThreeDEngine.state.planeScale = newSc;
+                }
                 if (window.ThreeDEngine) {
                     if (typeof window.ThreeDEngine.updatePlaneTransform === 'function') {
                         window.ThreeDEngine.updatePlaneTransform(item);
@@ -1554,7 +1608,7 @@
 
         // 2. Seçili 2D ögeleri boyutlandır
         if (window.selectedElements && window.selectedElements.length > 0) {
-            window.multiSelectScale2DElements(factor);
+            window.multiSelectScale2DElements(factor, null, options);
         }
     };
 

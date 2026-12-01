@@ -192,7 +192,7 @@
                     const idx = findPoint(pos);
                     if (idx !== this.hoveredPointIndex) {
                         this.hoveredPointIndex = idx;
-                        this.canvas.style.cursor = idx !== -1 ? 'grab' : 'crosshair';
+                        this.canvas.style.cursor = idx !== -1 ? 'grab' : 'default';
                     }
                     if (idx !== -1) {
                         const pt = this.curves[this.activeChannel][idx];

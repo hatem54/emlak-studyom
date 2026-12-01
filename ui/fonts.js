@@ -26,17 +26,14 @@ function loadFontPreferences() {
     try {
         favFonts = JSON.parse(localStorage.getItem('emlakstudiom_fav_fonts')) || [];
         recentFonts = JSON.parse(localStorage.getItem('emlakstudiom_recent_fonts')) || [];
-        const sf = localStorage.getItem('emlakstudiom_currentFont');
-        if (sf && !sf.includes('Playfair')) {
-            currentFont = sf;
-        } else {
-            currentFont = "'Archivo Black',sans-serif";
-            try { localStorage.setItem('emlakstudiom_currentFont', currentFont); } catch(e){}
-        }
+        currentFont = "'Archivo Black',sans-serif";
+        try { localStorage.setItem('emlakstudiom_currentFont', currentFont); } catch(e){}
         if (typeof window !== 'undefined') window.currentFont = currentFont;
     } catch(e) {
         favFonts = [];
         recentFonts = [];
+        currentFont = "'Archivo Black',sans-serif";
+        if (typeof window !== 'undefined') window.currentFont = currentFont;
     }
 }
 
@@ -118,8 +115,17 @@ function buildFontUI(){
             prev.classList.add('active');
             sel.value = f.family;
             currentFont = f.family;
+            window.currentFont = f.family;
             try { localStorage.setItem('emlakstudiom_currentFont', f.family); } catch(e){}
             addRecentFont(f.family);
+            const activeTarget = (typeof selectedEl !== 'undefined' && selectedEl) ? selectedEl : window.selectedEl;
+            if (activeTarget && activeTarget.dataset) {
+                delete activeTarget.dataset.customFont;
+                activeTarget.style.fontFamily = f.family;
+                if (activeTarget.dataset.textWarpActive === 'true' && window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
+                    window.TextProTools.rerenderTextWarp(activeTarget);
+                }
+            }
             applyFontSettings();
             if(typeof window.requestAutoSave === 'function') window.requestAutoSave();
         };
@@ -210,7 +216,9 @@ function buildFontUI(){
         grouped[cat].forEach(f => renderFontItem(f, grid));
     });
     if (sel && typeof currentFont !== 'undefined' && currentFont) {
-        sel.value = currentFont;
+        const normCur = String(currentFont).replace(/["'\s]/g, '').toLowerCase();
+        const matchOpt = Array.from(sel.options).find(o => String(o.value).replace(/["'\s]/g, '').toLowerCase() === normCur);
+        sel.value = matchOpt ? matchOpt.value : currentFont;
     }
     if (typeof window.syncTextBgTransparentUI === 'function') window.syncTextBgTransparentUI();
 }
@@ -281,7 +289,8 @@ window.applyGlobalColors = function(){
     if($('globalTextStrokeWidthVal')) $('globalTextStrokeWidthVal').textContent=textStrokeWidth+'px';
 
     document.querySelectorAll('#canvas-container .canvas-el, #canvas-container .draggable').forEach(el=>{
-        if(el.dataset.customFont)return;
+        const isCurrentSel = (typeof selectedEl !== 'undefined' && selectedEl === el) || (window.selectedEl === el);
+        if(el.dataset.customFont && !isCurrentSel) return;
         
         const isTemplateElement = el.id === 'elBadge' || el.id === 'elPrice' || el.id === 'infoLineText' || el.id.startsWith('canva');
         const isCallout = el.classList.contains('callout-wrap') || el.classList.contains('svg-callout') || el.classList.contains('co-neon-block');
@@ -330,6 +339,12 @@ function applyFontSettings(){
     if ($('textShadowVal')) $('textShadowVal').textContent = tsv;
     
     const shadow = parseInt(tsv) > 0 ? tsv + 'px ' + tsv + 'px ' + (tsv * 2) + 'px ' + tsc : 'none';
+    if (document.fonts && typeof document.fonts.load === 'function' && currentFont) {
+        try {
+            const baseFamily = String(currentFont).split(',')[0].trim();
+            if (baseFamily) document.fonts.load((weight || '700') + ' 16px ' + baseFamily);
+        } catch(e) {}
+    }
 
     // Standart şablon öğeleri (elBadge, elPrice, elDetails, infoLineText)
     // Genel yazı tipi değiştirildiğinde her zaman genel fonta tam uyum sağlar
@@ -360,7 +375,8 @@ function applyFontSettings(){
     });
 
     document.querySelectorAll('#canvas-container .canvas-el, #canvas-container .draggable').forEach(el=>{
-        if(el.dataset.customFont)return;
+        const isCurrentSel = (typeof selectedEl !== 'undefined' && selectedEl === el) || (window.selectedEl === el);
+        if(el.dataset.customFont && !isCurrentSel) return;
         const isNeonText = el.dataset.saberActive === 'true' || el.classList.contains('neon-text-el');
         el.style.fontFamily=currentFont;
         el.style.fontWeight=weight;
@@ -372,6 +388,11 @@ function applyFontSettings(){
             el.style.color = 'transparent';
             el.style.textShadow = 'none';
             el.style.webkitTextStroke = 'none';
+        } else if (el.dataset.textWarpActive === 'true') {
+            el.dataset.preWarpTextShadow = (shadow && shadow !== 'none') ? shadow : '';
+            if (window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
+                window.TextProTools.rerenderTextWarp(el);
+            }
         } else {
             el.style.textShadow=shadow;
         }
@@ -466,6 +487,9 @@ function applyElFont(){
             }
             applyFontSettings();
         }
+        if (el.dataset.textWarpActive === 'true' && window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
+            window.TextProTools.rerenderTextWarp(el);
+        }
     });
 
     if (window.SaberEngine && typeof window.SaberEngine.updateTextSaberPositions === 'function') {
@@ -524,6 +548,9 @@ function applyElWeight(){
         }
 
         el.dataset.customFont='1';
+        if (el.dataset.textWarpActive === 'true' && window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
+            window.TextProTools.rerenderTextWarp(el);
+        }
     });
     if(document.getElementById('elFontWeight2')) document.getElementById('elFontWeight2').value=w;
 

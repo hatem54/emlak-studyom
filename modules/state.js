@@ -52,7 +52,7 @@ window.AppState = {
         
         // Çift seçim tutamaçlarını kaldır
         document.querySelectorAll('.text-handle, .text-resize-handle, .text-rotate-handle').forEach(h => {
-            if (!h.classList.contains('text-lock-handle')) h.remove();
+            if (!h.classList.contains('text-lock-handle') && !h.closest('#threeDBoxHandlesOverlay')) h.remove();
         });
 
         // Detay çerçevesi ve metin saber koruması: şablon değişiminde eski kalıntıları temizle

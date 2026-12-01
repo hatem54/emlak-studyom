@@ -309,14 +309,10 @@
                 };
                 const expectedFmt = (item.formatRatio && ratioMap[item.formatRatio]) ? ratioMap[item.formatRatio] : (document.getElementById('exportFormat') || {}).value;
 
-                // Yeni görselin format kadraj hafızası varsa onu öncelikli yükle;
-                // eğer bu görsel için henüz özel bir kadraj yapılmamışsa, aktif formattaki kadrajı devral (kullanıcı ayarı kaybolmaz!)
+                // Yeni görselin kendi format kadraj hafızası varsa onu yükle; yoksa önceki görselin zoom/kırpma durumunu devralma
                 if (item.formatFramingState && Object.keys(item.formatFramingState).length > 0) {
                     window._formatFramingState = JSON.parse(JSON.stringify(item.formatFramingState));
-                } else if (expectedFmt && window._formatFramingState && window._formatFramingState[expectedFmt]) {
-                    item.formatFramingState = item.formatFramingState || {};
-                    item.formatFramingState[expectedFmt] = Object.assign({}, window._formatFramingState[expectedFmt]);
-                } else if (!window._formatFramingState) {
+                } else {
                     window._formatFramingState = {};
                 }
                 if (typeof window.updateQuickFormatBadges === 'function') {
@@ -436,7 +432,7 @@
                     }
 
                     if (typeof window.updatePhotoLockState === 'function') {
-                        window.updatePhotoLockState(false);
+                        window.updatePhotoLockState(true);
                     }
                     if (typeof resizeCanvas === 'function') {
                         resizeCanvas();
@@ -2476,7 +2472,7 @@
                 }
             }
             if (typeof window.updatePhotoLockState === 'function') {
-                window.updatePhotoLockState(false);
+                window.updatePhotoLockState(true);
             }
         },
 
@@ -2594,7 +2590,7 @@
                 }
 
                 if (typeof window.updatePhotoLockState === 'function') {
-                    window.updatePhotoLockState(false);
+                    window.updatePhotoLockState(true);
                 }
                 if (typeof resizeCanvas === 'function') {
                     resizeCanvas();
@@ -3067,7 +3063,7 @@
                 const b = document.getElementById('stagingMultiPlatformZipBtn');
                 if (b) {
                     b.disabled = false;
-                    b.innerHTML = origHtml || '<i class="fa-solid fa-file-zipper"></i> Tüm Platformlara Paketle';
+                    b.innerHTML = origHtml || '<i class="fa-solid fa-file-zipper"></i> Toplu Paketle';
                 }
             }
         },
@@ -4304,7 +4300,8 @@
                         tctx.imageSmoothingEnabled = true;
                         tctx.imageSmoothingQuality = 'medium';
                         tctx.drawImage(canvas, 0, 0, thumbW, thumbH);
-                        const thumbUrl = thumbCanvas.toDataURL('image/jpeg', 0.72);
+                        const thumbMime = (file.type === 'image/png' || file.type === 'image/webp') ? 'image/png' : 'image/jpeg';
+                        const thumbUrl = thumbCanvas.toDataURL(thumbMime, 0.72);
 
                         URL.revokeObjectURL(blobUrl);
 
@@ -4763,7 +4760,7 @@
                                         <input type="file" id="stagingWatermarkLogoInput" accept="image/*" style="display:none;" onchange="PhotoStagingArchive.handleWatermarkLogoUpload(event)">
                                         ${isLogoOnCanvas ? `
                                             <button type="button" id="stagingLogoUploadBtn" class="btn-action staging-tray-btn" onclick="PhotoStagingArchive.triggerWatermarkLogoInput()" title="Kendi firma logonuzu seçin veya değiştirin">
-                                                <i class="fa-solid fa-arrow-up-from-bracket"></i> <span id="stagingLogoUploadBtnText">${hasCustomLogo ? 'Logo Değiştir' : 'Firma Logosu Seç'}</span>
+                                                <i class="fa-solid fa-arrow-up-from-bracket"></i> <span id="stagingLogoUploadBtnText">${hasCustomLogo ? 'Değiştir' : 'Logo Seç'}</span>
                                             </button>
                                             <button type="button" id="stagingLogoRemoveBtn" class="btn-action staging-tray-btn staging-tray-btn-danger" onclick="PhotoStagingArchive.removeLogoFromCanvas()" title="Firma logosunu tuvalden kaldırır">
                                                 <i class="fa-solid fa-trash-can"></i> Logoyu Kaldır
@@ -4773,7 +4770,7 @@
                                                 <i class="fa-solid fa-stamp"></i> Logo Ekle
                                             </button>
                                             <button type="button" id="stagingLogoUploadBtn" class="btn-action staging-tray-btn" onclick="PhotoStagingArchive.triggerWatermarkLogoInput()" title="Kendi firma logonuzu seçin">
-                                                <i class="fa-solid fa-arrow-up-from-bracket"></i> <span id="stagingLogoUploadBtnText">Firma Logosu Seç</span>
+                                                <i class="fa-solid fa-arrow-up-from-bracket"></i> <span id="stagingLogoUploadBtnText">Logo Seç</span>
                                             </button>
                                         `}
                                     </div>
@@ -4914,7 +4911,7 @@
                                 <input type="file" id="stagingWatermarkLogoInput" accept="image/*" style="display:none;" onchange="PhotoStagingArchive.handleWatermarkLogoUpload(event)">
                                 ${isLogoOnCanvas ? `
                                     <button type="button" id="stagingLogoUploadBtn" class="btn-action staging-tray-btn" onclick="PhotoStagingArchive.triggerWatermarkLogoInput()" title="Kendi firma logonuzu seçin veya değiştirin">
-                                        <i class="fa-solid fa-arrow-up-from-bracket"></i> <span id="stagingLogoUploadBtnText">${hasCustomLogo ? 'Logo Değiştir' : 'Firma Logosu Seç'}</span>
+                                        <i class="fa-solid fa-arrow-up-from-bracket"></i> <span id="stagingLogoUploadBtnText">${hasCustomLogo ? 'Değiştir' : 'Logo Seç'}</span>
                                     </button>
                                     <button type="button" id="stagingLogoRemoveBtn" class="btn-action staging-tray-btn staging-tray-btn-danger" onclick="PhotoStagingArchive.removeLogoFromCanvas()" title="Firma logosunu tuvalden kaldırır">
                                         <i class="fa-solid fa-trash-can"></i> Logoyu Kaldır
@@ -4924,7 +4921,7 @@
                                         <i class="fa-solid fa-stamp"></i> Logo Ekle
                                     </button>
                                     <button type="button" id="stagingLogoUploadBtn" class="btn-action staging-tray-btn" onclick="PhotoStagingArchive.triggerWatermarkLogoInput()" title="Kendi firma logonuzu seçin">
-                                        <i class="fa-solid fa-arrow-up-from-bracket"></i> <span id="stagingLogoUploadBtnText">Firma Logosu Seç</span>
+                                        <i class="fa-solid fa-arrow-up-from-bracket"></i> <span id="stagingLogoUploadBtnText">Logo Seç</span>
                                     </button>
                                 `}
                             </div>
@@ -5001,7 +4998,7 @@
                             </div>
                             <div class="staging-tray-row" style="margin-top:6px;">
                                 <button type="button" id="stagingMultiPlatformZipBtn" class="btn-action staging-tray-btn" style="width:100%; height:32px;" onclick="PhotoStagingArchive.downloadMultiPlatformZip()" title="Seçili görselleri Instagram 1:1, Sahibinden 16:9 ve Story 9:16 klasörlerine ayırıp tek ZIP olarak indirir">
-                                    ${this.isExportingPlatforms ? '<i class="fa-solid fa-circle-notch fa-spin"></i> Paket Hazırlanıyor...' : '<i class="fa-solid fa-file-zipper"></i> Tüm Platformlara Paketle'}
+                                    ${this.isExportingPlatforms ? '<i class="fa-solid fa-circle-notch fa-spin"></i> Paket Hazırlanıyor...' : '<i class="fa-solid fa-file-zipper"></i> Toplu Paketle'}
                                 </button>
                             </div>
                         </div>
@@ -5071,7 +5068,7 @@
                     <div style="display:flex; align-items:center; gap:6px;">
                         <button type="button" class="btn-action btn-blue" style="flex:1; height:38px; padding:0 12px; font-size:12.5px; font-weight:700; border-radius:8px; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer;" onclick="document.getElementById('imageInput').click()" title="Bilgisayarınızdan fotoğraf yükleyin">
                             <i class="fa-solid fa-cloud-arrow-up" style="font-size:14px;"></i>
-                            <span id="bgUploadBtnText">Fotoğraf Seç &amp; Yükle</span>
+                            <span id="bgUploadBtnText">Fotoğraf Seç</span>
                         </button>
                     </div>
                 `;

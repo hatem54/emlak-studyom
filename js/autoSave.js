@@ -302,6 +302,7 @@ async function performAutoSave() {
         state.smartMatchedCallouts = window.smartMatchedCallouts || [];
         state.photoCurves = (window.PhotoCurvesManager && typeof window.PhotoCurvesManager.getState === 'function') ? window.PhotoCurvesManager.getState() : null;
         state.photoMasks = (window.PhotoMasksManager && typeof window.PhotoMasksManager.getState === 'function') ? window.PhotoMasksManager.getState() : null;
+        state.foregroundMask = (window.ForegroundMask && typeof window.ForegroundMask.getDataToSave === 'function') ? window.ForegroundMask.getDataToSave() : null;
         // 🌟 Şablon Öğelerinin Tam Durumu (Konum, Metin, HTML, Stil ve Görünürlük)
         const curBadge = document.getElementById('elBadge');
         const curPrice = document.getElementById('elPrice');
@@ -798,7 +799,7 @@ async function applyRestoredState(state) {
                 window.syncLogoUI(state.logoImgUrl);
             } else {
                 if (document.getElementById('clearLogoBtn')) document.getElementById('clearLogoBtn').style.display = 'flex';
-                if (document.getElementById('logoUploadBtnText')) document.getElementById('logoUploadBtnText').innerText = 'Logo Değiştir';
+                if (document.getElementById('logoUploadBtnText')) document.getElementById('logoUploadBtnText').innerText = 'Değiştir';
             }
         }
 
@@ -1171,6 +1172,9 @@ async function applyRestoredState(state) {
         if(state.photoMasks && window.PhotoMasksManager && typeof window.PhotoMasksManager.setState === 'function') {
             window.PhotoMasksManager.setState(state.photoMasks);
         }
+        if (window.ForegroundMask && typeof window.ForegroundMask.restoreData === 'function') {
+            window.ForegroundMask.restoreData(state.foregroundMask || null);
+        }
         if(typeof applyPhotoFilters === 'function') applyPhotoFilters();
         if(typeof renderData === 'function') renderData();
 
@@ -1415,8 +1419,8 @@ function formatTimestamp(ts) {
     }
 }
 
-window.renderProjectHistory = function() { return renderProjectHistory(); };
-async function renderProjectHistory() {
+window.renderProjectHistory = function() { return _renderProjectHistoryImpl(); };
+async function _renderProjectHistoryImpl() {
     const container = document.getElementById('projectHistoryContainer');
     if (!container) return;
     

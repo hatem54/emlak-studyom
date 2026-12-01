@@ -59,7 +59,9 @@
             saberLayer.dataset.layerZIndex = String(saberZ);
             saberLayer.style.setProperty('z-index', String(saberZ), 'important');
         }
-        el.style.fontFamily = "'Archivo Black', sans-serif";
+        el.style.fontFamily = (typeof window.currentFont !== 'undefined' && window.currentFont)
+            ? window.currentFont
+            : "'Archivo Black', sans-serif";
         el.style.fontWeight = '900';
         el.style.letterSpacing = '1px';
 
@@ -559,6 +561,270 @@
         }
     }
 
+    const TYPO_STYLE_DEFS = {
+        'gold': {
+            color: '#fffbeb',
+            fontFamily: "'Montserrat', sans-serif",
+            fontWeight: '800',
+            textShadow: '0 0 12px rgba(251,191,36,0.95), 0 2px 5px rgba(180,83,9,0.9), 0 0 26px rgba(245,158,11,0.6)',
+            filterDrop: 'drop-shadow(0 0 8px rgba(251,191,36,0.9)) drop-shadow(0 2px 4px rgba(180,83,9,0.8))'
+        },
+        'chrome': {
+            color: '#f8fafc',
+            fontFamily: "'Space Grotesk', sans-serif",
+            fontWeight: '700',
+            textShadow: '0 1px 0 #cbd5e1, 0 2px 0 #94a3b8, 0 3px 0 #64748b, 0 5px 12px rgba(0,0,0,0.85)',
+            filterDrop: 'drop-shadow(0 1px 1px #cbd5e1) drop-shadow(0 3px 4px rgba(0,0,0,0.85))'
+        },
+        'sticker': {
+            color: '#fef08a',
+            fontFamily: "'Archivo Black', sans-serif",
+            fontWeight: '900',
+            textShadow: '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 5px 12px rgba(0,0,0,0.85)',
+            filterDrop: 'drop-shadow(-1px -1px 0 #000) drop-shadow(1px 1px 0 #000) drop-shadow(0 3px 6px rgba(0,0,0,0.85))'
+        },
+        'cyberpunk': {
+            color: '#ff2a85',
+            fontFamily: "'Space Grotesk', sans-serif",
+            fontWeight: '800',
+            textShadow: '0 0 8px #ff2a85, 0 0 16px #ff2a85, 0 0 28px #00f0ff, 0 0 42px #00f0ff',
+            filterDrop: 'drop-shadow(0 0 8px #ff2a85) drop-shadow(0 0 18px #00f0ff)'
+        },
+        'shadow3d': {
+            color: '#ffffff',
+            fontFamily: "'Archivo Black', sans-serif",
+            fontWeight: '900',
+            textShadow: '1px 1px 0 #0f172a, 2px 2px 0 #0f172a, 3px 3px 0 #0f172a, 4px 4px 0 #0f172a, 5px 5px 0 #0f172a, 6px 6px 14px rgba(0,0,0,0.75)',
+            filterDrop: 'drop-shadow(2px 2px 0 #0f172a) drop-shadow(4px 4px 6px rgba(0,0,0,0.75))'
+        },
+        'gold-foil': {
+            isFill: true,
+            color: '#f5c451',
+            fontFamily: "'Cinzel', serif",
+            fontWeight: '800',
+            stops: [[0, '#fff7d6'], [0.32, '#f5c451'], [0.54, '#a16207'], [0.76, '#fde68a'], [1, '#78350f']],
+            angle: 180,
+            strokeColor: 'rgba(120,53,15,0.55)',
+            strokeWidth: 0.6,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.55))'
+        },
+        'chrome-mirror': {
+            isFill: true,
+            color: '#e2e8f0',
+            fontFamily: "'Syne', sans-serif",
+            fontWeight: '800',
+            stops: [[0, '#ffffff'], [0.36, '#e0f2fe'], [0.52, '#334155'], [0.72, '#e2e8f0'], [1, '#64748b']],
+            angle: 180,
+            strokeColor: 'rgba(15,23,42,0.45)',
+            strokeWidth: 0.6,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.55))'
+        },
+        'split-tone': {
+            isFill: true,
+            color: '#d4af37',
+            fontFamily: "'Bodoni Moda', serif",
+            fontWeight: '800',
+            stops: [[0, '#ffffff'], [0.495, '#ffffff'], [0.505, '#d4af37'], [1, '#b45309']],
+            angle: 180,
+            filterDrop: 'drop-shadow(0 4px 8px rgba(0,0,0,0.5))'
+        },
+        'sunset': {
+            isFill: true,
+            color: '#f97316',
+            fontFamily: "'Plus Jakarta Sans', sans-serif",
+            fontWeight: '800',
+            stops: [[0, '#fde047'], [0.5, '#f97316'], [1, '#e11d48']],
+            angle: 135,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.45))'
+        },
+        'aqua': {
+            isFill: true,
+            color: '#0ea5e9',
+            fontFamily: "'Plus Jakarta Sans', sans-serif",
+            fontWeight: '800',
+            stops: [[0, '#67e8f9'], [0.52, '#0284c7'], [1, '#1e3a8a']],
+            angle: 135,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.45))'
+        },
+        'emerald': {
+            isFill: true,
+            color: '#10b981',
+            fontFamily: "'Cormorant Garamond', serif",
+            fontWeight: '700',
+            stops: [[0, '#fef3c7'], [0.42, '#34d399'], [1, '#064e3b']],
+            angle: 135,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))'
+        },
+        'prism': {
+            isFill: true,
+            color: '#0ea5e9',
+            fontFamily: "'Syne', sans-serif",
+            fontWeight: '800',
+            stops: [[0, '#f43f5e'], [0.28, '#f59e0b'], [0.55, '#10b981'], [0.8, '#0ea5e9'], [1, '#8b5cf6']],
+            angle: 90,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.45))'
+        },
+        'striped': {
+            isFill: true,
+            patternType: 'striped',
+            color: '#38bdf8',
+            fontFamily: "'Archivo Black', sans-serif",
+            fontWeight: '900',
+            strokeColor: 'rgba(15,23,42,0.65)',
+            strokeWidth: 1,
+            filterDrop: 'drop-shadow(0 4px 8px rgba(0,0,0,0.5))'
+        },
+        'halftone': {
+            isFill: true,
+            patternType: 'halftone',
+            color: '#f59e0b',
+            fontFamily: "'Archivo Black', sans-serif",
+            fontWeight: '900',
+            stops: [[0, '#fbbf24'], [1, '#dc2626']],
+            angle: 180,
+            strokeColor: 'rgba(127,29,29,0.6)',
+            strokeWidth: 1,
+            filterDrop: 'drop-shadow(0 4px 8px rgba(0,0,0,0.55))'
+        },
+        'blueprint-fill': {
+            isFill: true,
+            patternType: 'blueprint',
+            color: '#0284c7',
+            fontFamily: "'Space Grotesk', sans-serif",
+            fontWeight: '700',
+            stops: [[0, '#38bdf8'], [1, '#0369a1']],
+            angle: 180,
+            strokeColor: 'rgba(12,74,110,0.7)',
+            strokeWidth: 0.8,
+            filterDrop: 'drop-shadow(0 4px 8px rgba(0,0,0,0.5))'
+        },
+        'hollow-white': {
+            color: 'transparent',
+            fontFamily: "'Syne', sans-serif",
+            fontWeight: '800',
+            webkitTextStroke: '2.5px #ffffff',
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.6))'
+        },
+        'hollow-gold': {
+            color: 'transparent',
+            fontFamily: "'Cinzel', serif",
+            fontWeight: '800',
+            webkitTextStroke: '2.5px #fbbf24',
+            filterDrop: 'drop-shadow(0 0 8px rgba(251,191,36,0.45)) drop-shadow(0 4px 8px rgba(0,0,0,0.65))'
+        },
+        'offset-outline': {
+            color: 'transparent',
+            fontFamily: "'Archivo Black', sans-serif",
+            fontWeight: '900',
+            webkitTextStroke: '2.2px #ffffff',
+            textShadow: '5px 5px 0 #0ea5e9',
+            filterDrop: 'drop-shadow(4px 4px 0 #0ea5e9)'
+        },
+        'long-shadow': {
+            color: '#fde047',
+            fontFamily: "'Archivo Black', sans-serif",
+            fontWeight: '900',
+            webkitTextStroke: '1.5px #0f172a',
+            textShadow: '1px 1px 0 #0f172a, 2px 2px 0 #0f172a, 3px 3px 0 #0f172a, 4px 4px 0 #0f172a, 5px 5px 0 #0f172a, 6px 6px 0 #0f172a, 7px 7px 0 #0f172a, 8px 8px 0 #0f172a, 10px 10px 16px rgba(0,0,0,0.65)',
+            filterDrop: 'drop-shadow(4px 4px 0 #0f172a)'
+        },
+        'comic-pop': {
+            color: '#ffffff',
+            fontFamily: "'Archivo Black', sans-serif",
+            fontWeight: '900',
+            webkitTextStroke: '2px #0f172a',
+            textShadow: '-2px -2px 0 #0f172a, 2px -2px 0 #0f172a, -2px 2px 0 #0f172a, 2px 2px 0 #0f172a, 6px 6px 0 #ef4444',
+            filterDrop: 'drop-shadow(4px 4px 0 #ef4444)'
+        },
+        'emboss': {
+            color: '#e2e8f0',
+            fontFamily: "'Cormorant Garamond', serif",
+            fontWeight: '700',
+            textShadow: '-1px -1px 1px rgba(255,255,255,0.85), 2px 2px 3px rgba(15,23,42,0.55)',
+            filterDrop: 'drop-shadow(1px 2px 2px rgba(15,23,42,0.5))'
+        },
+        'skew-ribbon': {
+            color: '#ffffff',
+            fontFamily: "'Plus Jakarta Sans', sans-serif",
+            fontWeight: '800',
+            isBoxStyle: true,
+            filterDrop: 'drop-shadow(0 8px 16px rgba(0,0,0,0.35))'
+        },
+        'frosted-pill': {
+            color: '#ffffff',
+            fontFamily: "'Manrope', sans-serif",
+            fontWeight: '700',
+            isBoxStyle: true,
+            filterDrop: 'drop-shadow(0 8px 20px rgba(0,0,0,0.32))'
+        },
+        'gold-dark': {
+            isFill: true,
+            color: '#d97706',
+            fontFamily: "'Cinzel', serif",
+            fontWeight: '800',
+            stops: [[0, '#fde047'], [0.48, '#d97706'], [1, '#451a03']],
+            angle: 180,
+            strokeColor: 'rgba(251,191,36,0.65)',
+            strokeWidth: 0.8,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.6))'
+        },
+        'rose-gold': {
+            isFill: true,
+            color: '#fda4af',
+            fontFamily: "'Cormorant Garamond', serif",
+            fontWeight: '800',
+            stops: [[0, '#fff1f2'], [0.36, '#fda4af'], [0.72, '#e11d48'], [1, '#881337']],
+            angle: 180,
+            strokeColor: 'rgba(136,19,55,0.55)',
+            strokeWidth: 0.6,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.45))'
+        },
+        'sapphire': {
+            isFill: true,
+            color: '#38bdf8',
+            fontFamily: "'Montserrat', sans-serif",
+            fontWeight: '800',
+            stops: [[0, '#e0f2fe'], [0.40, '#38bdf8'], [0.78, '#1d4ed8'], [1, '#1e1b4b']],
+            angle: 180,
+            strokeColor: 'rgba(30,27,75,0.65)',
+            strokeWidth: 0.6,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))'
+        },
+        'crimson-fire': {
+            isFill: true,
+            color: '#ef4444',
+            fontFamily: "'Archivo Black', sans-serif",
+            fontWeight: '900',
+            stops: [[0, '#fef08a'], [0.42, '#f97316'], [0.78, '#dc2626'], [1, '#7f1d1d']],
+            angle: 180,
+            strokeColor: 'rgba(127,29,29,0.6)',
+            strokeWidth: 0.6,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))'
+        },
+        'marble': {
+            isFill: true,
+            color: '#e2e8f0',
+            fontFamily: "'Bodoni Moda', serif",
+            fontWeight: '700',
+            stops: [[0, '#ffffff'], [0.35, '#f1f5f9'], [0.68, '#cbd5e1'], [1, '#94a3b8']],
+            angle: 160,
+            strokeColor: 'rgba(15,23,42,0.5)',
+            strokeWidth: 0.8,
+            filterDrop: 'drop-shadow(0 4px 10px rgba(0,0,0,0.45))'
+        },
+        'double-badge': {
+            color: '#ffffff',
+            fontFamily: "'Archivo Black', sans-serif",
+            fontWeight: '900',
+            webkitTextStroke: '2px #065f46',
+            textShadow: '0 3px 0 #065f46, 0 6px 14px rgba(0,0,0,0.55)',
+            filterDrop: 'drop-shadow(0 3px 0 #065f46)'
+        }
+    };
+
+    const ALL_TYPO_CLASSES = Object.keys(TYPO_STYLE_DEFS).map(k => 'typo-' + k);
+    window.TYPO_STYLE_DEFS = TYPO_STYLE_DEFS;
+
     /**
      * 1.3. Rozet ve Callout Nesnelerine Özel 2D Tipografi Stili Uygulayıcısı
      */
@@ -567,7 +833,7 @@
         if (!wrap) return;
 
         wrap.dataset.typographyStyle = styleKey;
-        wrap.classList.remove('typo-gold', 'typo-chrome', 'typo-sticker', 'typo-cyberpunk', 'typo-shadow3d');
+        wrap.classList.remove(...ALL_TYPO_CLASSES);
 
         const svgTexts = wrap.querySelectorAll('svg text');
         const htmlTexts = wrap.querySelectorAll('.co-label, .callout-text, .co-price, .callout-title, .callout-sub, .co-sub');
@@ -580,44 +846,12 @@
         }
 
         wrap.classList.add('typo-' + styleKey);
-
-        let textColor = '#ffffff';
-        let textShadow = '';
-        let filterDrop = '';
-        let fontFamily = '';
-        let fontWeight = '700';
-
-        if (styleKey === 'gold') {
-            textColor = '#fffbeb';
-            fontFamily = "'Montserrat', sans-serif";
-            fontWeight = '800';
-            textShadow = '0 0 12px rgba(251,191,36,0.95), 0 2px 5px rgba(180,83,9,0.9), 0 0 26px rgba(245,158,11,0.6)';
-            filterDrop = 'drop-shadow(0 0 8px rgba(251,191,36,0.9)) drop-shadow(0 2px 4px rgba(180,83,9,0.8))';
-        } else if (styleKey === 'chrome') {
-            textColor = '#f8fafc';
-            fontFamily = "'Space Grotesk', sans-serif";
-            fontWeight = '700';
-            textShadow = '0 1px 0 #cbd5e1, 0 2px 0 #94a3b8, 0 3px 0 #64748b, 0 5px 12px rgba(0,0,0,0.85)';
-            filterDrop = 'drop-shadow(0 1px 1px #cbd5e1) drop-shadow(0 3px 4px rgba(0,0,0,0.85))';
-        } else if (styleKey === 'sticker') {
-            textColor = '#fef08a';
-            fontFamily = "'Archivo Black', sans-serif";
-            fontWeight = '900';
-            textShadow = '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 5px 12px rgba(0,0,0,0.85)';
-            filterDrop = 'drop-shadow(-1px -1px 0 #000) drop-shadow(1px 1px 0 #000) drop-shadow(0 3px 6px rgba(0,0,0,0.85))';
-        } else if (styleKey === 'cyberpunk') {
-            textColor = '#ff2a85';
-            fontFamily = "'Space Grotesk', sans-serif";
-            fontWeight = '800';
-            textShadow = '0 0 8px #ff2a85, 0 0 16px #ff2a85, 0 0 28px #00f0ff, 0 0 42px #00f0ff';
-            filterDrop = 'drop-shadow(0 0 8px #ff2a85) drop-shadow(0 0 18px #00f0ff)';
-        } else if (styleKey === 'shadow3d') {
-            textColor = '#ffffff';
-            fontFamily = "'Archivo Black', sans-serif";
-            fontWeight = '900';
-            textShadow = '1px 1px 0 #0f172a, 2px 2px 0 #0f172a, 3px 3px 0 #0f172a, 4px 4px 0 #0f172a, 5px 5px 0 #0f172a, 6px 6px 14px rgba(0,0,0,0.75)';
-            filterDrop = 'drop-shadow(2px 2px 0 #0f172a) drop-shadow(4px 4px 6px rgba(0,0,0,0.75))';
-        }
+        const def = TYPO_STYLE_DEFS[styleKey] || {};
+        const textColor = def.color || '#ffffff';
+        const textShadow = def.textShadow || 'none';
+        const filterDrop = def.filterDrop || '';
+        const fontFamily = def.fontFamily || '';
+        const fontWeight = def.fontWeight || '700';
 
         svgTexts.forEach(t => {
             if (!t.dataset.origFill) {
@@ -844,7 +1078,13 @@
             });
         }
 
-        if (!targets.length || !applyToEl) return;
+        if (!targets.length) {
+            if (applyToEl && typeof addNeonText === 'function') {
+                addNeonText(presetKey);
+            }
+            return;
+        }
+        if (!applyToEl) return;
 
         const glowColInput = document.getElementById('neonTextGlowColor');
         const coreColInput = document.getElementById('neonTextCoreColor');
@@ -1127,22 +1367,72 @@
         }
     }
 
+    function _clearTypoInlineStyles(el) {
+        delete el.dataset.typoFill;
+        delete el.dataset.typographyStyle;
+        delete el.dataset.customFillMode;
+        delete el.dataset.customTextureKey;
+        delete el.dataset.customTextureImage;
+        delete el.dataset.customFillC1;
+        delete el.dataset.customFillC2;
+        delete el.dataset.customFillAngle;
+        delete el.dataset.customStrokeColor;
+        delete el.dataset.customStrokeWidth;
+        el.style.textShadow = 'none';
+        el.style.webkitTextStroke = '0px transparent';
+        el.style.webkitTextFillColor = '';
+        el.style.backgroundImage = 'none';
+        el.style.webkitBackgroundClip = '';
+        el.style.backgroundClip = '';
+        el.style.backgroundColor = 'transparent';
+        el.style.backgroundSize = '';
+        el.style.backgroundRepeat = '';
+        el.style.backgroundPosition = '';
+        el.style.background = 'transparent';
+        el.style.border = 'none';
+        el.style.borderRadius = '';
+        el.style.boxShadow = 'none';
+        el.style.backdropFilter = '';
+        el.style.webkitBackdropFilter = '';
+        el.style.filter = 'none';
+        el.style.transform = el.dataset.rotation && parseFloat(el.dataset.rotation) !== 0
+            ? `rotate(${el.dataset.rotation}deg)` : '';
+    }
+
     /**
-     * 5. Alternatif Tipografi Stilleri (Lüks Altın, Metalik Krom, Çift Kontur, Cyberpunk, 3D Gölge)
+     * 5. Alternatif Tipografi Stilleri (23 Stil: Dolgulu Gradyan, Desen, Kontur, Blok 3D, Şerit)
      */
     function applyTypographyStyle(styleKey, targetEl) {
-        const targets = _getNeonTargets(targetEl);
-        if (!targets.length) return;
+        let targets = _getNeonTargets(targetEl);
+        if (!targets.length) {
+            if (!targetEl && window.ThreeDEngine && typeof window.ThreeDEngine.isActive === 'function' && window.ThreeDEngine.isActive() && typeof window.ThreeDEngine.isSelected === 'function' && window.ThreeDEngine.isSelected()) {
+                const el3d = typeof window.ThreeDEngine.getActiveElement === 'function' ? window.ThreeDEngine.getActiveElement() : null;
+                if (el3d && (!el3d.elementType || el3d.elementType === 'text' || el3d.elementType === 'combo_pin' || el3d.elementType === 'combo_arrow')) {
+                    if (window.TextProTools && typeof window.TextProTools.apply2DStyleToActive3D === 'function') {
+                        window.TextProTools.apply2DStyleToActive3D(styleKey, TYPO_STYLE_DEFS[styleKey] || null);
+                        const grid3d = document.getElementById('tabFontTypoPresets');
+                        if (grid3d) {
+                            grid3d.querySelectorAll('.btn-action').forEach(b => {
+                                b.classList.toggle('active', b.dataset.style === styleKey);
+                            });
+                        }
+                        return;
+                    }
+                }
+            }
+            if (styleKey === 'clean') return;
+            if (typeof window.addCustomTextOnly === 'function') {
+                const spawned = window.addCustomTextOnly('SERBEST YAZI');
+                if (spawned) targets = [spawned];
+            }
+            if (!targets.length) return;
+        }
 
         // UI Butonunu aktif yap
         const grid = document.getElementById('tabFontTypoPresets');
         if (grid) {
             grid.querySelectorAll('.btn-action').forEach(b => {
-                if (b.dataset.style === styleKey) {
-                    b.classList.add('active');
-                } else {
-                    b.classList.remove('active');
-                }
+                b.classList.toggle('active', b.dataset.style === styleKey);
             });
         }
 
@@ -1153,7 +1443,8 @@
                 return;
             }
 
-            el.classList.remove('typo-gold', 'typo-chrome', 'typo-sticker', 'typo-cyberpunk', 'typo-shadow3d');
+            el.classList.remove(...ALL_TYPO_CLASSES);
+            _clearTypoInlineStyles(el);
 
             if (styleKey === 'clean') {
                 if (el.dataset.saberActive === 'true') {
@@ -1164,10 +1455,7 @@
                     }
                     el.classList.remove('neon-box-active', 'neon-text-active');
                 }
-                el.style.textShadow = 'none';
-                el.style.webkitTextStroke = '0px transparent';
                 el.style.color = el.dataset.storedTextColor || '#ffffff';
-                el.style.background = 'transparent';
                 return;
             }
 
@@ -1179,34 +1467,44 @@
                 }
             }
 
+            const def = TYPO_STYLE_DEFS[styleKey];
             el.classList.add('typo-' + styleKey);
             el.dataset.typographyStyle = styleKey;
+            if (!def) return;
 
-            if (styleKey === 'gold') {
-                el.style.color = '#fffbeb';
-                el.style.fontFamily = "'Montserrat', sans-serif";
-                el.style.fontWeight = '800';
-                el.style.textShadow = '0 0 12px rgba(251,191,36,0.95), 0 2px 5px rgba(180,83,9,0.9), 0 0 26px rgba(245,158,11,0.6)';
-            } else if (styleKey === 'chrome') {
-                el.style.color = '#f8fafc';
-                el.style.fontFamily = "'Space Grotesk', sans-serif";
-                el.style.fontWeight = '700';
-                el.style.textShadow = '0 1px 0 #cbd5e1, 0 2px 0 #94a3b8, 0 3px 0 #64748b, 0 5px 12px rgba(0,0,0,0.85)';
-            } else if (styleKey === 'sticker') {
-                el.style.color = '#fef08a';
-                el.style.fontFamily = "'Archivo Black', sans-serif";
-                el.style.fontWeight = '900';
-                el.style.textShadow = '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 5px 12px rgba(0,0,0,0.85)';
-            } else if (styleKey === 'cyberpunk') {
-                el.style.color = '#ff2a85';
-                el.style.fontFamily = "'Space Grotesk', sans-serif";
-                el.style.fontWeight = '800';
-                el.style.textShadow = '0 0 8px #ff2a85, 0 0 16px #ff2a85, 0 0 28px #00f0ff, 0 0 42px #00f0ff';
-            } else if (styleKey === 'shadow3d') {
-                el.style.color = '#ffffff';
-                el.style.fontFamily = "'Archivo Black', sans-serif";
-                el.style.fontWeight = '900';
-                el.style.textShadow = '1px 1px 0 #0f172a, 2px 2px 0 #0f172a, 3px 3px 0 #0f172a, 4px 4px 0 #0f172a, 5px 5px 0 #0f172a, 6px 6px 14px rgba(0,0,0,0.75)';
+            if (def.isFill) {
+                el.dataset.typoFill = 'true';
+            }
+            if (!el.style.fontFamily) {
+                el.style.fontFamily = (typeof window.currentFont !== 'undefined' && window.currentFont)
+                    ? window.currentFont
+                    : "'Archivo Black', sans-serif";
+            }
+            if (def.fontWeight && !el.style.fontWeight) el.style.fontWeight = def.fontWeight;
+            if (!def.isFill && def.color) {
+                el.style.color = def.color;
+                el.dataset.preWarpColor = def.color;
+            } else {
+                delete el.dataset.preWarpColor;
+            }
+            if (def.textShadow) {
+                el.style.textShadow = def.textShadow;
+                el.dataset.preWarpTextShadow = def.textShadow;
+            } else {
+                delete el.dataset.preWarpTextShadow;
+            }
+            if (def.webkitTextStroke) {
+                el.style.webkitTextStroke = def.webkitTextStroke;
+                el.dataset.preWarpStroke = def.webkitTextStroke;
+            } else {
+                delete el.dataset.preWarpStroke;
+            }
+            if (styleKey === 'skew-ribbon' || styleKey === 'frosted-pill') {
+                el.dataset.preWarpStyleKey = styleKey;
+            }
+
+            if (el.dataset.textWarpActive === 'true' && window.TextProTools && typeof window.TextProTools.refreshElement === 'function') {
+                window.TextProTools.refreshElement(el);
             }
         });
 
@@ -1220,6 +1518,225 @@
 
         if (typeof updateDrawHistory === 'function') updateDrawHistory();
     }
+
+    /**
+     * 5.1. 2D Metin Stili Kategori Filtresi
+     */
+    window.filterTypoPresets = function(cat) {
+        const tabs = document.getElementById('typoCatTabs');
+        const grid = document.getElementById('tabFontTypoPresets');
+        if (tabs) {
+            tabs.querySelectorAll('.typo-cat-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+        }
+        if (grid) {
+            grid.querySelectorAll('button[data-style]').forEach(btn => {
+                const c = btn.dataset.cat || 'temel';
+                const show = (cat === 'all') || (btn.dataset.style === 'clean') || (c === cat);
+                btn.style.display = show ? 'flex' : 'none';
+            });
+        }
+    };
+
+    /**
+     * 5.2. 4K Export Klonu İçin Harf İçi Gradyan/Desen Rasterleştirici (html2canvas Uyum Kalkanı)
+     */
+    window.rasterizeClippedTextForExport = function(origEl, clonedEl) {
+        try {
+            if (!origEl || !clonedEl) return;
+            const styleKey = origEl.dataset && origEl.dataset.typographyStyle;
+            const customMode = origEl.dataset && origEl.dataset.customFillMode;
+            const customDef = (customMode && customMode !== 'solid') ? {
+                isFill: true,
+                patternType: (customMode === 'striped' || customMode === 'halftone' || customMode === 'blueprint' || customMode === 'texture') ? customMode : null,
+                textureKey: origEl.dataset.customTextureKey || 'marble',
+                textureImage: origEl.dataset.customTextureImage || '',
+                c1: origEl.dataset.customFillC1 || '#fde047',
+                c2: origEl.dataset.customFillC2 || '#d97706',
+                color: origEl.dataset.customFillC1 || '#fde047',
+                stops: [[0, origEl.dataset.customFillC1 || '#fde047'], [1, origEl.dataset.customFillC2 || '#d97706']],
+                angle: parseFloat(origEl.dataset.customFillAngle) || 135,
+                strokeColor: origEl.dataset.customStrokeColor || '#0f172a',
+                strokeWidth: parseFloat(origEl.dataset.customStrokeWidth) || 0
+            } : null;
+            const def = customDef || (styleKey ? TYPO_STYLE_DEFS[styleKey] : null);
+            if (!def || !def.isFill) return;
+
+            const w = origEl.offsetWidth;
+            const h = origEl.offsetHeight;
+            if (!w || !h) return;
+
+            const comp = window.getComputedStyle(origEl);
+            const rawText = (origEl.innerText || origEl.textContent || '').trim();
+            if (!rawText) return;
+
+            const scale = 3;
+            const cvs = document.createElement('canvas');
+            cvs.width = Math.max(1, Math.round(w * scale));
+            cvs.height = Math.max(1, Math.round(h * scale));
+            const ctx = cvs.getContext('2d');
+            if (!ctx) return;
+
+            ctx.scale(scale, scale);
+
+            const fontSize = parseFloat(comp.fontSize) || 48;
+            const fontStyle = comp.fontStyle || 'normal';
+            const fontWeight = comp.fontWeight || def.fontWeight || '800';
+            const fontFamily = comp.fontFamily || def.fontFamily || 'sans-serif';
+            const padL = parseFloat(comp.paddingLeft) || 0;
+            const padR = parseFloat(comp.paddingRight) || 0;
+            const padT = parseFloat(comp.paddingTop) || 0;
+            const padB = parseFloat(comp.paddingBottom) || 0;
+            const textAlign = comp.textAlign || 'center';
+            let lineHeight = parseFloat(comp.lineHeight);
+            if (!Number.isFinite(lineHeight)) lineHeight = fontSize * 1.25;
+
+            ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${fontFamily}`;
+            ctx.textBaseline = 'middle';
+
+            let fillStyle = def.color || '#ffffff';
+            if (def.patternType === 'striped') {
+                const patCvs = document.createElement('canvas');
+                patCvs.width = 17; patCvs.height = 17;
+                const pCtx = patCvs.getContext('2d');
+                pCtx.fillStyle = def.c2 || '#0284c7';
+                pCtx.fillRect(0, 0, 17, 17);
+                pCtx.strokeStyle = def.c1 || '#ffffff';
+                pCtx.lineWidth = 6;
+                pCtx.beginPath();
+                pCtx.moveTo(-8, 17); pCtx.lineTo(17, -8);
+                pCtx.moveTo(0, 25); pCtx.lineTo(25, 0);
+                pCtx.stroke();
+                fillStyle = ctx.createPattern(patCvs, 'repeat') || fillStyle;
+            } else if (def.patternType === 'blueprint') {
+                const patCvs = document.createElement('canvas');
+                patCvs.width = 10; patCvs.height = 10;
+                const pCtx = patCvs.getContext('2d');
+                const g = pCtx.createLinearGradient(0, 0, 0, 10);
+                g.addColorStop(0, def.c1 || '#38bdf8');
+                g.addColorStop(1, def.c2 || '#0369a1');
+                pCtx.fillStyle = g;
+                pCtx.fillRect(0, 0, 10, 10);
+                pCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+                pCtx.lineWidth = 1;
+                pCtx.beginPath();
+                pCtx.moveTo(0, 0.5); pCtx.lineTo(10, 0.5);
+                pCtx.moveTo(0.5, 0); pCtx.lineTo(0.5, 10);
+                pCtx.stroke();
+                fillStyle = ctx.createPattern(patCvs, 'repeat') || fillStyle;
+            } else if (def.patternType === 'texture' && window.TextFillTextures) {
+                const texRes = window.TextFillTextures.resolveFillSource({
+                    textureKey: def.textureKey || 'marble',
+                    customImageDataUrl: def.textureImage || '',
+                    c1: def.c1,
+                    c2: def.c2
+                });
+                if (texRes && texRes.canvas) {
+                    if (texRes.isUploadedImage) {
+                        const fitCvs = document.createElement('canvas');
+                        fitCvs.width = Math.max(10, Math.round(w));
+                        fitCvs.height = Math.max(10, Math.round(h));
+                        const fCtx = fitCvs.getContext('2d');
+                        const ir = (texRes.canvas.width || 1) / (texRes.canvas.height || 1);
+                        const cr = fitCvs.width / fitCvs.height;
+                        let dw = fitCvs.width, dh = fitCvs.height, dx = 0, dy = 0;
+                        if (ir > cr) { dw = fitCvs.height * ir; dx = (fitCvs.width - dw) / 2; }
+                        else { dh = fitCvs.width / ir; dy = (fitCvs.height - dh) / 2; }
+                        fCtx.drawImage(texRes.canvas, dx, dy, dw, dh);
+                        fillStyle = ctx.createPattern(fitCvs, 'no-repeat') || fillStyle;
+                    } else {
+                        fillStyle = ctx.createPattern(texRes.canvas, 'repeat') || fillStyle;
+                    }
+                }
+            } else if (def.stops && def.stops.length) {
+                const angDeg = (def.angle !== undefined) ? def.angle : 180;
+                const rad = (angDeg - 90) * Math.PI / 180;
+                const cxG = w / 2, cyG = h / 2;
+                const rG = Math.hypot(w, h) / 2;
+                const grad = ctx.createLinearGradient(
+                    cxG - Math.cos(rad) * rG, cyG - Math.sin(rad) * rG,
+                    cxG + Math.cos(rad) * rG, cyG + Math.sin(rad) * rG
+                );
+                def.stops.forEach(([pos, col]) => grad.addColorStop(pos, col));
+                fillStyle = grad;
+            }
+
+            const lines = rawText.split(/\r?\n/);
+            const innerW = Math.max(10, w - padL - padR);
+            const innerH = Math.max(10, h - padT - padB);
+            const totalTextH = lines.length * lineHeight;
+            const startY = padT + (innerH - totalTextH) / 2 + lineHeight / 2;
+
+            let drawX = padL + innerW / 2;
+            ctx.textAlign = 'center';
+            if (textAlign === 'left' || textAlign === 'start') {
+                ctx.textAlign = 'left';
+                drawX = padL;
+            } else if (textAlign === 'right' || textAlign === 'end') {
+                ctx.textAlign = 'right';
+                drawX = w - padR;
+            }
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+            ctx.shadowBlur = 8;
+            ctx.shadowOffsetY = 3;
+            ctx.fillStyle = fillStyle;
+            lines.forEach((line, i) => {
+                const y = startY + i * lineHeight;
+                ctx.fillText(line, drawX, y);
+            });
+            ctx.restore();
+
+            if (def.patternType === 'halftone') {
+                const dotCvs = document.createElement('canvas');
+                dotCvs.width = 9; dotCvs.height = 9;
+                const dCtx = dotCvs.getContext('2d');
+                dCtx.fillStyle = '#fffbeb';
+                dCtx.beginPath();
+                dCtx.arc(4.5, 4.5, 1.8, 0, Math.PI * 2);
+                dCtx.fill();
+                const dotPat = ctx.createPattern(dotCvs, 'repeat');
+                if (dotPat) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'source-atop';
+                    ctx.fillStyle = dotPat;
+                    ctx.fillRect(0, 0, w, h);
+                    ctx.restore();
+                }
+            }
+
+            if (def.strokeColor && def.strokeWidth) {
+                ctx.strokeStyle = def.strokeColor;
+                ctx.lineWidth = def.strokeWidth;
+                lines.forEach((line, i) => {
+                    ctx.strokeText(line, drawX, startY + i * lineHeight);
+                });
+            }
+
+            const img = clonedEl.ownerDocument.createElement('img');
+            img.src = cvs.toDataURL('image/png');
+            img.style.width = w + 'px';
+            img.style.height = h + 'px';
+            img.style.display = 'block';
+            img.style.pointerEvents = 'none';
+
+            clonedEl.classList.remove(...ALL_TYPO_CLASSES);
+            clonedEl.removeAttribute('data-typo-fill');
+            clonedEl.style.webkitBackgroundClip = 'border-box';
+            clonedEl.style.backgroundClip = 'border-box';
+            clonedEl.style.webkitTextFillColor = 'initial';
+            clonedEl.style.backgroundImage = 'none';
+            clonedEl.style.backgroundColor = 'transparent';
+            clonedEl.style.padding = '0px';
+            clonedEl.style.width = w + 'px';
+            clonedEl.style.height = h + 'px';
+            clonedEl.style.filter = 'none';
+            clonedEl.innerHTML = '';
+            clonedEl.appendChild(img);
+        } catch(err) {
+            console.warn('rasterizeClippedTextForExport fallback:', err);
+        }
+    };
 
     /**
      * 6. UI Senkronizasyonu
@@ -1371,7 +1888,7 @@
             const typoSec = document.getElementById('sectionTypoPresets');
             if (typoSec) typoSec.style.display = 'block';
             const advDetails = document.getElementById('detailsAdvancedTextSettings');
-            if (advDetails && !el.dataset.saberActive) advDetails.open = true;
+            if (advDetails && el.dataset.saberActive) advDetails.open = false;
 
             if (boxGroup) boxGroup.style.display = 'none';
             if (saberBoxRow) saberBoxRow.style.display = 'none';

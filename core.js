@@ -142,7 +142,7 @@ function autoAdjustFormat(imgW, imgH) {
         if (opt) opt.textContent = newLabel;
         exportSelect.value = 'Orijinal Görsel Boyutu';
     }
-    window.userHasManuallyChangedFormat = true;
+    // Orijinal görsel boyutu otomatik uyarlandığında manuel format kilidi atanmaz
     if (typeof window.updateExportScaleDisplay === 'function') window.updateExportScaleDisplay();
 }
 
@@ -164,8 +164,7 @@ function getBgMetrics(panelW, panelH, imgW, imgH, zoom, posX, posY) {
 
 
 
-const _savedFont = (typeof localStorage !== 'undefined') ? localStorage.getItem('emlakstudiom_currentFont') : null;
-let currentFont = (_savedFont && !_savedFont.includes('Playfair')) ? _savedFont : "'Archivo Black',sans-serif";
+let currentFont = "'Archivo Black',sans-serif";
 if (typeof window !== 'undefined') window.currentFont = currentFont;
 let batchFiles=[];
 

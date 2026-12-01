@@ -385,7 +385,7 @@ window.clearBgImage = function() {
 
     if ($('imageInput')) $('imageInput').value = '';
     if ($('clearBgBtn')) $('clearBgBtn').style.display = 'none';
-    if (document.getElementById('bgUploadBtnText')) document.getElementById('bgUploadBtnText').innerText = 'Fotoğraf Seç / Yükle';
+    if (document.getElementById('bgUploadBtnText')) document.getElementById('bgUploadBtnText').innerText = 'Fotoğraf Seç';
 
     if (typeof isCanvaMode !== 'undefined' && isCanvaMode) {
         if (typeof refreshActiveCanvaTemplate === 'function') refreshActiveCanvaTemplate();
@@ -405,7 +405,7 @@ window.syncLogoUI = function(logoUrl) {
     // 1. Sol panel Araçlar sekmesindeki buton metni
     const mainBtnText = document.getElementById('logoUploadBtnText');
     if (mainBtnText) {
-        mainBtnText.innerText = isCustom ? 'Logo Değiştir' : 'Firma Logosu Seç';
+        mainBtnText.innerText = isCustom ? 'Değiştir' : 'Logo Seç';
     }
     
     // 2. Sol panel Araçlar sekmesindeki sil butonu
@@ -417,7 +417,7 @@ window.syncLogoUI = function(logoUrl) {
     // 3. Staging Havuz paneli buton metni
     const stagingBtnText = document.getElementById('stagingLogoUploadBtnText');
     if (stagingBtnText) {
-        stagingBtnText.innerText = isCustom ? 'Logo Değiştir' : 'Firma Logosu Seç';
+        stagingBtnText.innerText = isCustom ? 'Değiştir' : 'Logo Seç';
     }
     
     // 4. Staging Havuz paneli sil butonu
@@ -655,7 +655,7 @@ window.clearLogoImage = function() {
         window.syncLogoUI(null);
     } else {
         if ($('clearLogoBtn')) $('clearLogoBtn').style.display = 'none';
-        if (document.getElementById('logoUploadBtnText')) document.getElementById('logoUploadBtnText').innerText = 'Firma Logosu Seç';
+        if (document.getElementById('logoUploadBtnText')) document.getElementById('logoUploadBtnText').innerText = 'Logo Seç';
     }
     if (typeof deselectAll === 'function') deselectAll();
     if (typeof window.renderLayers === 'function') window.renderLayers();
@@ -714,10 +714,9 @@ function applyFinalProjectImage(img, finalDataUrl, finalW, finalH) {
 
         const curFormatName = (document.getElementById('exportFormat') || document.getElementById('previewFormat') || {}).value;
         const hasExplicitFormat = !!(window.userHasManuallyChangedFormat || (curFormatName && curFormatName !== 'Orijinal Görsel Boyutu'));
-        const isSwitchingPhoto = !!(window._isApplyingToCanvas || window.isRestoringState);
 
-        // 1. Tuval formatını görselin orijinal ölçülerine uyarla (Yalnızca ilk yüklemede ve kullanıcı manuel format seçmemişse)
-        if (!hasExplicitFormat && !isSwitchingPhoto && typeof autoAdjustFormat === 'function' && !window.isCanvaMode) {
+        // 1. Tuval formatını görselin orijinal ölçülerine uyarla (Orijinal boyut aktifse veya kullanıcı manuel format seçmemişse)
+        if (!window.isRestoringState && !window.isCanvaMode && (!hasExplicitFormat || curFormatName === 'Orijinal Görsel Boyutu') && typeof autoAdjustFormat === 'function') {
             autoAdjustFormat(uploadedImgW, uploadedImgH);
         }
 
@@ -854,9 +853,20 @@ function applyFinalProjectImage(img, finalDataUrl, finalW, finalH) {
                 photoLayerEl.style.display = 'block';
                 photoLayerEl.style.visibility = 'visible';
                 photoLayerEl.style.opacity = '1';
-                delete photoLayerEl.dataset.zpScale;
-                delete photoLayerEl.dataset.zpX;
-                delete photoLayerEl.dataset.zpY;
+                photoLayerEl.dataset.zpScale = '1';
+                photoLayerEl.dataset.zpX = '0';
+                photoLayerEl.dataset.zpY = '0';
+                photoLayerEl.dataset.sX = '50';
+                photoLayerEl.dataset.sY = '50';
+                const zCtrl = document.getElementById('photoZoomCtrl');
+                const xCtrl = document.getElementById('photoXCtrl');
+                const yCtrl = document.getElementById('photoYCtrl');
+                if (zCtrl) { zCtrl.value = 100; const zv = document.getElementById('photoZoomVal'); if (zv) zv.textContent = '100%'; }
+                if (xCtrl) { xCtrl.value = 50; const xv = document.getElementById('photoXVal'); if (xv) xv.textContent = '50%'; }
+                if (yCtrl) { yCtrl.value = 50; const yv = document.getElementById('photoYVal'); if (yv) yv.textContent = '50%'; }
+                if (!window.isRestoringState && typeof window.resetCanvasZoom === 'function') {
+                    window.resetCanvasZoom(false);
+                }
                 const inner = photoLayerEl.querySelector('.photo-inner-zoom');
                 if (inner) {
                     inner.style.backgroundImage = `url('${finalDataUrl}')`;
@@ -876,7 +886,7 @@ function applyFinalProjectImage(img, finalDataUrl, finalW, finalH) {
         }
 
         if ($('clearBgBtn')) $('clearBgBtn').style.display = 'flex';
-        if (document.getElementById('bgUploadBtnText')) document.getElementById('bgUploadBtnText').innerText = 'Fotoğrafı Değiştir';
+        if (document.getElementById('bgUploadBtnText')) document.getElementById('bgUploadBtnText').innerText = 'Değiştir';
 
         if (typeof window.updatePhotoLockState === 'function') {
             window.updatePhotoLockState(true);
@@ -1271,10 +1281,12 @@ function bindInputs(){
         }
 
         // Eğer görsel doğrudan panodan (Ctrl+V) veya dış çağrıdan geldiyse ve henüz havuzda yoksa havuza da kaydet
-        if (window.PhotoStagingArchive && typeof window.PhotoStagingArchive.addItem === 'function' && !window._isApplyingToCanvas) {
+        if (window.PhotoStagingArchive && typeof window.PhotoStagingArchive.addItem === 'function' && !window._isApplyingToCanvas && !window._skipStagingAutoAdd) {
             const exists = window.PhotoStagingArchive.items && window.PhotoStagingArchive.items.some(it => it.dataUrl === dataUrl);
             if (!exists) {
                 window.PhotoStagingArchive.createThumbnailAsync(dataUrl, 480).then(thumbUrl => {
+                    const alreadyAdded = window.PhotoStagingArchive.items && window.PhotoStagingArchive.items.some(it => it.dataUrl === dataUrl);
+                    if (alreadyAdded) return;
                     window.PhotoStagingArchive.addItem({
                         id: 'photo_' + Date.now(),
                         key: 'local_file',
@@ -2420,7 +2432,16 @@ window.resetEntireWorkspace = function() {
                 const aiText = document.getElementById('aiText');
                 if (aiText) aiText.value = '';
 
-                // 9. Zoom ve pan sıfırla
+                // 9. Zoom, pan ve format kadraj hafızasını sıfırla
+                window._formatFramingState = {};
+                window.userHasManuallyChangedFormat = false;
+                window.photoFitMode = 'cover';
+                const pz = document.getElementById('photoZoomCtrl');
+                const px = document.getElementById('photoXCtrl');
+                const py = document.getElementById('photoYCtrl');
+                if (pz) { pz.value = 100; const zv = document.getElementById('photoZoomVal'); if (zv) zv.textContent = '100%'; }
+                if (px) { px.value = 50; const xv = document.getElementById('photoXVal'); if (xv) xv.textContent = '50%'; }
+                if (py) { py.value = 50; const yv = document.getElementById('photoYVal'); if (yv) yv.textContent = '50%'; }
                 if (typeof resetCanvasZoomAndPan === 'function') resetCanvasZoomAndPan();
                 if (typeof window.fitCanvasToScreen === 'function') window.fitCanvasToScreen();
 

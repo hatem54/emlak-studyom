@@ -389,7 +389,7 @@
                     <button class="btn btn-purple" onclick="makeAllUsersPro()" style="padding:6px 14px; font-size:12px; height:36px; display:inline-flex; align-items:center; gap:6px;">
                         <i class="fa-solid fa-bolt"></i> Demoları Pro Yap
                     </button>
-                    <input type="text" id="userSearchInput" class="search-input" placeholder="İsim veya e-posta ara..." oninput="filterUsersTable()">
+                    <input type="search" id="userSearchInput" name="admin_user_filter" class="search-input" placeholder="İsim veya e-posta ara..." autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly');" oninput="filterUsersTable()">
                     <select id="userFilterPlan" class="search-input" style="width:130px;" onchange="filterUsersTable()">
                         <option value="all">Tüm Kullanıcılar</option>
                         <option value="pro">Sadece Pro</option>
@@ -654,6 +654,8 @@
                 document.getElementById('statPro').textContent = proCount;
                 document.getElementById('statDemo').textContent = demoCount;
 
+                const searchEl = document.getElementById('userSearchInput');
+                if (searchEl && searchEl.value) searchEl.value = '';
                 renderUsersTable(ALL_USERS);
 
             } catch (e) {

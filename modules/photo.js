@@ -97,17 +97,25 @@ function enablePhotoDrag(el){
 }
 
 function applyPhotoPos(){
-    const zoom=parseFloat($('photoZoomCtrl').value);
-    const x=parseFloat($('photoXCtrl').value);
-    const y=parseFloat($('photoYCtrl').value);
+    const plEl = (typeof photoLayer !== 'undefined' && photoLayer) ? photoLayer : document.getElementById('photo-layer');
+    if (!plEl) return;
+    const zEl = document.getElementById('photoZoomCtrl');
+    const xEl = document.getElementById('photoXCtrl');
+    const yEl = document.getElementById('photoYCtrl');
+    const zoom = zEl ? (parseFloat(zEl.value) || 100) : 100;
+    const x = xEl ? (parseFloat(xEl.value) || 50) : 50;
+    const y = yEl ? (parseFloat(yEl.value) || 50) : 50;
     
-    $('photoZoomVal').textContent=zoom+'%';
-    $('photoXVal').textContent=x+'%';
-    $('photoYVal').textContent=y+'%';
+    const zVal = document.getElementById('photoZoomVal');
+    const xVal = document.getElementById('photoXVal');
+    const yVal = document.getElementById('photoYVal');
+    if (zVal) zVal.textContent = zoom + '%';
+    if (xVal) xVal.textContent = x + '%';
+    if (yVal) yVal.textContent = y + '%';
     
     // YENİ: Çizim kaymasını önlemek için matematiksel olarak birebir aynı piksel hesabı
-    let pW = photoLayer.offsetWidth;
-    let pH = photoLayer.offsetHeight;
+    let pW = plEl.offsetWidth;
+    let pH = plEl.offsetHeight;
     if (typeof canvasEl !== 'undefined' && canvasEl) {
         pW = parseFloat(canvasEl.style.width) || pW || 1920;
         pH = parseFloat(canvasEl.style.height) || pH || 1080;
@@ -124,15 +132,23 @@ function applyPhotoPos(){
         imgH = parseFloat(photoLayer.dataset.naturalH) || imgH;
     }
     
-    const isContain = (window.photoFitMode === 'contain');
-    const baseScale = isContain ? Math.min(pW / imgW, pH / imgH) : Math.max(pW / imgW, pH / imgH);
-    let coverScale = (zoom !== 100) ? (baseScale * (zoom / 100)) : baseScale;
-    
-    let renderedW = imgW * coverScale;
-    let renderedH = imgH * coverScale;
-    
-    let offsetX = (pW - renderedW) * (x / 100);
-    let offsetY = (pH - renderedH) * (y / 100);
+    const fitMode = window.photoFitMode || 'cover';
+    const isContain = (fitMode === 'contain');
+    const isStretch = (fitMode === 'stretch');
+    let renderedW, renderedH, offsetX, offsetY;
+    if (isStretch) {
+        renderedW = pW * (zoom / 100);
+        renderedH = pH * (zoom / 100);
+        offsetX = (pW - renderedW) * (x / 100);
+        offsetY = (pH - renderedH) * (y / 100);
+    } else {
+        const baseScale = isContain ? Math.min(pW / imgW, pH / imgH) : Math.max(pW / imgW, pH / imgH);
+        let coverScale = (zoom !== 100) ? (baseScale * (zoom / 100)) : baseScale;
+        renderedW = imgW * coverScale;
+        renderedH = imgH * coverScale;
+        offsetX = (pW - renderedW) * (x / 100);
+        offsetY = (pH - renderedH) * (y / 100);
+    }
     
     const sizeStr = renderedW + 'px ' + renderedH + 'px';
     const posStr = offsetX + 'px ' + offsetY + 'px';
@@ -148,7 +164,8 @@ function applyPhotoPos(){
         photoLayer.style.setProperty('display', 'none', 'important');
         photoLayer.style.opacity = '0';
     } else {
-        photoLayer.style.display = 'block';
+        photoLayer.style.setProperty('display', 'block', 'important');
+        photoLayer.style.visibility = 'visible';
         photoLayer.style.opacity = '1';
     }
 
@@ -156,7 +173,7 @@ function applyPhotoPos(){
         if (p.closest('#canva-render-layer') || isCanva) {
             const x = document.getElementById('photoXCtrl') ? document.getElementById('photoXCtrl').value : 50;
             const y = document.getElementById('photoYCtrl') ? document.getElementById('photoYCtrl').value : 50;
-            p.style.backgroundSize = isContain ? 'contain' : 'cover';
+            p.style.backgroundSize = isStretch ? '100% 100%' : (isContain ? 'contain' : 'cover');
             p.style.backgroundPosition = x + '% ' + y + '%';
             p.style.backgroundRepeat = 'no-repeat';
             p.style.backgroundColor = 'transparent';
@@ -701,6 +718,10 @@ function _preparePhoto(el){
     if (!el.dataset.zpY) el.dataset.zpY = 0;
     
     el.style.overflow = 'hidden';
+    el.style.isolation = 'isolate';
+    if (el.classList && el.classList.contains('photo-panel') && !el.style.zIndex) {
+        el.style.zIndex = '0';
+    }
     
     let renderCanvas = el.querySelector('.photo-render-canvas');
     if (!renderCanvas) {
@@ -714,7 +735,7 @@ function _preparePhoto(el){
     if (!inner) {
         inner = document.createElement('div');
         inner.className = 'photo-inner-zoom';
-        inner.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;background-size:cover;background-position:center;background-repeat:no-repeat;transform-origin:center center;transition:none;pointer-events:none;opacity:0;z-index:0;';
+        inner.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;background-size:cover;background-position:center;background-repeat:no-repeat;transform-origin:center center;transition:none;pointer-events:none;opacity:1;z-index:0;';
         el.appendChild(inner);
     }
     
@@ -723,12 +744,14 @@ function _preparePhoto(el){
         inner.style.backgroundImage = bg;
         el.dataset.savedBg = bg;
         el.style.backgroundImage = 'none';
+    } else if (el.dataset.savedBg && el.dataset.savedBg !== 'none') {
+        inner.style.backgroundImage = el.dataset.savedBg;
+        el.style.backgroundImage = 'none';
+    } else if (inner.style.backgroundImage && inner.style.backgroundImage !== 'none') {
+        el.dataset.savedBg = inner.style.backgroundImage;
     } else if (typeof uploadedImgUrl !== 'undefined' && uploadedImgUrl) {
         inner.style.backgroundImage = "url('" + uploadedImgUrl + "')";
         el.dataset.savedBg = "url('" + uploadedImgUrl + "')";
-        el.style.backgroundImage = 'none';
-    } else if (el.dataset.savedBg) {
-        inner.style.backgroundImage = el.dataset.savedBg;
         el.style.backgroundImage = 'none';
     }
     
@@ -744,6 +767,18 @@ function _applyPhotoTransform(el, options = {}){
         inner = el.querySelector('.photo-inner-zoom');
         canvas = el.querySelector('.photo-render-canvas');
         if(!inner) return;
+    }
+
+    // Dışarıdan yeni backgroundImage atanmışsa (şablon veya format değişiminde) inner + savedBg ile eşitle
+    if (el.style.backgroundImage && el.style.backgroundImage !== 'none' && !el.style.backgroundImage.includes('url("")')) {
+        inner.style.backgroundImage = el.style.backgroundImage;
+        el.dataset.savedBg = el.style.backgroundImage;
+        el.style.backgroundImage = 'none';
+    } else if ((!inner.style.backgroundImage || inner.style.backgroundImage === 'none') && el.dataset.savedBg && el.dataset.savedBg !== 'none') {
+        inner.style.backgroundImage = el.dataset.savedBg;
+    } else if ((!inner.style.backgroundImage || inner.style.backgroundImage === 'none') && el.dataset.defaultTplBg && !(typeof isCanvaMode !== 'undefined' && isCanvaMode)) {
+        inner.style.backgroundImage = "url('" + el.dataset.defaultTplBg + "')";
+        el.dataset.savedBg = inner.style.backgroundImage;
     }
     
     var s = parseFloat(el.dataset.zpScale) || 1;
@@ -814,6 +849,10 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
     if ((!rawBg || rawBg === 'none') && typeof uploadedImgUrl !== 'undefined' && uploadedImgUrl) {
         rawBg = "url('" + uploadedImgUrl + "')";
         inner.style.backgroundImage = rawBg;
+    } else if ((!rawBg || rawBg === 'none') && el.id === 'photo-layer' && el.dataset.defaultTplBg) {
+        rawBg = "url('" + el.dataset.defaultTplBg + "')";
+        inner.style.backgroundImage = rawBg;
+        el.dataset.savedBg = rawBg;
     }
     
     let imgUrl = rawBg.replace(/^url\(["']?/, '').replace(/["']?\)$/, '');
@@ -823,27 +862,47 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
         return;
     }
     
+    window._nativeImgMap = window._nativeImgMap || new Map();
     if (!el._nativeImg || el._nativeImgSrc !== imgUrl) {
-        if (window._globalNativeImgSrc === imgUrl && window._globalNativeImg && window._globalNativeImg.complete && window._globalNativeImg.naturalWidth > 0) {
+        const mappedImg = window._nativeImgMap.get(imgUrl);
+        if (mappedImg && mappedImg.complete && mappedImg.naturalWidth > 0) {
+            el._nativeImg = mappedImg;
+            el._nativeImgSrc = imgUrl;
+        } else if (window._globalNativeImgSrc === imgUrl && window._globalNativeImg && window._globalNativeImg.complete && window._globalNativeImg.naturalWidth > 0) {
             el._nativeImg = window._globalNativeImg;
             el._nativeImgSrc = imgUrl;
         } else {
+            // Görsel yüklenirken CSS arka planını görünür tut ki 9:16 geçişlerinde tuval boş kalmasın
+            inner.style.opacity = '1';
             let img = new Image();
             if (imgUrl.startsWith('http')) img.crossOrigin = 'anonymous';
             img.onload = () => {
+                window._nativeImgMap.set(imgUrl, img);
                 window._globalNativeImg = img;
                 window._globalNativeImgSrc = imgUrl;
                 el._nativeImg = img;
                 el._nativeImgSrc = imgUrl;
-                _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, sliderY);
+                if (el.isConnected) {
+                    _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, sliderY);
+                }
             };
             img.src = imgUrl;
-            return;
+            if (img.complete && img.naturalWidth > 0) {
+                window._nativeImgMap.set(imgUrl, img);
+                window._globalNativeImg = img;
+                window._globalNativeImgSrc = imgUrl;
+                el._nativeImg = img;
+                el._nativeImgSrc = imgUrl;
+            } else {
+                return;
+            }
         }
     }
     
     let img = el._nativeImg;
-    if (!img || img.width === 0) return;
+    if (!img) return;
+    if (img.tagName === 'IMG' && (!img.complete || (img.naturalWidth || 0) <= 0)) return;
+    if ((img.naturalWidth || img.width || 0) <= 0 || (img.naturalHeight || img.height || 0) <= 0) return;
     
     let cContainer = document.getElementById('canvas-container');
     let cW = cContainer ? (parseInt(cContainer.style.width) || cContainer.offsetWidth || 1920) : 1920;
@@ -857,8 +916,9 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
     let activeScale = parseFloat(scale) || 1;
     let baseResMul = window.exportingScale ? window.exportingScale : 1.5;
     
-    let natW = (el && el.dataset.naturalW) ? parseFloat(el.dataset.naturalW) : (window.uploadedImgW || img.naturalWidth || img.width || 1920);
-    let natH = (el && el.dataset.naturalH) ? parseFloat(el.dataset.naturalH) : (window.uploadedImgH || img.naturalHeight || img.height || 1080);
+    const isMainPhotoLayer = (el && el.id === 'photo-layer');
+    let natW = (el && el.dataset.naturalW) ? parseFloat(el.dataset.naturalW) : (isMainPhotoLayer ? (window.uploadedImgW || img.naturalWidth || img.width || 1920) : (img.naturalWidth || img.width || window.uploadedImgW || 1920));
+    let natH = (el && el.dataset.naturalH) ? parseFloat(el.dataset.naturalH) : (isMainPhotoLayer ? (window.uploadedImgH || img.naturalHeight || img.height || 1080) : (img.naturalHeight || img.height || window.uploadedImgH || 1080));
     if (!natW || natW <= 0) natW = 1920;
     if (!natH || natH <= 0) natH = 1080;
 
@@ -877,8 +937,8 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
     
     const HIGH_RES_MUL = baseResMul;
     
-    let finalW = Math.round(boxW * HIGH_RES_MUL);
-    let finalH = Math.round(boxH * HIGH_RES_MUL);
+    let finalW = Math.max(1, Math.round(boxW * HIGH_RES_MUL));
+    let finalH = Math.max(1, Math.round(boxH * HIGH_RES_MUL));
     
     // Güvenlik: Mobil tarayıcılarda (özellikle iOS Safari) canvas alan limiti 16.7 Milyon pikseldir.
     // Ancak RAM yetersizliğinde 6MP-12MP bile yarıda kesilebiliyor (GPU silent truncation).
@@ -888,8 +948,8 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
     
     if ((finalW * finalH) > MAX_AREA) {
         const reductionRatio = Math.sqrt(MAX_AREA / (finalW * finalH));
-        finalW = Math.round(finalW * reductionRatio);
-        finalH = Math.round(finalH * reductionRatio);
+        finalW = Math.max(1, Math.round(finalW * reductionRatio));
+        finalH = Math.max(1, Math.round(finalH * reductionRatio));
     }
     
     if (canvas.width !== finalW || canvas.height !== finalH) {
@@ -900,14 +960,20 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
     }
     
     let ctx = canvas.getContext('2d');
+    if (!ctx || canvas.width <= 0 || canvas.height <= 0) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
     let imgRatio = natW / natH;
     let boxRatio = canvas.width / canvas.height;
-    const isContain = (window.photoFitMode === 'contain');
+    const fitMode = window.photoFitMode || 'cover';
+    const isContain = (fitMode === 'contain');
+    const isStretch = (fitMode === 'stretch');
     
     let drawW, drawH;
-    if (isContain) {
+    if (isStretch) {
+        drawW = canvas.width;
+        drawH = canvas.height;
+    } else if (isContain) {
         if (imgRatio > boxRatio) {
             drawW = canvas.width;
             drawH = Math.round(canvas.width / imgRatio);
@@ -970,8 +1036,14 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
                 }
             }
         }
-        ctx.drawImage(drawSourceImg, baseX, baseY, drawW, drawH);
-        imageDrawn = true;
+        try {
+            if (drawSourceImg && (drawSourceImg.naturalWidth || drawSourceImg.width || 0) > 0 && drawW > 0 && drawH > 0) {
+                ctx.drawImage(drawSourceImg, baseX, baseY, drawW, drawH);
+                imageDrawn = true;
+            }
+        } catch (drawErr) {
+            console.warn('Öncesi/Sonrası görsel çizim uyarısı:', drawErr);
+        }
     } else if (window.WebGLPhotoEngine && !window.WebGLPhotoEngine.initialized && !window._warnedWebGLUninit) {
         window._warnedWebGLUninit = true;
         console.error('WebGLPhotoEngine aktif değil (initialized=false), fotoğraf/maske filtreleri 2D yedekte uygulanmıyor.');
@@ -984,8 +1056,14 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
         if (!hasFilters) {
             // ⚡ SIFIR GECİKME: Hiçbir filtre aktif değilken doğrudan donanım hızlandırmalı GPU blit (0.2ms, 120 FPS akıcı!)
             ctx.filter = 'none';
-            ctx.drawImage(img, baseX, baseY, drawW, drawH);
-            imageDrawn = true;
+            try {
+                if (drawW > 0 && drawH > 0) {
+                    ctx.drawImage(img, baseX, baseY, drawW, drawH);
+                    imageDrawn = true;
+                }
+            } catch (drawErr) {
+                console.warn('Doğrudan görsel çizim uyarısı:', drawErr);
+            }
         } else {
             // ⚡ FİLTRELER AKTİFKEN: Sadece filtreler değiştiğinde WebGL render et;
             // Fotoğrafı taşırken (pan/zoom) her karede WebGL render çalıştırma, önbellekten çiz (0.2ms)!
@@ -993,8 +1071,8 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
                 const imgKey = (img && img.src) ? img.src : '';
                 if (window._photoFilterDirty || !el._cachedGlCanvas || el._cachedGlSrc !== imgKey || el._cachedGlCanvas.width !== drawW || el._cachedGlCanvas.height !== drawH) {
                     window.WebGLPhotoEngine.uploadImage(img);
-                    const glCanvas = window.WebGLPhotoEngine.render(drawW, drawH, opts);
-                    if (glCanvas) {
+                    const glCanvas = (drawW > 0 && drawH > 0) ? window.WebGLPhotoEngine.render(drawW, drawH, opts) : null;
+                    if (glCanvas && glCanvas.width > 0 && glCanvas.height > 0) {
                         if (!el._cachedGlCanvas) {
                             el._cachedGlCanvas = document.createElement('canvas');
                         }
@@ -1015,7 +1093,7 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
                         window._photoFilterDirty = false;
                     }
                 }
-                if (el._cachedGlCanvas) {
+                if (el._cachedGlCanvas && el._cachedGlCanvas.width > 0 && el._cachedGlCanvas.height > 0 && drawW > 0 && drawH > 0) {
                     ctx.drawImage(el._cachedGlCanvas, baseX, baseY, drawW, drawH);
                     imageDrawn = true;
                 }
@@ -1031,7 +1109,17 @@ function _drawToNativeCanvas(el, inner, canvas, scale, panX, panY, sliderX, slid
         if (filter && filter !== 'none' && window.isExportingNow) {
             ctx.filter = filter;
         }
-        ctx.drawImage(img, baseX, baseY, drawW, drawH);
+        try {
+            if ((img.naturalWidth || img.width || 0) > 0 && drawW > 0 && drawH > 0) {
+                ctx.drawImage(img, baseX, baseY, drawW, drawH);
+                imageDrawn = true;
+            }
+        } catch (fallbackDrawErr) {
+            console.warn('2D fallback drawImage uyarısı:', fallbackDrawErr);
+        }
+    }
+    if (imageDrawn) {
+        inner.style.opacity = '0';
     }
     ctx.restore();
 }
@@ -1045,7 +1133,10 @@ document.addEventListener('DOMContentLoaded', () => {
         new MutationObserver((mutations) => {
             let shouldUpdate = false;
             mutations.forEach(m => {
-                if (m.addedNodes.length > 0) shouldUpdate = true;
+                if (m.addedNodes.length > 0) {
+                    const hasNonHandle = Array.from(m.addedNodes).some(n => !(n && n.classList && n.classList.contains('text-handle')));
+                    if (hasNonHandle) shouldUpdate = true;
+                }
             });
             if (shouldUpdate) {
                 // Microtask seviyesinde anında çalıştır, böylece tarayıcı henüz ekranı çizmeden filtre uygulanır (sıfır gecikme/flicker)

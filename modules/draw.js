@@ -16,7 +16,10 @@ function getDrawContainer() {
 }
 window.getDrawContainer = getDrawContainer;
 
+let _activeDrawExportScale = 1;
+
 function applyGlowAndStroke(ctx, p) {
+    const blurMul = Math.max(0.5, _activeDrawExportScale || 1);
     const isNeon = !!(p && (p.saber || p.hasSaber));
     if (isNeon) {
         ctx.save();
@@ -45,27 +48,27 @@ function applyGlowAndStroke(ctx, p) {
 
         // 1. Kademe: Geniş Zemin Yayılımı (Volumetric Ground Spill)
         ctx.shadowColor = glowColor;
-        ctx.shadowBlur = glowSize * 2.2;
+        ctx.shadowBlur = glowSize * 2.2 * blurMul;
         ctx.strokeStyle = glowColor;
         ctx.lineWidth = origW + 12;
         ctx.globalAlpha = 0.35 * op;
         ctx.stroke();
 
         // 2. Kademe: Dış Atmosferik Neon Halesi (Outer Aura)
-        ctx.shadowBlur = glowSize * 1.2;
+        ctx.shadowBlur = glowSize * 1.2 * blurMul;
         ctx.lineWidth = origW + 6;
         ctx.globalAlpha = 0.65 * op;
         ctx.stroke();
 
         // 3. Kademe: Yoğun İç Korona (Inner Corona)
-        ctx.shadowBlur = glowSize * 0.4;
+        ctx.shadowBlur = glowSize * 0.4 * blurMul;
         ctx.lineWidth = origW + 2;
         ctx.globalAlpha = 0.9 * op;
         ctx.stroke();
 
         // 4. Kademe: Akkor Beyaz Çekirdek (Hot White Core Tube)
         ctx.shadowColor = '#FFFFFF';
-        ctx.shadowBlur = 4;
+        ctx.shadowBlur = 4 * blurMul;
         ctx.strokeStyle = coreColor;
         ctx.lineWidth = coreW;
         ctx.globalAlpha = 1.0 * op;
@@ -74,7 +77,7 @@ function applyGlowAndStroke(ctx, p) {
         ctx.restore();
     } else {
         if (p.glow > 0) {
-            ctx.shadowBlur = p.glow;
+            ctx.shadowBlur = p.glow * blurMul;
             ctx.shadowColor = p.color;
         } else {
             ctx.shadowBlur = 0;
@@ -89,6 +92,7 @@ function applyGlowAndStroke(ctx, p) {
 
 function applyPathFill(ctx, p, isNeon) {
     if (!(p.fillOpacity > 0)) return;
+    const blurMul = Math.max(0.5, _activeDrawExportScale || 1);
     ctx.save();
     if (isNeon) {
         ctx.globalCompositeOperation = 'screen';
@@ -97,7 +101,7 @@ function applyPathFill(ctx, p, isNeon) {
         ctx.fillStyle = fColor;
         ctx.globalAlpha = fOp;
         ctx.shadowColor = fColor;
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = 10 * blurMul;
         ctx.fill();
         ctx.shadowBlur = 0;
         ctx.shadowColor = 'transparent';
@@ -105,7 +109,7 @@ function applyPathFill(ctx, p, isNeon) {
         ctx.fillStyle = p.fillColor || '#ef4444';
         ctx.globalAlpha = p.fillOpacity;
         if (p.fillGlow > 0) {
-            ctx.shadowBlur = p.fillGlow;
+            ctx.shadowBlur = p.fillGlow * blurMul;
             ctx.shadowColor = p.fillColor;
         } else {
             ctx.shadowBlur = 0;
@@ -157,7 +161,7 @@ function drawSinglePath(p, options = {}){
         if (p.el && p.el.style) {
             p.el.style.display = 'none';
         }
-        if (p.saberRef) {
+        if (!options.isExporting && p.saberRef) {
             if (window.SaberEngine && typeof window.SaberEngine.setSaberVisibility === 'function') {
                 window.SaberEngine.setSaberVisibility(p.saberRef, false);
             } else {
@@ -173,7 +177,7 @@ function drawSinglePath(p, options = {}){
     if (p.el && p.el.style && p.el.style.display === 'none') {
         p.el.style.display = '';
     }
-    if (p.saberRef) {
+    if (!options.isExporting && p.saberRef) {
         if (window.SaberEngine && typeof window.SaberEngine.setSaberVisibility === 'function') {
             window.SaberEngine.setSaberVisibility(p.saberRef, true);
         } else {
@@ -213,47 +217,53 @@ function drawSinglePath(p, options = {}){
         drawCtx.translate(tParams.dx, tParams.dy);
         drawCtx.scale(tParams.scale, tParams.scale);
         
-        if (p.el && p.el.dataset && p.el.dataset.baseLeft !== undefined && !p.el.classList.contains('dragging')) {
-            const baseL = parseFloat(p.el.dataset.baseLeft);
-            const baseT = parseFloat(p.el.dataset.baseTop);
-            const baseW = parseFloat(p.el.dataset.baseWidth);
-            const baseH = parseFloat(p.el.dataset.baseHeight);
-            
-            p.el.style.left = (baseL * tParams.scale + tParams.dx) + 'px';
-            p.el.style.top = (baseT * tParams.scale + tParams.dy) + 'px';
-            p.el.style.width = (baseW * tParams.scale) + 'px';
-            p.el.style.height = (baseH * tParams.scale) + 'px';
-        }
-        
-        if (p.hasSaber) {
-            if (!p.saberRef && typeof window.applySaberToPath === 'function') {
-                const pIdx = drawPaths.indexOf(p);
-                if (pIdx >= 0) {
-                    p.saberRef = window.applySaberToPath(pIdx, p.saberOptions || window.saberState);
-                }
+        if (!options.isExporting) {
+            if (p.el && p.el.dataset && p.el.dataset.baseLeft !== undefined && !p.el.classList.contains('dragging')) {
+                const baseL = parseFloat(p.el.dataset.baseLeft);
+                const baseT = parseFloat(p.el.dataset.baseTop);
+                const baseW = parseFloat(p.el.dataset.baseWidth);
+                const baseH = parseFloat(p.el.dataset.baseHeight);
+                
+                p.el.style.left = (baseL * tParams.scale + tParams.dx) + 'px';
+                p.el.style.top = (baseT * tParams.scale + tParams.dy) + 'px';
+                p.el.style.width = (baseW * tParams.scale) + 'px';
+                p.el.style.height = (baseH * tParams.scale) + 'px';
             }
-            if (p.saberRef && window.SaberEngine && SaberEngine.setSaberTransform) {
-                const rot = (p.rotation !== undefined) ? p.rotation : (p.el && p.el.dataset.rotation ? parseFloat(p.el.dataset.rotation) : 0);
-                const curScale = (p.scale !== undefined) ? p.scale : (p.el && p.el.dataset.scale ? parseFloat(p.el.dataset.scale) : 1);
-                let cx = p.saberRef.centerX;
-                let cy = p.saberRef.centerY;
-                if (p.el) {
-                    const baseL = parseFloat(p.el.dataset.baseLeft !== undefined ? p.el.dataset.baseLeft : p.el.style.left) || 0;
-                    const baseT = parseFloat(p.el.dataset.baseTop !== undefined ? p.el.dataset.baseTop : p.el.style.top) || 0;
-                    const baseW = (p.el.dataset && p.el.dataset.baseWidth !== undefined) ? (parseFloat(p.el.dataset.baseWidth) || 0) : (p.el.offsetWidth || 0);
-                    const baseH = (p.el.dataset && p.el.dataset.baseHeight !== undefined) ? (parseFloat(p.el.dataset.baseHeight) || 0) : (p.el.offsetHeight || 0);
-                    if (baseW > 0 && baseH > 0) {
-                        cx = baseL + baseW / 2;
-                        cy = baseT + baseH / 2;
+            
+            if (p.hasSaber) {
+                if (!p.saberRef && typeof window.applySaberToPath === 'function') {
+                    const pIdx = drawPaths.indexOf(p);
+                    if (pIdx >= 0) {
+                        p.saberRef = window.applySaberToPath(pIdx, p.saberOptions || window.saberState);
                     }
                 }
-                const totalScale = tParams.scale * curScale;
-                const sDx = cx * (tParams.scale - 1) + tParams.dx;
-                const sDy = cy * (tParams.scale - 1) + tParams.dy;
-                SaberEngine.setSaberTransform(p.saberRef, totalScale, sDx, sDy, false, rot, cx, cy);
+                if (p.saberRef && window.SaberEngine && SaberEngine.setSaberTransform) {
+                    if (p.el) {
+                        p.saberRef.el = p.el;
+                        p.saberRef.pathRef = p;
+                    }
+                    const rot = (p.rotation !== undefined) ? p.rotation : (p.el && p.el.dataset.rotation ? parseFloat(p.el.dataset.rotation) : 0);
+                    const curScale = (p.scale !== undefined) ? p.scale : (p.el && p.el.dataset.scale ? parseFloat(p.el.dataset.scale) : 1);
+                    let cx = p.saberRef.centerX;
+                    let cy = p.saberRef.centerY;
+                    if (p.el) {
+                        const baseL = parseFloat(p.el.dataset.baseLeft !== undefined ? p.el.dataset.baseLeft : p.el.style.left) || 0;
+                        const baseT = parseFloat(p.el.dataset.baseTop !== undefined ? p.el.dataset.baseTop : p.el.style.top) || 0;
+                        const baseW = (p.el.dataset && p.el.dataset.baseWidth !== undefined) ? (parseFloat(p.el.dataset.baseWidth) || 0) : (p.el.offsetWidth || 0);
+                        const baseH = (p.el.dataset && p.el.dataset.baseHeight !== undefined) ? (parseFloat(p.el.dataset.baseHeight) || 0) : (p.el.offsetHeight || 0);
+                        if (baseW > 0 && baseH > 0) {
+                            cx = baseL + baseW / 2;
+                            cy = baseT + baseH / 2;
+                        }
+                    }
+                    const totalScale = tParams.scale * curScale;
+                    const sDx = cx * (tParams.scale - 1) + tParams.dx;
+                    const sDy = cy * (tParams.scale - 1) + tParams.dy;
+                    SaberEngine.setSaberTransform(p.saberRef, totalScale, sDx, sDy, false, rot, cx, cy);
+                }
             }
         }
-    } else {
+    } else if (!options.isExporting) {
         if (p.el && p.el.dataset && p.el.dataset.baseLeft !== undefined && !p.el.classList.contains('dragging')) {
             const baseL = parseFloat(p.el.dataset.baseLeft);
             const baseT = parseFloat(p.el.dataset.baseTop);
@@ -273,6 +283,10 @@ function drawSinglePath(p, options = {}){
                 }
             }
             if (p.saberRef && window.SaberEngine && SaberEngine.setSaberTransform) {
+                if (p.el) {
+                    p.saberRef.el = p.el;
+                    p.saberRef.pathRef = p;
+                }
                 const rot = (p.rotation !== undefined) ? p.rotation : (p.el && p.el.dataset.rotation ? parseFloat(p.el.dataset.rotation) : 0);
                 const curScale = (p.scale !== undefined) ? p.scale : (p.el && p.el.dataset.scale ? parseFloat(p.el.dataset.scale) : 1);
                 let cx = p.saberRef.centerX;
@@ -430,9 +444,24 @@ function drawSinglePath(p, options = {}){
         if(p.points && p.points.length > 0){
             drawCtx.moveTo(p.points[0].x, p.points[0].y);
             for(let i=1; i<p.points.length; i++){
-                drawCtx.lineTo(p.points[i].x, p.points[i].y);
+                const prev = p.points[i - 1];
+                const curr = p.points[i];
+                if (prev.cpOut || curr.cpIn) {
+                    const cp1 = prev.cpOut || prev;
+                    const cp2 = curr.cpIn || curr;
+                    drawCtx.bezierCurveTo(cp1.x, cp1.y, cp2.x, cp2.y, curr.x, curr.y);
+                } else {
+                    drawCtx.lineTo(curr.x, curr.y);
+                }
             }
             if(p.closed !== false){
+                const last = p.points[p.points.length - 1];
+                const first = p.points[0];
+                if (p.points.length > 2 && (last.cpOut || first.cpIn)) {
+                    const cp1 = last.cpOut || last;
+                    const cp2 = first.cpIn || first;
+                    drawCtx.bezierCurveTo(cp1.x, cp1.y, cp2.x, cp2.y, first.x, first.y);
+                }
                 drawCtx.closePath();
                 applyPathFill(drawCtx, p, isNeon);
             }
@@ -666,17 +695,23 @@ function dStart(e){
         // Akıllı hizalama ile başlangıç noktasına tıklandığında (veya çok yakınsa) direkt kapat
         if (polygonPoints.length >= 3) {
             let firstPt = polygonPoints[0];
-            let dist = Math.sqrt(Math.pow(p.x - firstPt.x, 2) + Math.pow(p.y - firstPt.y, 2));
-            // Touch ve kalem için toleransı genişlet (40px), mouse için 20px
-            const polyTolerance = (typeof window.isMobileDevice === 'function' && window.isMobileDevice()) ? 40 : 20;
-            if (dist < polyTolerance / (typeof window.getGlobalScale === 'function' ? window.getGlobalScale() : 1)) {
+            let dist = Math.hypot(p.x - firstPt.x, p.y - firstPt.y);
+            const gScale = Math.max(0.45, typeof window.getGlobalScale === 'function' ? window.getGlobalScale() : 1);
+            const polyTolerance = (typeof window.isMobileDevice === 'function' && window.isMobileDevice()) ? 32 : 16;
+            if (dist < polyTolerance / gScale) {
                 closePolygon();
                 return;
             }
         }
         
-        if(now-lastClickTime<350&&polygonPoints.length>=3){closePolygon();lastClickTime=0;return}
-        lastClickTime=now;
+        const prevPt = polygonPoints.length > 0 ? polygonPoints[polygonPoints.length - 1] : null;
+        const distPrev = prevPt ? Math.hypot(p.x - prevPt.x, p.y - prevPt.y) : Infinity;
+        if (now - lastClickTime < 300 && polygonPoints.length >= 3 && distPrev < 20) {
+            closePolygon();
+            lastClickTime = 0;
+            return;
+        }
+        lastClickTime = now;
         const newPt = { x: p.x, y: p.y };
         polygonPoints.push(newPt);
         polyActivePoint = newPt;
@@ -993,8 +1028,15 @@ function drawTempPolygon(cursor, isDraggingTangent){
     drawCtx.restore();
 }
 
-function closePolygon(){
-    if(polygonPoints.length<3)return;
+function finishPolygonPath(isClosed = true){
+    const closed = isClosed !== false;
+    const minPts = closed ? 3 : 2;
+    if (!Array.isArray(polygonPoints) || polygonPoints.length < minPts) {
+        if (!closed && typeof showToast === 'function') {
+            showToast('Çizimi bitirmek için en az 2 nokta işaretleyin.', 'info');
+        }
+        return;
+    }
     if(window.clearSnapGuides) window.clearSnapGuides();
     removeTempPolygonSaber();
     const s=getDS();
@@ -1016,7 +1058,7 @@ function closePolygon(){
 
     const pObj = Object.assign({
         type: 'polygon',
-        closed: true,
+        closed: closed,
         points: polygonPoints.slice(),
         showVertices: showV,
         photoRef: typeof window.getCurrentPhotoState === 'function' ? window.getCurrentPhotoState() : null,
@@ -1024,6 +1066,10 @@ function closePolygon(){
         saber: isNeonNow,
         saberOptions: isNeonNow ? (s.saberOptions || JSON.parse(JSON.stringify(window.saberState))) : null
     }, s);
+    pObj.closed = closed;
+    if (!closed) {
+        pObj.fillOpacity = 0;
+    }
     if (isNeonNow) {
         pObj.color = activeNeonColor;
         if (!pObj.fillColor || pObj.fillColor === '#ef4444' || pObj.fillColor === '#e74c3c') {
@@ -1092,6 +1138,17 @@ function closePolygon(){
     }
 }
 
+function closePolygon(){
+    return finishPolygonPath(true);
+}
+
+function finishOpenPolygon(){
+    return finishPolygonPath(false);
+}
+window.finishPolygonPath = finishPolygonPath;
+window.closePolygon = closePolygon;
+window.finishOpenPolygon = finishOpenPolygon;
+
 function cancelPolygon(){
     if(window.clearSnapGuides) window.clearSnapGuides();
     if(typeof removeTempPolygonSaber === 'function') removeTempPolygonSaber();
@@ -1103,6 +1160,19 @@ function cancelPolygon(){
 }
 window.cancelPolygon = cancelPolygon;
 window.cancelPolygonDrawing = cancelPolygon;
+window.undoPolygonPoint = function() {
+    if (Array.isArray(polygonPoints) && polygonPoints.length > 0) {
+        polygonPoints.pop();
+        if (polygonPoints.length === 0) {
+            polygonBuilding = false;
+            if (typeof removeTempPolygonSaber === 'function') removeTempPolygonSaber();
+        } else if (typeof updateTempPolygonSaber === 'function') {
+            updateTempPolygonSaber();
+        }
+        if (typeof redrawAll === 'function') redrawAll();
+        if (polygonPoints.length > 0 && typeof drawTempPolygon === 'function') drawTempPolygon();
+    }
+};
 window.isPolygonDrawingActive = function() {
     return !!polygonBuilding || (Array.isArray(polygonPoints) && polygonPoints.length > 0);
 };
@@ -1713,6 +1783,7 @@ window.createArrowPickerPopover = function() {
 };
 
 function redrawAll(options = {}){
+    if (typeof drawCanvas === 'undefined' || !drawCanvas || typeof drawCtx === 'undefined' || !drawCtx) return;
     const w=drawCanvas.width||1920;
     const h=drawCanvas.height||1080;
     drawCtx.clearRect(0,0,w,h);
@@ -2243,11 +2314,20 @@ function startDrawEdit(i, showPanel = true, isMulti = false){
     // Normal ayarlar grubu: Sadece Neon KAPALIYKEN görünür
     const normGroup = $('deNormalSettingsGroup');
     if (normGroup) normGroup.style.display = isNeon ? 'none' : 'block';
-    
-    // Dolgu ayarları grubu: Sadece doldurulabilir şekillerde görünür
+
+    const closedGroup = $('dePolyClosedGroup');
+    const closedCb = $('dePolyClosed');
+    if (closedGroup && closedCb) {
+        const isPoly = (p.type === 'polygon');
+        closedGroup.style.display = isPoly ? 'block' : 'none';
+        closedCb.checked = p.closed !== false;
+        closedCb.disabled = !!(isPoly && (!p.points || p.points.length < 3));
+    }
+
+    // Dolgu ayarları grubu: Sadece doldurulabilir kapalı şekillerde görünür
     const fillGroup = $('deFillGroup');
     if (fillGroup) {
-        const isFillable = (p.type === 'rect' || p.type === 'circle' || p.type === 'polygon' || p.type === 'free');
+        const isFillable = (p.type === 'rect' || p.type === 'circle' || p.type === 'free' || (p.type === 'polygon' && p.closed !== false));
         fillGroup.style.display = isFillable ? 'block' : 'none';
     }
     
@@ -2514,11 +2594,16 @@ window.liveUpdateDrawEdit = function(){
     
     const normGroup = $('deNormalSettingsGroup');
     if (normGroup) normGroup.style.display = isNeonActive ? 'none' : 'block';
+    const closedCb = $('dePolyClosed');
     const fillGroup = $('deFillGroup');
     if (fillGroup) {
         const anyFillable = targetDrawings.some(t => {
             const type = t.path.type;
-            return (type === 'rect' || type === 'circle' || type === 'polygon' || type === 'free');
+            if (type === 'polygon') {
+                const wantClosed = closedCb ? closedCb.checked : (t.path.closed !== false);
+                return wantClosed && (!t.path.points || t.path.points.length >= 3);
+            }
+            return (type === 'rect' || type === 'circle' || type === 'free');
         });
         fillGroup.style.display = anyFillable ? 'block' : 'none';
     }
@@ -2596,6 +2681,33 @@ window.liveUpdateDrawEdit = function(){
             p.arrowStyle = arrowStyle;
         }
 
+        let closedChanged = false;
+        if (p.type === 'polygon' && closedCb && $('dePolyClosedGroup') && $('dePolyClosedGroup').style.display !== 'none') {
+            const canClose = !!(p.points && p.points.length >= 3);
+            const nextClosed = canClose ? !!closedCb.checked : false;
+            if ((p.closed !== false) !== nextClosed) {
+                p.closed = nextClosed;
+                if (!nextClosed) p.fillOpacity = 0;
+                closedChanged = true;
+                if (p.el) {
+                    p.el.dataset.polyClosed = nextClosed ? 'true' : 'false';
+                    const svgEl = p.el.querySelector('svg');
+                    if (svgEl) {
+                        let localPts = [];
+                        try { if (p.el.dataset.polygonPoints) localPts = JSON.parse(p.el.dataset.polygonPoints); } catch (e) {}
+                        if (localPts.length >= 2 && window.BezierCurves && typeof window.BezierCurves.pointsToSvgPath === 'function') {
+                            const dAttr = window.BezierCurves.pointsToSvgPath(localPts, nextClosed);
+                            const mainP = svgEl.querySelector('path.main-polygon');
+                            if (mainP) mainP.setAttribute('d', dAttr);
+                        }
+                    }
+                    if (p.el.dataset.hasHandles === 'true' && typeof window.showVertexHandles === 'function') {
+                        window.showVertexHandles(p.el);
+                    }
+                }
+            }
+        }
+
         if (isNeonActive && newOptions) {
             p.hasSaber = true;
             p.saber = true;
@@ -2610,6 +2722,9 @@ window.liveUpdateDrawEdit = function(){
 
         if (p.el && typeof updateSinglePathSvg === 'function') {
             updateSinglePathSvg(p);
+        }
+        if (closedChanged && isNeonActive && window.applySaberToPath) {
+            applySaberToPath(idx, p.saberOptions || newOptions);
         }
     });
 
@@ -2761,19 +2876,26 @@ function updateSinglePathSvg(p) {
             svg.appendChild(g);
         }
     } else {
-        const shapes = svg.querySelectorAll('.main-shape, .main-line, .main-polygon, polygon, ellipse, circle:not(.neon-node-halo):not(.neon-node-core):not(.poly-vertex-dot), rect, path, line:not(.arrow-shaft-core):not(.neon-hot-core)');
+        const isClosedPoly = (p.type !== 'polygon') || (p.closed !== false);
+        if (p.type === 'polygon' && p.el) {
+            p.el.dataset.polyClosed = isClosedPoly ? 'true' : 'false';
+        }
+        const shapes = svg.querySelectorAll('.main-shape, .main-line, .main-polygon, polygon, polyline, ellipse, circle:not(.neon-node-halo):not(.neon-node-core):not(.poly-vertex-dot), rect, path, line:not(.arrow-shaft-core):not(.neon-hot-core)');
         shapes.forEach(mainShape => {
             mainShape.setAttribute('stroke', strokeColor);
             mainShape.setAttribute('stroke-width', strokeWidth);
             mainShape.setAttribute('stroke-opacity', strokeOpacity);
             mainShape.removeAttribute('filter');
 
-            const isFillable = mainShape.tagName.toLowerCase() === 'polygon' || mainShape.tagName.toLowerCase() === 'ellipse' || mainShape.tagName.toLowerCase() === 'circle' || mainShape.tagName.toLowerCase() === 'rect' || (mainShape.tagName.toLowerCase() === 'path' && p.fillOpacity > 0);
+            const isFillable = isClosedPoly && (mainShape.tagName.toLowerCase() === 'polygon' || mainShape.tagName.toLowerCase() === 'ellipse' || mainShape.tagName.toLowerCase() === 'circle' || mainShape.tagName.toLowerCase() === 'rect' || (mainShape.tagName.toLowerCase() === 'path' && p.fillOpacity > 0));
             if (isFillable) {
                 mainShape.removeAttribute('filter');
                 mainShape.style.mixBlendMode = 'normal';
                 mainShape.setAttribute('fill', p.fillOpacity > 0 ? (p.fillColor || '#00e5ff') : 'transparent');
                 mainShape.setAttribute('fill-opacity', p.fillOpacity || 0);
+            } else if (p.type === 'polygon' && !isClosedPoly) {
+                mainShape.setAttribute('fill', 'transparent');
+                mainShape.setAttribute('fill-opacity', '0');
             }
             if (dashArr.length > 0) mainShape.setAttribute('stroke-dasharray', dashArr.join(','));
             else mainShape.removeAttribute('stroke-dasharray');
@@ -2817,29 +2939,36 @@ window.updateSinglePathSvg = updateSinglePathSvg;
 
 window.redrawAllToContext = function(targetCtx, scaleMultiplier, options = {}) {
     const oldCtx = drawCtx;
+    const prevExpScale = _activeDrawExportScale;
     drawCtx = targetCtx;
+    _activeDrawExportScale = scaleMultiplier || 1;
+    const exportOpts = Object.assign({}, options, { isExporting: true, exportScale: _activeDrawExportScale });
     drawCtx.save();
     drawCtx.setTransform(1, 0, 0, 1, 0, 0); // Reset html2canvas's residual transform!
     drawCtx.scale(scaleMultiplier, scaleMultiplier);
-    const activeDrawPaths = (typeof drawPaths !== 'undefined' && Array.isArray(drawPaths)) ? drawPaths : (window.drawPaths || []);
-    const depthFilter = options && options.depthFilter;
-    const cutoutZ = (window.ForegroundMask && window.ForegroundMask.FOREGROUND_Z_INDEX) || 18;
-    if (activeDrawPaths && activeDrawPaths.length > 0) {
-        activeDrawPaths.forEach(p => {
-            if (depthFilter === 'back' || depthFilter === 'front') {
-                const pEl = p && p.el;
-                const rawZ = pEl ? parseInt(pEl.dataset?.layerZIndex || pEl.style?.getPropertyValue?.('z-index') || pEl.style?.zIndex || '50', 10) : 50;
-                const isBehind = !!(pEl && ((pEl.dataset && pEl.dataset.behindMask === 'true') || (!isNaN(rawZ) && rawZ < cutoutZ)));
-                if (depthFilter === 'back' && !isBehind) return;
-                if (depthFilter === 'front' && isBehind) return;
-            }
-            if (typeof drawSinglePath === 'function') {
-                drawSinglePath(p, options);
-            }
-        });
+    try {
+        const activeDrawPaths = (typeof drawPaths !== 'undefined' && Array.isArray(drawPaths)) ? drawPaths : (window.drawPaths || []);
+        const depthFilter = exportOpts && exportOpts.depthFilter;
+        const cutoutZ = (window.ForegroundMask && window.ForegroundMask.FOREGROUND_Z_INDEX) || 18;
+        if (activeDrawPaths && activeDrawPaths.length > 0) {
+            activeDrawPaths.forEach(p => {
+                if (depthFilter === 'back' || depthFilter === 'front') {
+                    const pEl = p && p.el;
+                    const rawZ = pEl ? parseInt(pEl.dataset?.layerZIndex || pEl.style?.getPropertyValue?.('z-index') || pEl.style?.zIndex || '50', 10) : 50;
+                    const isBehind = !!(pEl && ((pEl.dataset && pEl.dataset.behindMask === 'true') || (!isNaN(rawZ) && rawZ < cutoutZ)));
+                    if (depthFilter === 'back' && !isBehind) return;
+                    if (depthFilter === 'front' && isBehind) return;
+                }
+                if (typeof drawSinglePath === 'function') {
+                    drawSinglePath(p, exportOpts);
+                }
+            });
+        }
+    } finally {
+        drawCtx.restore();
+        drawCtx = oldCtx;
+        _activeDrawExportScale = prevExpScale;
     }
-    drawCtx.restore();
-    drawCtx = oldCtx;
 };
 
 
@@ -2903,11 +3032,13 @@ function createSVGFromPath(p) {
     }
 
     // Neon modu aktifken çizgiyi WebGL Saber motoru çizdiğinden, alt SVG'nin stroke'u 'transparent' yapılır.
+    const isClosedPoly = (p.type !== 'polygon') || (p.closed !== false);
+    const effFillOp = isClosedPoly ? (p.fillOpacity || 0) : 0;
     const strokeColor = isNeon ? 'transparent' : p.color;
     const strokeWidth = p.width;
     const dashArr = (!isNeon && typeof getDash === 'function') ? getDash(p.dashStyle, p.width) : [];
     const dashStr = dashArr.length > 0 ? ` stroke-dasharray="${dashArr.join(',')}"` : '';
-    const styleStr = `stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="${p.fillOpacity > 0 ? (p.fillColor || '#00e5ff') : 'transparent'}" fill-opacity="${p.fillOpacity || 0}" stroke-opacity="${isNeon ? 0 : p.opacity}"${dashStr}`;
+    const styleStr = `stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="${effFillOp > 0 ? (p.fillColor || '#00e5ff') : 'transparent'}" fill-opacity="${effFillOp}" stroke-opacity="${isNeon ? 0 : p.opacity}"${dashStr}`;
     const fillStr = `fill="${p.color}" fill-opacity="${p.opacity}"`;
     const dotRadius = Math.max(2.5, Math.round(p.width * 0.75));
     
@@ -2919,11 +3050,13 @@ function createSVGFromPath(p) {
         body = `<path class="main-line" d="${d}" ${styleStr} />`;
     } else if(p.type === 'polygon') {
         if (window.BezierCurves && typeof window.BezierCurves.pointsToSvgPath === 'function') {
-            const pathD = window.BezierCurves.pointsToSvgPath(pts, true, minX, minY);
+            const pathD = window.BezierCurves.pointsToSvgPath(pts, isClosedPoly, minX, minY);
             body = `<path class="main-polygon" d="${pathD}" ${styleStr} />`;
         } else {
             let ptStr = pts.map(pt => `${(pt.x - minX).toFixed(1)},${(pt.y - minY).toFixed(1)}`).join(' ');
-            body = `<polygon class="main-polygon" points="${ptStr}" ${styleStr} />`;
+            body = isClosedPoly
+                ? `<polygon class="main-polygon" points="${ptStr}" ${styleStr} />`
+                : `<polyline class="main-polygon" points="${ptStr}" ${styleStr} />`;
         }
     } else if(p.type === 'rect') {
         if (p.points && p.points.length >= 4) {
@@ -2978,7 +3111,10 @@ function createSVGFromPath(p) {
     p.el = icon;
     icon.dataset.label = 'Çizim: ' + p.type;
     icon.dataset.drawType = p.type;
-    if ((p.type === 'polygon' || p.type === 'rect') && pts && pts.length >= 4) {
+    if (p.type === 'polygon') {
+        icon.dataset.polyClosed = isClosedPoly ? 'true' : 'false';
+    }
+    if (((p.type === 'polygon' && pts && pts.length >= 2) || (p.type === 'rect' && pts && pts.length >= 4))) {
         icon.dataset.polygonPoints = JSON.stringify(pts.map(pt => {
             const np = { x: pt.x - minX, y: pt.y - minY };
             if (pt.cpIn) np.cpIn = { x: pt.cpIn.x - minX, y: pt.cpIn.y - minY };
@@ -3206,8 +3342,12 @@ window.showVertexHandles = function(el) {
     const svg = el.querySelector('svg');
     if (!svg) return;
     const isArrow = (el.dataset.drawType === 'arrow') || (el.dataset.label && el.dataset.label.includes('arrow')) || !!svg.querySelector('.arrow-shaft');
-    const polygon = isArrow ? null : svg.querySelector('polygon.main-polygon, polygon, path.main-polygon');
+    const polygon = isArrow ? null : svg.querySelector('polygon.main-polygon, polyline.main-polygon, polygon, polyline, path.main-polygon');
     const lineEl = svg.querySelector('line.arrow-shaft, line.main-line, line');
+    const _resolvePolyClosed = (obj) => {
+        if (obj && obj.closed !== undefined) return obj.closed !== false;
+        return el.dataset.polyClosed !== 'false';
+    };
     
     let baseW = parseFloat(el.dataset.baseWidth) || el.offsetWidth;
     let baseH = parseFloat(el.dataset.baseHeight) || el.offsetHeight;
@@ -3240,7 +3380,7 @@ window.showVertexHandles = function(el) {
         if (el.dataset.polygonPoints) {
             try { points = JSON.parse(el.dataset.polygonPoints); } catch(e) {}
         }
-        if ((!points || points.length === 0) && polygon.tagName.toLowerCase() === 'polygon') {
+        if ((!points || points.length === 0) && (polygon.tagName.toLowerCase() === 'polygon' || polygon.tagName.toLowerCase() === 'polyline')) {
             const ptsStr = polygon.getAttribute('points');
             if (ptsStr) {
                 points = ptsStr.trim().split(/\s+/).map(p => {
@@ -3295,9 +3435,10 @@ window.showVertexHandles = function(el) {
         });
         if (absPts.length === 0) return;
         
+        const isClosedPoly = _resolvePolyClosed(pObj);
         let minX, maxX, minY, maxY, newW, newH, newL, newT;
         if (!isArrowOrLine && window.BezierCurves && typeof window.BezierCurves.computePathBounds === 'function') {
-            const b = window.BezierCurves.computePathBounds(absPts, true);
+            const b = window.BezierCurves.computePathBounds(absPts, isClosedPoly);
             minX = b.minX; maxX = b.maxX; minY = b.minY; maxY = b.maxY;
             newW = b.width; newH = b.height; newL = minX; newT = minY;
         } else {
@@ -3378,12 +3519,12 @@ window.showVertexHandles = function(el) {
             }
         } else {
             if (window.BezierCurves && typeof window.BezierCurves.pointsToSvgPath === 'function') {
-                const pathD = window.BezierCurves.pointsToSvgPath(localPts, true);
+                const pathD = window.BezierCurves.pointsToSvgPath(localPts, isClosedPoly);
                 let pPath = svgEl.querySelector('path.main-polygon');
                 if (pPath) {
                     pPath.setAttribute('d', pathD);
                 } else {
-                    const oldPoly = svgEl.querySelector('polygon.main-polygon, polygon');
+                    const oldPoly = svgEl.querySelector('polygon.main-polygon, polyline.main-polygon, polygon, polyline');
                     if (oldPoly) {
                         const newPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
                         newPath.setAttribute('class', 'main-polygon');
@@ -3397,7 +3538,7 @@ window.showVertexHandles = function(el) {
                 }
             } else {
                 const newPtsStr = localPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-                svgEl.querySelectorAll('polygon').forEach(poly => {
+                svgEl.querySelectorAll('polygon, polyline').forEach(poly => {
                     poly.setAttribute('points', newPtsStr);
                 });
             }
@@ -3714,13 +3855,15 @@ window.showVertexHandles = function(el) {
         container.appendChild(h2);
     } else if (polygon && points.length > 0) {
         const updatePolygonGeometry = () => {
+            const pObjCur = (typeof drawPaths !== 'undefined') ? drawPaths.find(dp => dp.el === el || (dp.id && dp.id === el.dataset.pathId)) : null;
+            const isClosedNow = _resolvePolyClosed(pObjCur);
             if (window.BezierCurves && typeof window.BezierCurves.pointsToSvgPath === 'function') {
-                const pathD = window.BezierCurves.pointsToSvgPath(points, true);
+                const pathD = window.BezierCurves.pointsToSvgPath(points, isClosedNow);
                 let polyPath = svg.querySelector('path.main-polygon');
                 if (polyPath) {
                     polyPath.setAttribute('d', pathD);
                 } else {
-                    const oldPoly = svg.querySelector('polygon.main-polygon, polygon');
+                    const oldPoly = svg.querySelector('polygon.main-polygon, polyline.main-polygon, polygon, polyline');
                     if (oldPoly) {
                         const newPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
                         newPath.setAttribute('class', 'main-polygon');
@@ -3734,7 +3877,7 @@ window.showVertexHandles = function(el) {
                 }
             } else {
                 const newPtsStr = points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-                svg.querySelectorAll('polygon').forEach(poly => {
+                svg.querySelectorAll('polygon, polyline').forEach(poly => {
                     poly.setAttribute('points', newPtsStr);
                 });
             }
@@ -3788,7 +3931,9 @@ window.showVertexHandles = function(el) {
         });
 
         // 2. İki nokta arası kavis tutamaçları (Midpoint Curve Handles)
-        for (let i = 0; i < points.length; i++) {
+        const pObjInit = (typeof drawPaths !== 'undefined') ? drawPaths.find(dp => dp.el === el || (dp.id && dp.id === el.dataset.pathId)) : null;
+        const segCount = _resolvePolyClosed(pObjInit) ? points.length : Math.max(0, points.length - 1);
+        for (let i = 0; i < segCount; i++) {
             const nextIdx = (i + 1) % points.length;
             const pA = points[i];
             const pB = points[nextIdx];
@@ -4160,6 +4305,7 @@ window.showVertexHandles = function(el) {
     function rsDown(e) {
         e.preventDefault();
         e.stopPropagation();
+        window._suppressOutsideDeselectUntil = Date.now() + 60000;
         const evt = e.touches ? e.touches[0] : e;
         const startX = evt.clientX;
         const startY = evt.clientY;
@@ -4221,6 +4367,7 @@ window.showVertexHandles = function(el) {
         }
         
         function rsUp() {
+            window._suppressOutsideDeselectUntil = Date.now() + 700;
             document.removeEventListener('mousemove', rsMove);
             document.removeEventListener('mouseup', rsUp);
             document.removeEventListener('touchmove', rsMove);

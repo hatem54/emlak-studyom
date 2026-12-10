@@ -913,6 +913,17 @@ function openObjectContextMenu(targetElement, isText, clientX, clientY) {
                 return;
             }
         }
+        if (targetElement.id === 'elLogo' || targetElement.classList.contains('sh-logo')) {
+            if (typeof window.clearLogoImage === 'function') {
+                window.clearLogoImage();
+            } else {
+                targetElement.style.display = 'none';
+                targetElement.style.visibility = 'hidden';
+            }
+            if (typeof deselectAll === 'function') deselectAll();
+            if (typeof renderLayers === 'function') renderLayers();
+            return;
+        }
         targetElement.remove();
         if (typeof drawPaths !== 'undefined') {
             const idx = drawPaths.findIndex(p => p.el === targetElement);
@@ -1310,7 +1321,14 @@ function openObjectContextMenu(targetElement, isText, clientX, clientY) {
     });
 
     bindBtn('#acm-edit', async () => {
-        const textEl = targetElement.querySelector('.callout-text, .co-neon-text, text, tspan, span, div') || targetElement;
+        const svgEl = targetElement.querySelector ? targetElement.querySelector('svg:not(.dco-leader-svg)') : null;
+        if (svgEl && svgEl.querySelector('text, tspan')) {
+            if (typeof window.openSvgCalloutTextEditor === 'function') {
+                window.openSvgCalloutTextEditor(targetElement, null);
+                return;
+            }
+        }
+        const textEl = targetElement.querySelector('.callout-text, .co-neon-text, .co-label, text, tspan, span, div') || targetElement;
         const curVal = textEl.innerText || textEl.textContent || '';
         let newT = null;
         if (window.AppDialog && typeof window.AppDialog.prompt === 'function') {
@@ -1330,6 +1348,11 @@ function openObjectContextMenu(targetElement, isText, clientX, clientY) {
                 textEl.textContent = newT;
             } else if (textEl !== targetElement) {
                 textEl.innerText = newT;
+                if (targetElement.classList && targetElement.classList.contains('co-neon-block')) {
+                    targetElement.dataset.coLabel = newT;
+                    const lt = document.getElementById('coLabelText');
+                    if (lt) lt.value = newT;
+                }
             } else {
                 targetElement.innerText = newT;
             }
@@ -1520,8 +1543,10 @@ function openPhotoSlotContextMenu(panel, clientX, clientY) {
             closeMenu();
             if (panel.dataset && panel.dataset.slotIdx !== undefined && typeof window.changeCustomSlotPhoto === 'function') {
                 window.changeCustomSlotPhoto(parseInt(panel.dataset.slotIdx, 10) || 0, true);
+            } else if (typeof window.openPhotoSlotPicker === 'function') {
+                window.openPhotoSlotPicker(panel);
             } else {
-                const inp = document.getElementById('photoInput');
+                const inp = document.getElementById('imageInput');
                 if (inp) inp.click();
             }
         });
@@ -2238,6 +2263,11 @@ document.addEventListener('dblclick', function(e) {
         }
     }
 
+    // Kolaj şablonundaki metin ve çerçeveleri tpl_kolaj/kolaj.js yönetir
+    if (e.target.closest && e.target.closest('#kolaj-wrapper')) {
+        return;
+    }
+
     // Eğer şablon görsel çerçevesi ise dblclick olayını template-builder yönetir (pan/crop veya dosya yükleme)
     if (e.target.closest && e.target.closest('.tb-image-frame')) {
         return;
@@ -2258,8 +2288,8 @@ document.addEventListener('dblclick', function(e) {
         // 2D öğeler: Doğrudan tuvalde düzenlemeyi ve seçimi başlat (SOL PANELİ ASLA BOZMA!)
         e.stopPropagation();
 
-        // SVG rozet ise özel SVG satır içi metin düzenleyiciyi başlat
-        if ((target.classList.contains('svg-callout') || target.classList.contains('callout-wrap')) &&
+        // SVG rozet veya metinli SVG ikonu ise özel SVG satır içi metin düzenleyiciyi başlat
+        if ((target.classList.contains('svg-callout') || target.classList.contains('callout-wrap') || target.classList.contains('other-callout-item') || target.classList.contains('is-svg-icon') || target.classList.contains('added-icon')) &&
             target.querySelector('svg text, svg tspan') &&
             typeof window.openSvgCalloutTextEditor === 'function') {
             window.openSvgCalloutTextEditor(target, e);
@@ -2275,7 +2305,7 @@ document.addEventListener('dblclick', function(e) {
         // Metin öğesi ise çift tıklamayla hemen tuvalde inline düzenleme başlat
         const textTarget = (target.classList.contains('canvas-el') || target.classList.contains('editable-text') || target.classList.contains('custom-text-el') || target.classList.contains('custom-text-box') || target.hasAttribute('contenteditable'))
             ? target
-            : target.querySelector('.editable-text, [data-bilgi], span, p');
+            : target.querySelector('.editable-text, .co-label, [data-bilgi], span, p');
 
         if (textTarget) {
             // Ögeyi tuvalde seç (sekme değiştirmeden ve kutu ayarları akordiyonunu patlatmadan)
@@ -2288,6 +2318,7 @@ document.addEventListener('dblclick', function(e) {
             if (typeof enableInlineEdit === 'function') {
                 enableInlineEdit(textTarget);
             }
+            textTarget.querySelectorAll('.text-handle').forEach(h => h.remove());
             textTarget.contentEditable = 'true';
             textTarget.dataset.editingText = '1';
             textTarget.focus();
@@ -2299,7 +2330,17 @@ document.addEventListener('dblclick', function(e) {
                 sel.addRange(range);
             } catch(re){}
             const onBlur = () => {
+                textTarget.contentEditable = 'false';
                 delete textTarget.dataset.editingText;
+                if (target.classList && target.classList.contains('co-neon-block') && textTarget.classList && textTarget.classList.contains('co-label')) {
+                    const plain = (textTarget.innerText || textTarget.textContent || '').trim();
+                    target.dataset.coLabel = plain;
+                    const lt = document.getElementById('coLabelText');
+                    if (lt) lt.value = plain;
+                }
+                if (textTarget.classList.contains('el-selected') && typeof window.addTextHandles === 'function' && !textTarget.classList.contains('photo-panel') && !textTarget.classList.contains('cvr-base') && !textTarget.classList.contains('canva-panel')) {
+                    window.addTextHandles(textTarget);
+                }
                 textTarget.removeEventListener('blur', onBlur);
             };
             textTarget.addEventListener('blur', onBlur);
@@ -2320,6 +2361,7 @@ document.addEventListener('dblclick', function(e) {
 // Boş tuvale veya canvas zeminine tıklandığında seçimi ve tutamaçları temizle
 document.addEventListener('pointerdown', function(e) {
     if (e.button !== 0 && e.type === 'pointerdown') return; // Sağ tık veya orta tık seçimi bozmasın
+    if (window._suppressOutsideDeselectUntil && Date.now() < window._suppressOutsideDeselectUntil) return;
     
     // Çizim modu aktifken tuvale tıklamak ÇİZİM YAPMAK içindir! Asla çizim modunu kapatma veya seçimi bozma!
     if (typeof drawMode !== 'undefined' && drawMode !== 'off' && drawMode !== null) {
@@ -2328,6 +2370,7 @@ document.addEventListener('pointerdown', function(e) {
 
     if (e.target.closest(
         '.draggable, .canvas-el, .callout-wrap, .callout-item, .co-neon-block, .editable-draw, ' +
+        '.kolaj-cerceve, .kolaj-yazi, .kolaj-bilgi-item, .kolaj-tutamac, ' +
         '.text-handle, .text-resize-handle, .text-rotate-handle, .text-delete-handle, .text-lock-handle, ' +
         '.callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-select-border, ' +
         '.tb-image-frame, .tb-frame-handle, .tb-frame-floating-tools, .tb-floating-btn, .tb-frame-clip, .tb-frame-inner, .tb-frame-img, ' +
@@ -2346,6 +2389,7 @@ document.addEventListener('pointerdown', function(e) {
         if (hits && hits.length > 0) {
             const has2DTarget = hits.some(node => node && node.closest && node.closest(
                 '.draggable, .canvas-el, .callout-wrap, .callout-item, .co-neon-block, .editable-draw, ' +
+                '.kolaj-cerceve, .kolaj-yazi, .kolaj-bilgi-item, .kolaj-tutamac, ' +
                 '.text-handle, .text-resize-handle, .text-rotate-handle, .text-delete-handle, .text-lock-handle, ' +
                 '.callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-select-border, ' +
                 '.tb-image-frame, .tb-frame-handle, .tb-frame-floating-tools, .tb-floating-btn, .draw-handle, .vertex-handle, #freeCornerWarpOverlay, .free-corner-dot, [data-layer-uid]'

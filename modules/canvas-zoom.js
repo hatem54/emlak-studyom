@@ -39,22 +39,138 @@ let isTicking = false;
             '.draggable, .canvas-el, .is-svg-icon, .editable-draw, .callout-wrap, .callout-item, .co-neon-block, ' +
             '.cvi-item, .polygon-vertex, .text-handle, .text-resize-handle, .text-rotate-handle, .text-delete-handle, ' +
             '.text-lock-handle, .callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-select-border, ' +
-            '.draw-handle, .vertex-handle, .cbtn-del, input, button, select, textarea, .panel, .mobile-panel, .tab-content, .preset-picker, .swal2-container, #canvasBottomDock, #threeDStudioPanel'
+            '.draw-handle, .vertex-handle, #freeCornerWarpOverlay, .free-corner-dot, .cbtn-del, input, button, select, textarea, .panel, .mobile-panel, .tab-content, .preset-picker, .swal2-container, #canvasBottomDock, #threeDStudioPanel'
         );
     }
 
-    function applyTransform() {
+    let lastZoomToggleTs = 0;
+    let zoomAnimTimer = null;
+
+    function syncAfterZoomChange() {
+        if (window.ThreeDEngine) {
+            if (typeof window.ThreeDEngine.updateGizmo === 'function') window.ThreeDEngine.updateGizmo();
+            if (typeof window.ThreeDEngine.updateGizmoPositions === 'function') window.ThreeDEngine.updateGizmoPositions();
+        }
+    }
+
+    function applyTransform(animate = false) {
         const wrap = document.querySelector('.canvas-wrapper');
         if (wrap) {
+            if (zoomAnimTimer) {
+                clearTimeout(zoomAnimTimer);
+                zoomAnimTimer = null;
+            }
+            wrap.style.transition = animate ? 'transform 0.22s cubic-bezier(0.25, 1, 0.5, 1)' : 'none';
             if (window.pinchScale === 1 && window.pinchPanX === 0 && window.pinchPanY === 0) {
                 wrap.style.transform = '';
             } else {
                 wrap.style.transform = `translate(${window.pinchPanX}px, ${window.pinchPanY}px) scale(${window.pinchScale})`;
                 wrap.style.transformOrigin = 'center center';
             }
-            wrap.style.transition = 'none';
+            if (animate) {
+                zoomAnimTimer = setTimeout(() => {
+                    wrap.style.transition = 'none';
+                    zoomAnimTimer = null;
+                    syncAfterZoomChange();
+                }, 235);
+            }
         }
+        syncAfterZoomChange();
     }
+
+    function canDblClickToggleZoom(e) {
+        if (!e || !e.target) return false;
+        if (isForegroundMaskEditing()) return false;
+        if (typeof drawMode !== 'undefined' && drawMode !== 'off' && drawMode !== null && drawMode !== '') return false;
+        if (e.target.closest && e.target.closest('input, button, select, textarea, label, [contenteditable="true"], .panel, .mobile-panel, .tab-content, .preset-picker, .swal2-container, #canvasBottomDock, #threeDStudioPanel, #dockFormatPopover, .text-rotate-handle, .callout-rotator, .kolaj-tutamac, .text-handle, .tb-frame-handle, .tb-floating-btn')) {
+            return false;
+        }
+        if (isInteractiveTarget(e.target)) return false;
+
+        // Alt + Çift Tık: Serbest fotoğraf modunda bile çalışma alanındaki herhangi bir noktadan 2x <-> 1x zoom
+        if (e.altKey) {
+            return Boolean(e.target.closest('.preview-area, .canvas-wrapper, #canvas-container'));
+        }
+
+        // Tuval dışı boş çalışma alanı (.preview-area / .canvas-wrapper) -> serbest modda dahi geçerli
+        const inCanvas = Boolean(e.target.closest('#canvas-container'));
+        if (!inCanvas) {
+            return Boolean(e.target.closest('.preview-area, .canvas-wrapper'));
+        }
+
+        if (isPhotoFreeMode()) return false;
+
+        // Tuval içi boş/zemin alanları (fotoğraf, metin, çerçeve ve aktif çizim ögeleri hariç)
+        if (e.target.closest('.kolaj-foto, .kolaj-yazi, .kolaj-bilgi-item, .tb-image-frame, .editable-text, .draggable, .canvas-el, .callout-wrap, .co-neon-block, .editable-draw, .shape-el, .custom-badge-el, .icon-el')) {
+            return false;
+        }
+
+        const hasPhoto = hasUploadedPhoto();
+        if (hasPhoto && e.target.closest('.photo-panel, #photo-layer')) {
+            return false;
+        }
+
+        // Kolaj çerçevesi içinde metin/foto olmayan düz kart boşluğu değil, dış çerçeve dışı (#kolaj-wrapper) veya boş tuval zemini
+        const cerceve = e.target.closest('.kolaj-cerceve');
+        if (cerceve && cerceve.dataset && (cerceve.dataset.tip === 'foto' || cerceve.dataset.tip === 'yazi')) {
+            return false;
+        }
+
+        return true;
+    }
+
+    window.toggleCanvasZoomAtPoint = function(clientX, clientY) {
+        const now = Date.now();
+        if (now - lastZoomToggleTs < 120) return false;
+        lastZoomToggleTs = now;
+
+        const isCanvasZoomed = Math.abs((window.pinchScale || 1) - 1) > 0.02 || Math.abs(window.pinchPanX || 0) > 2 || Math.abs(window.pinchPanY || 0) > 2;
+        if (isCanvasZoomed) {
+            window.resetCanvasZoom(true);
+            return true;
+        }
+
+        const previewArea = document.querySelector('.preview-area');
+        const oldScale = window.pinchScale || 1;
+        const targetScale = 2.0;
+
+        if (previewArea && typeof clientX === 'number' && typeof clientY === 'number') {
+            const rect = previewArea.getBoundingClientRect();
+            const mouseX = clientX - rect.left - rect.width / 2;
+            const mouseY = clientY - rect.top - rect.height / 2;
+            window.pinchPanX = (window.pinchPanX || 0) - (mouseX - (window.pinchPanX || 0)) * (targetScale / oldScale - 1);
+            window.pinchPanY = (window.pinchPanY || 0) - (mouseY - (window.pinchPanY || 0)) * (targetScale / oldScale - 1);
+        }
+
+        window.pinchScale = targetScale;
+        applyTransform(true);
+        return true;
+    };
+
+    window.stepCanvasZoom = function(factor, clientX, clientY) {
+        if (typeof factor !== 'number' || !isFinite(factor) || factor <= 0) return;
+        const oldScale = window.pinchScale || 1;
+        let newScale = Math.min(Math.max(0.4, oldScale * factor), 4.5);
+
+        if (Math.abs(newScale - 1) < 0.05) {
+            window.resetCanvasZoom(true);
+            return;
+        }
+
+        const previewArea = document.querySelector('.preview-area');
+        if (previewArea) {
+            const rect = previewArea.getBoundingClientRect();
+            const px = (typeof clientX === 'number') ? clientX : (rect.left + rect.width / 2);
+            const py = (typeof clientY === 'number') ? clientY : (rect.top + rect.height / 2);
+            const mouseX = px - rect.left - rect.width / 2;
+            const mouseY = py - rect.top - rect.height / 2;
+            window.pinchPanX = (window.pinchPanX || 0) - (mouseX - (window.pinchPanX || 0)) * (newScale / oldScale - 1);
+            window.pinchPanY = (window.pinchPanY || 0) - (mouseY - (window.pinchPanY || 0)) * (newScale / oldScale - 1);
+        }
+
+        window.pinchScale = newScale;
+        applyTransform(true);
+    };
     
     window.resetCanvasZoom = function(animated = true) {
         window.pinchScale = 1;
@@ -153,30 +269,30 @@ let isTicking = false;
 
         previewArea.addEventListener('mousedown', function(e) {
             const hasPhoto = hasUploadedPhoto();
-            if (isPhotoFreeMode()) return;
+            const freeMode = isPhotoFreeMode();
             const fgEditing = isForegroundMaskEditing();
             if (fgEditing && e.button === 0 && !window.spaceBarPressed) return;
             const isCanvasZoomed = Math.abs((window.pinchScale || 1) - 1) > 0.02 || Math.abs(window.pinchPanX || 0) > 2 || Math.abs(window.pinchPanY || 0) > 2;
-            if (hasPhoto && e.button !== 1 && !isCanvasZoomed) return;
 
-            // 🎯 HIZLI ÇİFT TIKLAMA YAKALAYICI (Tarayıcı dblclick'i yutsa bile kesin sıfırlama)
+            // 🎯 HIZLI ÇİFT TIKLAMA YAKALAYICI (Boş alan veya Alt + Çift Tık ile 2x <-> 1x zoom)
             if (e.button === 0 && !fgEditing) {
                 const now = Date.now();
                 const timeDiff = now - lastDownTime;
                 const distDiff = Math.hypot(e.clientX - lastDownX, e.clientY - lastDownY);
-                if (timeDiff > 40 && timeDiff < 500 && distDiff < 35) {
-                    if (!isInteractiveTarget(e.target) && !e.target.closest('input, button, select, textarea, .panel, .mobile-panel, .tab-content, .preset-picker, .swal2-container, #canvasBottomDock, #threeDStudioPanel, .kolaj-foto, .kolaj-cerceve')) {
-                        lastDownTime = 0;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        window.resetCanvasZoom(true);
-                        return;
-                    }
+                if (timeDiff > 40 && timeDiff < 450 && distDiff < 35 && canDblClickToggleZoom(e)) {
+                    lastDownTime = 0;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    window.toggleCanvasZoomAtPoint(e.clientX, e.clientY);
+                    return;
                 }
                 lastDownTime = now;
                 lastDownX = e.clientX;
                 lastDownY = e.clientY;
             }
+
+            if (freeMode) return;
+            if (hasPhoto && e.button !== 1 && !isCanvasZoomed) return;
 
             const isMiddle = e.button === 1;
             const isSpacePan = (e.button === 0 && window.spaceBarPressed);
@@ -239,22 +355,16 @@ let isTicking = false;
             }
         }
 
-        // Çift tık ile tuvali sıfırla
+        // Çift tık ile boş alanda veya Alt + Çift Tık ile tuvali yakınlaştır / varsayılana döndür
         function triggerDblClickReset(e) {
-            if (isPhotoFreeMode() || isForegroundMaskEditing()) return;
-            const isCanvasZoomed = Math.abs((window.pinchScale || 1) - 1) > 0.01 || Math.abs(window.pinchPanX || 0) > 1 || Math.abs(window.pinchPanY || 0) > 1;
-            if (hasUploadedPhoto() && !isCanvasZoomed) return;
-            if (isInteractiveTarget(e.target)) return;
-            if (e.target.closest && e.target.closest('input, button, select, textarea, .panel, .mobile-panel, .tab-content, .preset-picker, .swal2-container, #canvasBottomDock, #threeDStudioPanel')) return;
-            if (typeof drawMode !== 'undefined' && drawMode !== 'off' && drawMode !== null && drawMode !== '') return;
+            if (!canDblClickToggleZoom(e)) return;
             e.preventDefault();
             e.stopPropagation();
-            window.resetCanvasZoom(true);
+            window.toggleCanvasZoomAtPoint(e.clientX, e.clientY);
         }
 
         previewArea.addEventListener('dblclick', triggerDblClickReset, { capture: true });
         document.addEventListener('dblclick', function(e) {
-            if (isPhotoFreeMode()) return;
             if (e.target.closest && e.target.closest('.preview-area, .canvas-wrapper, #canvas-container, #three-d-layer')) {
                 triggerDblClickReset(e);
             }

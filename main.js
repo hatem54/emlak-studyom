@@ -129,7 +129,10 @@ function buildTemplates(){
 
         if(elDetails)elDetails.style.visibility='hidden';
 
-        if(elLogo)elLogo.style.visibility='hidden';
+        if(elLogo) {
+            elLogo.style.visibility='hidden';
+            elLogo.style.display='none';
+        }
 
         const il=document.getElementById('infoLineText');
 
@@ -200,17 +203,43 @@ function buildTemplates(){
 
         
 
+        const tplConf = TPL[k] || {};
+        const frameColor = (tplConf.frame && tplConf.frame.color) || '#38bdf8';
+        const frameRad = Math.max(2, Math.round(((tplConf.frame && tplConf.frame.borderRadius) || 12) / 5));
+        const badgePos = (tplConf.badge && tplConf.badge.right != null) ? 'right:4px;' : 'left:4px;';
+        const badgeBg = (tplConf.badge && tplConf.badge.bg) || frameColor;
+        const badgeCol = (tplConf.badge && tplConf.badge.color) || '#fff';
+        const priceHoriz = (tplConf.price && tplConf.price.right != null) ? 'right:4px;' : 'left:4px;';
+        const priceVert = (tplConf.price && tplConf.price.top != null) ? 'top:4px;' : 'bottom:4px;';
+        const priceBg = (tplConf.price && tplConf.price.bg) || 'rgba(15,23,42,0.85)';
+        const priceCol = (tplConf.price && tplConf.price.color) || '#fff';
+        const detHoriz = (tplConf.details && tplConf.details.right != null) ? 'right:4px;' : 'left:4px;';
+        const detBg = (tplConf.details && tplConf.details.bg) || 'rgba(15,23,42,0.9)';
+        const detCol = (tplConf.details && tplConf.details.color) || '#e2e8f0';
+
         const b=document.createElement('button');
 
-        b.className='template-btn';
+        b.className='template-btn has-std-preview';
 
         b.id='tpl-'+k;
 
         b.style.flex = '1';
 
-        b.style.paddingRight = '20px';
+        const stdNum = parseInt(String(k || '').replace(/\D/g, ''), 10);
+        const stdIdx = (!isNaN(stdNum) && stdNum > 0) ? (stdNum - 1) : 0;
+        const stdBg = (typeof window.getTemplateCardBg === 'function')
+            ? window.getTemplateCardBg({ id: k, name: tplConf.name }, stdIdx, 'standart')
+            : 'assets/bodrum_luxury_villa.jpg';
 
-        b.textContent=TPL[k].name;
+        b.innerHTML = `
+            <div class="m-std-mini" style="background-image:url('${stdBg}');">
+                <div class="m-std-mini-frame" style="border:1.5px solid ${frameColor}; border-radius:${frameRad}px; box-shadow:0 0 6px ${frameColor}66;"></div>
+                <span class="m-std-mini-badge" style="top:4px; ${badgePos} background:${badgeBg}; color:${badgeCol};">SATILIK</span>
+                <span class="m-std-mini-price" style="${priceVert} ${priceHoriz} background:${priceBg}; color:${priceCol};">₺ 12.5M</span>
+                <span class="m-std-mini-details" style="bottom:4px; ${detHoriz} background:${detBg}; color:${detCol}; border:1px solid ${frameColor}55;">4+1 · 220m²</span>
+            </div>
+            <span class="m-std-mini-title">${tplConf.name || k}</span>
+        `;
 
         b.onclick=function(){
 
@@ -225,6 +254,7 @@ function buildTemplates(){
             if(elLogo) {
                 const img = elLogo.querySelector('img');
                 if ((img && img.src && img.src.length > 10) || (elLogo.src && elLogo.src.length > 10)) {
+                    elLogo.style.display = 'block';
                     elLogo.style.visibility = 'visible';
                 }
             }
@@ -245,21 +275,23 @@ function buildTemplates(){
 
         starBtn.style.position = 'absolute';
 
-        starBtn.style.right = '5px';
+        starBtn.style.right = '6px';
 
-        starBtn.style.top = '50%';
+        starBtn.style.bottom = '5px';
 
-        starBtn.style.transform = 'translateY(-50%)';
+        starBtn.style.top = 'auto';
 
         starBtn.style.cursor = 'pointer';
 
-        starBtn.style.fontSize = '14px';
+        starBtn.style.fontSize = '12px';
+
+        starBtn.style.lineHeight = '1';
 
         starBtn.style.zIndex = '2';
 
-        starBtn.style.color = isFav ? '#ffd700' : '#cbd5e1';
+        starBtn.style.color = isFav ? '#f59e0b' : '#94a3b8';
 
-        starBtn.style.padding = '5px';
+        starBtn.style.padding = '2px';
 
         starBtn.title = isFav ? 'Favorilerden Çikar' : 'Favorilere Ekle';
 
@@ -432,13 +464,93 @@ window.syncLogoUI = function(logoUrl) {
     }
 };
 
+function _isPrimaryLogoVisibleOnCanvas() {
+    const logoEl = document.getElementById('elLogo');
+    if (!logoEl || logoEl.style.display === 'none' || logoEl.style.visibility === 'hidden') return false;
+    const img = logoEl.querySelector('img') || logoEl.querySelector('#elLogoImg');
+    const src = (img && (img.getAttribute('src') || img.src)) || logoEl.getAttribute('src') || logoEl.src || '';
+    return !!(src && src !== window.location.href && src.length > 5 && !src.endsWith('/app.html'));
+}
+
+window.addExtraLogoToCanvas = function(logoUrl, label) {
+    const url = (logoUrl && typeof logoUrl === 'string' && logoUrl.trim()) ? logoUrl.trim() : 'assets/logo/logo.png';
+    const canvasContainer = document.getElementById('canvas-container');
+    const uiLayer = document.getElementById('ui-layer') || canvasContainer;
+    if (!uiLayer) return null;
+
+    if (window.CanvasEmptyState && typeof window.CanvasEmptyState.dismiss === 'function') {
+        window.CanvasEmptyState.dismiss();
+    }
+
+    const cW = canvasContainer ? (parseInt(canvasContainer.style.width, 10) || canvasContainer.offsetWidth || 1920) : 1920;
+    const cH = canvasContainer ? (parseInt(canvasContainer.style.height, 10) || canvasContainer.offsetHeight || 1080) : 1080;
+    const existingCount = document.querySelectorAll('.extra-logo-el').length;
+    const logoW = Math.max(80, Math.round(cW * 0.12));
+    const estH = Math.round(logoW * 0.65);
+    const step = (existingCount % 5) * 34;
+    const posX = Math.max(20, Math.round((cW - logoW) / 2) + step);
+    const posY = Math.max(20, Math.round((cH - estH) / 2) + step);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'draggable canvas-el extra-logo-el';
+    wrap.dataset.layerUid = 'logo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    wrap.dataset.label = label || (url.includes('assets/logo/logo.png') ? 'Stüdyo Logosu' : 'Firma Logosu');
+    wrap.dataset.logoSrc = url;
+    wrap.dataset.rotation = '0';
+    wrap.style.position = 'absolute';
+    wrap.style.left = posX + 'px';
+    wrap.style.top = posY + 'px';
+    wrap.style.width = logoW + 'px';
+    wrap.style.height = 'auto';
+    wrap.style.lineHeight = '0';
+    wrap.style.userSelect = 'none';
+    wrap.style.cursor = 'move';
+    wrap.style.zIndex = String(99990 + (existingCount % 8));
+    wrap.style.pointerEvents = 'auto';
+
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = '';
+    img.style.width = '100%';
+    img.style.height = 'auto';
+    img.style.display = 'block';
+    img.style.pointerEvents = 'none';
+    img.style.borderRadius = 'inherit';
+    img.style.objectFit = 'contain';
+    if (url.includes('assets/logo/logo.png')) {
+        img.dataset.origLogoSrc = 'assets/logo/logo.png';
+    }
+    wrap.appendChild(img);
+
+    uiLayer.appendChild(wrap);
+    if (typeof bindDrag === 'function') bindDrag(wrap);
+    if (url.includes('assets/logo/logo.png') && canvasContainer && typeof window.tintDefaultLogoForZone === 'function') {
+        window.tintDefaultLogoForZone(img, canvasContainer, posX, posY, logoW, estH);
+    }
+    if (typeof selectElement === 'function') {
+        selectElement(wrap, false, true);
+    }
+    if (typeof window.renderLayers === 'function') window.renderLayers();
+    if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
+    return wrap;
+};
+
 window.addDefaultLogoToCanvas = function() {
+    if (_isPrimaryLogoVisibleOnCanvas()) {
+        const added = window.addExtraLogoToCanvas('assets/logo/logo.png', 'Stüdyo Logosu');
+        if (added && typeof window.showAppToast === 'function') {
+            window.showAppToast('Yeni Emlak Stüdyom logosu tuvale eklendi.', 'success', 2200);
+        }
+        return added;
+    }
+
     if (window.PhotoStagingArchive && typeof window.PhotoStagingArchive.addDefaultLogoToCanvas === 'function') {
         window.PhotoStagingArchive.addDefaultLogoToCanvas();
         return;
     }
 
     const defaultLogoUrl = 'assets/logo/logo.png';
+    window._userClearedLogo = false;
     window.companyLogo = defaultLogoUrl;
 
     if (window.CanvasEmptyState && typeof window.CanvasEmptyState.dismiss === 'function') {
@@ -449,6 +561,8 @@ window.addDefaultLogoToCanvas = function() {
     if (logoEl) {
         const img = logoEl.querySelector('img') || logoEl.querySelector('#elLogoImg');
         if (img) {
+            img.dataset.origLogoSrc = defaultLogoUrl;
+            img.style.filter = '';
             img.src = defaultLogoUrl;
             img.style.display = 'block';
             img.style.visibility = 'visible';
@@ -475,12 +589,16 @@ window.addDefaultLogoToCanvas = function() {
         logoEl.style.bottom = margin + 'px';
         logoEl.style.transform = 'none';
 
+        logoEl.dataset.userDragged = '';
         if (typeof selectElement === 'function') {
             selectElement(logoEl, false, true);
         }
     }
 
     window.syncLogoUI(defaultLogoUrl);
+    if (typeof window.applyAdaptiveLogoStyle === 'function') {
+        window.applyAdaptiveLogoStyle();
+    }
 
     if (typeof window.renderLayers === 'function') window.renderLayers();
     if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
@@ -542,6 +660,7 @@ window.handleLogoUploadFile = async function(file) {
     const r = new FileReader();
     r.onload = ev => {
         const dataUrl = ev.target.result;
+        window._userClearedLogo = false;
         window.companyLogo = dataUrl;
 
         if (window.CanvasEmptyState && typeof window.CanvasEmptyState.dismiss === 'function') {
@@ -552,8 +671,15 @@ window.handleLogoUploadFile = async function(file) {
         if (logoEl) {
             const img = logoEl.querySelector('img') || logoEl.querySelector('#elLogoImg');
             if (img) {
+                if (dataUrl.includes('assets/logo/logo.png')) {
+                    img.dataset.origLogoSrc = 'assets/logo/logo.png';
+                } else {
+                    delete img.dataset.origLogoSrc;
+                    img.style.filter = '';
+                }
                 img.src = dataUrl;
                 img.style.display = 'block';
+                img.style.visibility = 'visible';
             }
             logoEl.src = dataUrl;
             logoEl.style.display = 'block';
@@ -626,16 +752,22 @@ window.handleLogoUploadFile = async function(file) {
     r.readAsDataURL(file);
 };
 
-window.clearLogoImage = function() {
+window.clearLogoImage = function(isReset = false) {
+    window._userClearedLogo = (isReset !== true);
     const logoEl = document.getElementById('elLogo');
     if(logoEl) {
         logoEl.src = '';
         logoEl.style.display = 'none';
         logoEl.style.visibility = 'hidden';
+        delete logoEl.dataset.origLogoW;
+        delete logoEl.dataset.origLogoGeom;
+        delete logoEl.dataset.userDragged;
         const img = logoEl.querySelector('img') || logoEl.querySelector('#elLogoImg');
         if (img) {
             img.src = '';
             img.style.display = 'none';
+            img.style.filter = '';
+            delete img.dataset.origLogoSrc;
         }
     }
     window.companyLogo = '';
@@ -715,7 +847,18 @@ function applyFinalProjectImage(img, finalDataUrl, finalW, finalH) {
         const curFormatName = (document.getElementById('exportFormat') || document.getElementById('previewFormat') || {}).value;
         const hasExplicitFormat = !!(window.userHasManuallyChangedFormat || (curFormatName && curFormatName !== 'Orijinal Görsel Boyutu'));
 
-        // 1. Tuval formatını görselin orijinal ölçülerine uyarla (Orijinal boyut aktifse veya kullanıcı manuel format seçmemişse)
+        // 1. Orijinal Görsel Boyutu ölçüsünü ve seçici etiketlerini daima güncel görsele eşitle
+        if (typeof EXPORT_FORMATS !== 'undefined' && EXPORT_FORMATS['Orijinal Görsel Boyutu']) {
+            EXPORT_FORMATS['Orijinal Görsel Boyutu'].w = uploadedImgW;
+            EXPORT_FORMATS['Orijinal Görsel Boyutu'].h = uploadedImgH;
+            const fmtIcon = EXPORT_FORMATS['Orijinal Görsel Boyutu'].icon || '';
+            ['previewFormat', 'exportFormat'].forEach(selId => {
+                const sEl = document.getElementById(selId);
+                const opt = sEl ? Array.from(sEl.options).find(o => o.value === 'Orijinal Görsel Boyutu') : null;
+                if (opt) opt.textContent = (fmtIcon ? fmtIcon + ' ' : '') + 'Orijinal Görsel Boyutu ⇾ ' + uploadedImgW + 'x' + uploadedImgH;
+            });
+            if (typeof window.syncSubExportDefaults === 'function') window.syncSubExportDefaults();
+        }
         if (!window.isRestoringState && !window.isCanvaMode && (!hasExplicitFormat || curFormatName === 'Orijinal Görsel Boyutu') && typeof autoAdjustFormat === 'function') {
             autoAdjustFormat(uploadedImgW, uploadedImgH);
         }
@@ -761,7 +904,14 @@ function applyFinalProjectImage(img, finalDataUrl, finalW, finalH) {
             }
         }
         if (window.SaberEngine && typeof window.SaberEngine.resize === 'function') {
-            window.SaberEngine.resize(uploadedImgW, uploadedImgH);
+            try {
+                const sCvs = document.getElementById('draw-layer');
+                const sW = (sCvs && sCvs.width > 0) ? sCvs.width : Math.min(2048, Math.max(1, uploadedImgW));
+                const sH = (sCvs && sCvs.height > 0) ? sCvs.height : Math.min(2048, Math.max(1, uploadedImgH));
+                window.SaberEngine.resize(sW, sH);
+            } catch (saberResizeErr) {
+                console.warn('SaberEngine.resize uyarısı:', saberResizeErr);
+            }
         }
     
         // 3. Tuval ölçeğini hesapla
@@ -907,14 +1057,18 @@ function applyFinalProjectImage(img, finalDataUrl, finalW, finalH) {
         if (typeof resizeCanvas === 'function') resizeCanvas();
         if (typeof applyPhotoPos === 'function') applyPhotoPos();
         if (typeof applyPhotoFilters === 'function') {
-            applyPhotoFilters();
+            try { applyPhotoFilters(); } catch (fltErr) { console.warn('applyPhotoFilters uyarısı:', fltErr); }
         } else if (typeof requestPhotoRepaint === 'function') {
             requestPhotoRepaint();
         }
         if (typeof redrawAll === 'function') redrawAll();
         
         if (typeof updateDrawHistory === 'function') updateDrawHistory();
-        if (typeof requestAutoSave === 'function') requestAutoSave();
+        try {
+            if (typeof requestAutoSave === 'function') requestAutoSave();
+        } catch (autoSaveErr) {
+            console.warn('requestAutoSave atlandı:', autoSaveErr);
+        }
         if (typeof window.renderLayers === 'function') window.renderLayers();
 
         // 5. Logo katmanını her zaman tuvalin en üstüne çıkar (Görsel geçişlerinde altta kalmayı kesinlikle önler)
@@ -933,14 +1087,18 @@ function applyFinalProjectImage(img, finalDataUrl, finalW, finalH) {
         }
 
         // 6. İlk görsel durumunu Geçmiş Yığınına (Undo/Redo) kaydet
-        if (window.undoStack && window.undoStack.length <= 1 && (!window.undoStack[0] || !window.undoStack[0].photoImgUrl)) {
-            window.undoStack = [];
-            window.redoStack = [];
-        }
-        if (typeof window.recordHistoryImmediate === 'function') {
-            window.recordHistoryImmediate('Fotoğraf Yüklendi');
-        } else if (typeof window.recordHistory === 'function') {
-            window.recordHistory('Fotoğraf Yüklendi', true);
+        try {
+            if (window.undoStack && window.undoStack.length <= 1 && (!window.undoStack[0] || !window.undoStack[0].photoImgUrl)) {
+                window.undoStack = [];
+                window.redoStack = [];
+            }
+            if (typeof window.recordHistoryImmediate === 'function') {
+                window.recordHistoryImmediate('Fotoğraf Yüklendi');
+            } else if (typeof window.recordHistory === 'function') {
+                window.recordHistory('Fotoğraf Yüklendi', true);
+            }
+        } catch (histErr) {
+            console.warn('Görsel geçmiş kaydı atlandı:', histErr && (histErr.name || histErr.message || histErr));
         }
         
         if (typeof window.analyzeUploadedImageVision === 'function') {
@@ -951,7 +1109,7 @@ function applyFinalProjectImage(img, finalDataUrl, finalW, finalH) {
             }
         }
     } catch (applyErr) {
-        console.error("applyFinalProjectImage hatası:", applyErr);
+        console.error("applyFinalProjectImage hatası:", (applyErr && applyErr.name) || 'Error', (applyErr && applyErr.message) || applyErr, applyErr);
     } finally {
         if (typeof window.hideAppLoading === 'function') {
             window.hideAppLoading();
@@ -1757,7 +1915,7 @@ function init(){
             const handleCanvasClick = e => {
                 if (e.button !== 0 && e.type === 'mousedown') return; // Sağ tık seçimi bozmasın
                 if(drawMode!=='off')return;
-                if(!e.target.closest('.canvas-el')&&!e.target.closest('.added-icon')&&!e.target.closest('.draggable')&&!e.target.closest('.editable-draw')&&!e.target.closest('.callout-wrap')&&!e.target.closest('.co-neon-block')&&!e.target.closest('.app-context-menu')){
+                if(!e.target.closest('.canvas-el')&&!e.target.closest('.added-icon')&&!e.target.closest('.draggable')&&!e.target.closest('.editable-draw')&&!e.target.closest('.callout-wrap')&&!e.target.closest('.co-neon-block')&&!e.target.closest('.app-context-menu')&&!e.target.closest('.kolaj-cerceve')&&!e.target.closest('#kolaj-wrapper')){
                     if (document.activeElement && document.activeElement.contentEditable === 'true') {
                         document.activeElement.blur();
                     }
@@ -1895,6 +2053,10 @@ function clearAllTemplates(isSwitching){
     var infoLine = document.getElementById('infoLineText');
 
     if(infoLine) infoLine.style.visibility = 'hidden';
+    if (!isSwitching && typeof elLogo !== 'undefined' && elLogo) {
+        elLogo.style.display = 'none';
+        elLogo.style.visibility = 'hidden';
+    }
 
     
 
@@ -1918,6 +2080,20 @@ function clearAllTemplates(isSwitching){
     if (canvaLayer) {
         canvaLayer.innerHTML = '';
         canvaLayer.style.display = 'none';
+    }
+
+    if (!isSwitching) {
+        const photoLayer = document.getElementById('photo-layer');
+        const hasPhoto = (typeof uploadedImgUrl !== 'undefined' && uploadedImgUrl) || (typeof window.uploadedImgUrl !== 'undefined' && window.uploadedImgUrl);
+        if (photoLayer && hasPhoto) {
+            const imgSrc = (typeof uploadedImgUrl !== 'undefined' && uploadedImgUrl) ? uploadedImgUrl : window.uploadedImgUrl;
+            photoLayer.style.setProperty('display', 'block', 'important');
+            photoLayer.style.visibility = 'visible';
+            photoLayer.style.opacity = '1';
+            photoLayer.style.backgroundImage = "url('" + imgSrc + "')";
+            if (typeof applyPhotoPos === 'function') applyPhotoPos();
+            if (typeof redrawAll === 'function') redrawAll();
+        }
     }
     
     // 4. Tüm şablon butonlarından "active" class'ını kaldır
@@ -2274,8 +2450,6 @@ window.resetEntireWorkspace = function() {
                 if (typeof isCanvaMode !== 'undefined') isCanvaMode = false;
                 if (typeof activeCanvaId !== 'undefined') activeCanvaId = '';
                 window.activeCanvaId = '';
-                if (typeof activeJsonTemplateId !== 'undefined') activeJsonTemplateId = '';
-                window.activeJsonTemplateId = '';
                 window.activeTemplate = null;
                 if (typeof activeTemplate !== 'undefined') activeTemplate = null;
                 if (typeof window.canvaOverlays !== 'undefined') window.canvaOverlays = [];
@@ -2301,7 +2475,7 @@ window.resetEntireWorkspace = function() {
                     try { window.clearBgImage(); } catch(eBg) { console.warn("clearBgImage error:", eBg); }
                 }
                 if (typeof window.clearLogoImage === 'function') {
-                    try { window.clearLogoImage(); } catch(eLogo) { console.warn("clearLogoImage error:", eLogo); }
+                    try { window.clearLogoImage(true); } catch(eLogo) { console.warn("clearLogoImage error:", eLogo); }
                 }
                 if (typeof masterImageBase64 !== 'undefined') masterImageBase64 = '';
                 window.masterImageBase64 = '';
@@ -2392,7 +2566,7 @@ window.resetEntireWorkspace = function() {
                 // 6. Tuvaldeki tüm ek nesneleri temizle
                 const container = document.getElementById('canvas-container');
                 if (container) {
-                    const extraEls = container.querySelectorAll('.draggable:not(#elBadge):not(#elPrice):not(#elDetails):not(#elLogo), .callout-wrap, .co-neon-block, .svg-callout, .added-icon, .added-text, .custom-text-box, .is-svg-icon, .canvas-el:not(#elBadge):not(#elPrice):not(#elDetails):not(#elLogo), .pro-json-el, .cvr-base');
+                    const extraEls = container.querySelectorAll('.draggable:not(#elBadge):not(#elPrice):not(#elDetails):not(#elLogo), .callout-wrap, .co-neon-block, .svg-callout, .added-icon, .added-text, .custom-text-box, .is-svg-icon, .canvas-el:not(#elBadge):not(#elPrice):not(#elDetails):not(#elLogo), .cvr-base');
                     extraEls.forEach(el => el.remove());
                 }
                 const uiLayer = document.getElementById('ui-layer');
@@ -2796,6 +2970,19 @@ document.addEventListener('keydown', function(e) {
         // Normal tuval durumunda seçimi bırak
         if (typeof deselectAll === 'function') deselectAll();
         return;
+    }
+
+    // ─── ENTER TUŞU: DEVAM EDEN ÇOKGEN/HAT ÇİZİMİNİ KAPATMADAN AÇIK BİTİR ───
+    if (e.key === 'Enter' && !activeModal) {
+        if (typeof window.isPolygonDrawingActive === 'function' && window.isPolygonDrawingActive()) {
+            e.preventDefault();
+            if (typeof window.finishOpenPolygon === 'function') {
+                window.finishOpenPolygon();
+            } else if (typeof window.finishPolygonPath === 'function') {
+                window.finishPolygonPath(false);
+            }
+            return;
+        }
     }
 
     // ─── 🛡️ MODAL KALKANI: Modal açıkken tuval ögelerinin arkadan silinmesini / taşınmasını engelle ───
@@ -3398,6 +3585,7 @@ if (window.visualViewport && window.innerWidth <= 640) {
     };
 
     const movePress = (e) => {
+        if (!longPressTimer && !didTriggerBeforeAfter) return;
         let c = null;
         if (e.changedTouches) {
             for(let i=0; i<e.changedTouches.length; i++) {
@@ -3856,11 +4044,15 @@ window.addShape = function(type) {
     
     const targetCanvasW = cContainer.offsetWidth || 1920;
     const targetCanvasH = cContainer.offsetHeight || 1080;
-    el.style.left = Math.round(targetCanvasW / 2 - 60) + 'px';
-    el.style.top = Math.round(targetCanvasH / 2 - 50) + 'px';
+    const existingShapesCount = document.querySelectorAll('#canvas-container .shape-el, #workArea .shape-el').length;
+    const offsetStep = (existingShapesCount % 6) * 28;
+    const shapeLeft = Math.max(20, Math.round(targetCanvasW / 2 - 60 + 130 - offsetStep));
+    const shapeTop = Math.max(20, Math.round(targetCanvasH / 2 - 50 - 90 + offsetStep));
+    el.style.left = Math.min(Math.max(20, targetCanvasW - 140), shapeLeft) + 'px';
+    el.style.top = Math.min(Math.max(20, targetCanvasH - 120), shapeTop) + 'px';
     el.style.position = 'absolute';
     el.style.boxSizing = 'border-box';
-    el.style.zIndex = '50';
+    el.style.zIndex = String(510 + existingShapesCount);
 
     const inner = document.createElement('div');
     inner.className = 'shape-inner';

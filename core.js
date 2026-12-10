@@ -396,7 +396,7 @@ window.addEventListener('DOMContentLoaded', initGlobalTooltip);
 
 // [YENİ] Mobil Sayfa Kayması (Bounce) Engelleyici
 document.addEventListener('touchmove', function(e) {
-    if (typeof window.isMobileDevice === 'function' && window.isMobileDevice()) {
+    if (typeof window.isMobileDevice === 'function' && window.isMobileDevice() && e.target && typeof e.target.closest === 'function') {
         const isScrollable = e.target.closest('.sidebar') || e.target.closest('.right-sidebar') || e.target.closest('.draw-mode-btns') || e.target.closest('.cat-items') || e.target.closest('.swal2-popup') || e.target.closest('#mainTabs') || e.target.closest('.tabs') || e.target.closest('.dynamic-field') || e.target.closest('.accordion-container');
         const isSlider = e.target.tagName === 'INPUT' && e.target.type === 'range';
         

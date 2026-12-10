@@ -239,6 +239,40 @@ async function exportAnimatedVideo(options = {}) {
 
     let saberApp = null;
     let saberView = null;
+    let frameCleanups = [];
+    let origSaberW = 0, origSaberH = 0, origSaberScaleX = 1, origSaberScaleY = 1;
+    const savedSaberGlowDistances = [];
+    let formatName = '16:9 Full HD';
+    let targetW = 1920;
+    let targetH = 1080;
+    let wasTickerStarted = false;
+    let recCtx = null;
+    let drawVideoFrameComposite = null;
+    let stream = null;
+    let recorder = null;
+    const chunks = [];
+
+    const restoreVideoExportResources = () => {
+        if (savedSaberGlowDistances.length > 0) {
+            savedSaberGlowDistances.forEach(item => {
+                try { item.filter.distance = item.distance; } catch (_) {}
+            });
+            savedSaberGlowDistances.length = 0;
+        }
+        if (saberApp && saberApp.renderer && origSaberW > 0 && origSaberH > 0) {
+            try {
+                saberApp.renderer.resize(origSaberW, origSaberH);
+                if (saberApp.stage && saberApp.stage.scale) {
+                    saberApp.stage.scale.set(origSaberScaleX, origSaberScaleY);
+                }
+                if (saberApp.stage) saberApp.renderer.render(saberApp.stage);
+            } catch (_) {}
+        }
+        if (frameCleanups.length > 0) {
+            frameCleanups.forEach(fn => { try { if (typeof fn === 'function') fn(); } catch (_) {} });
+            frameCleanups = [];
+        }
+    };
 
     try {
         await ensureFontsLoaded();
@@ -250,9 +284,19 @@ async function exportAnimatedVideo(options = {}) {
     if (typeof window._cerceveSecimKaldir === 'function') window._cerceveSecimKaldir();
     document.querySelectorAll('.el-selected').forEach(e => e.classList.remove('el-selected'));
     document.querySelectorAll('.text-handle').forEach(h => h.remove());
-    document.querySelectorAll('.callout-controls, .callout-resizer, .callout-rotator, .callout-select-border, .callout-lock-btn, .cbtn-del, .callout-handle-width, .callout-handle-length, .draw-handle, .vertex-handle, .cerceve-handle, .kolaj-handle').forEach(c => c.style.display = 'none');
+    document.querySelectorAll('.callout-controls, .callout-resizer, .callout-rotator, .callout-select-border, .callout-lock-btn, .cbtn-del, .callout-handle-width, .callout-handle-length, .sat-ribbon-close-btn, .draw-handle, .vertex-handle, .cerceve-handle, .kolaj-handle').forEach(c => c.style.display = 'none');
     const existingCtxMenu = document.getElementById('app-custom-context-menu');
     if (existingCtxMenu) existingCtxMenu.remove();
+
+    // Şablon çerçevelerini (şekil, maske, 3D eğim, filtre) video için hazırla
+    if (typeof prepareTemplateFramesForExport === 'function') {
+        try {
+            const fc = await prepareTemplateFramesForExport();
+            if (Array.isArray(fc)) frameCleanups = fc;
+        } catch (fcErr) {
+            console.warn('[VideoExport] prepareTemplateFramesForExport uyarısı:', fcErr);
+        }
+    }
 
     // Prepare photos (varsa)
     document.querySelectorAll('.photo-panel, #photo-layer').forEach(p => {
@@ -263,13 +307,13 @@ async function exportAnimatedVideo(options = {}) {
     });
 
     // Calculate dimensions
-    const formatName = exportFormat ? exportFormat.value : '16:9 Full HD';
+    formatName = exportFormat ? exportFormat.value : '16:9 Full HD';
     const format = (typeof EXPORT_FORMATS !== 'undefined' && EXPORT_FORMATS[formatName]) || { w: 1920, h: 1080 };
     const currentW = parseInt(canvasEl.style.width) || 1920;
     const currentH = parseInt(canvasEl.style.height) || 1080;
 
-    let targetW = Math.round(format.w);
-    let targetH = Math.round(format.h);
+    targetW = Math.round(format.w);
+    targetH = Math.round(format.h);
 
     // Video donanım hızlandırma ve yüksek kalite standardı için maksimum 4K UHD (3840x2160) sınırla
     const MAX_VID_W = 3840;
@@ -290,7 +334,7 @@ async function exportAnimatedVideo(options = {}) {
     if (saberView) saberView.style.visibility = 'hidden';
 
     // ══════════════════════════════════════════════════
-    // STATİK TABAN CANVAS'INI HIZLI VE KESİNTİSİZ OLUŞTUR
+    // STATİK KATMANLARI HIZLI VE Z-INDEX UYUMLU OLUŞTUR
     // ══════════════════════════════════════════════════
     const baseCanvas = document.createElement('canvas');
     baseCanvas.width = targetW;
@@ -309,44 +353,86 @@ async function exportAnimatedVideo(options = {}) {
         baseCtx.fillRect(0, 0, targetW, targetH);
     }
 
-    // 2. Fotoğraf katmanını doğrudan fiziksel canvas'tan bas (Milisaniyeler sürer, asla asılı kalmaz)
-    const renderCanvas = document.querySelector('.photo-render-canvas');
-    if (renderCanvas && renderCanvas.width > 0) {
-        try {
-            baseCtx.drawImage(renderCanvas, 0, 0, targetW, targetH);
-        } catch(e) {}
-    } else {
-        // Fallback fotoğraf URL'si varsa zaman aşımlı yükle (maksimum 1.5 sn)
+    const drawCoverSource = (ctx, src) => {
+        const sw = src.naturalWidth || src.width || targetW;
+        const sh = src.naturalHeight || src.height || targetH;
+        if (!sw || !sh) return;
+        const fitMode = window.photoFitMode || 'cover';
+        if (fitMode === 'stretch') {
+            ctx.drawImage(src, 0, 0, targetW, targetH);
+        } else if (fitMode === 'contain') {
+            const r = Math.min(targetW / sw, targetH / sh);
+            const dw = sw * r, dh = sh * r;
+            ctx.drawImage(src, (targetW - dw) * 0.5, (targetH - dh) * 0.5, dw, dh);
+        } else {
+            const sc = Math.max(targetW / sw, targetH / sh);
+            const dw = sw * sc, dh = sh * sc;
+            ctx.drawImage(src, (targetW - dw) * 0.5, (targetH - dh) * 0.5, dw, dh);
+        }
+    };
+
+    // 2. Fotoğraf katmanı: Hedef boyuta esnetmeden cover/drawPhotoToTargetCanvas ile çiz
+    const photoLayerEl = document.getElementById('photo-layer');
+    const plInner = photoLayerEl ? (photoLayerEl.querySelector('.photo-inner-zoom') || photoLayerEl.querySelector('.photo-inner')) : null;
+    const renderCanvas = (photoLayerEl && photoLayerEl.querySelector('.photo-render-canvas')) || document.querySelector('.photo-render-canvas');
+    if (renderCanvas && renderCanvas.width > 0 && photoLayerEl && photoLayerEl.style.display !== 'none' && photoLayerEl.dataset.hiddenLayer !== 'true') {
+        if (plInner && typeof window.drawPhotoToTargetCanvas === 'function') {
+            const tempPhotoCvs = document.createElement('canvas');
+            tempPhotoCvs.width = targetW;
+            tempPhotoCvs.height = targetH;
+            const pScale = parseFloat(photoLayerEl.dataset.zpScale || photoLayerEl.dataset.scale || 1);
+            const pPanX = parseFloat(photoLayerEl.dataset.zpX || photoLayerEl.dataset.panX || 0);
+            const pPanY = parseFloat(photoLayerEl.dataset.zpY || photoLayerEl.dataset.panY || 0);
+            const pSlX = parseFloat(photoLayerEl.dataset.sliderX || 50);
+            const pSlY = parseFloat(photoLayerEl.dataset.sliderY || 50);
+            const prevExpScale = window.exportingScale;
+            window.exportingScale = outputScale;
+            try {
+                window.drawPhotoToTargetCanvas(photoLayerEl, plInner, tempPhotoCvs, pScale, pPanX, pPanY, pSlX, pSlY);
+                baseCtx.drawImage(tempPhotoCvs, 0, 0, targetW, targetH);
+            } catch (e) {
+                drawCoverSource(baseCtx, renderCanvas);
+            } finally {
+                window.exportingScale = prevExpScale;
+            }
+        } else {
+            try { drawCoverSource(baseCtx, renderCanvas); } catch (e) {}
+        }
+    } else if (!photoLayerEl || (photoLayerEl.style.display !== 'none' && photoLayerEl.dataset.hiddenLayer !== 'true')) {
         let safeMasterImage = (typeof uploadedImgUrl !== 'undefined' ? uploadedImgUrl : null) || (typeof masterImageBase64 !== 'undefined' ? masterImageBase64 : null);
         if (safeMasterImage) {
             await new Promise(resolve => {
                 const img = new Image();
                 if (!safeMasterImage.startsWith('data:') && !safeMasterImage.startsWith('blob:')) img.crossOrigin = 'anonymous';
                 const timer = setTimeout(resolve, 1500);
-                img.onload = () => { clearTimeout(timer); try { baseCtx.drawImage(img, 0, 0, targetW, targetH); } catch(e){} resolve(); };
+                img.onload = () => { clearTimeout(timer); try { drawCoverSource(baseCtx, img); } catch (e) {} resolve(); };
                 img.onerror = () => { clearTimeout(timer); resolve(); };
                 img.src = safeMasterImage;
             });
         }
     }
 
-    // 3. Çizim katmanı: Vektör redrawAllToContext yoksa raster draw-layer'a düş (çift çizimi önler)
-    if (typeof window.redrawAllToContext === 'function') {
-        const hasSaberActive = !!(window.SaberEngine && typeof window.SaberEngine.getApp === 'function');
-        window.redrawAllToContext(baseCtx, outputScale, { skipNeonStrokes: hasSaberActive });
-    } else {
-        const drawCanvas = document.getElementById('draw-layer') || document.getElementById('drawCanvas');
-        if (drawCanvas && drawCanvas.width > 0) {
-            try { baseCtx.drawImage(drawCanvas, 0, 0, targetW, targetH); } catch(e) {}
-        }
+    const hasFgMask = !!(window.ForegroundMask && typeof window.ForegroundMask.isActive === 'function' && window.ForegroundMask.isActive());
+    let fgBgSnapshot = null;
+    if (hasFgMask) {
+        try {
+            fgBgSnapshot = document.createElement('canvas');
+            fgBgSnapshot.width = targetW;
+            fgBgSnapshot.height = targetH;
+            fgBgSnapshot.getContext('2d').drawImage(baseCanvas, 0, 0);
+        } catch (_) {}
     }
 
-    // 3D WebGL Katmanı (#three-d-layer)
-    draw3DLayerToContext(baseCtx, targetW, targetH);
+    const getVideoElZ = (el, fallback) => {
+        if (!el) return fallback;
+        const raw = el.dataset?.layerZIndex || el.style?.getPropertyValue?.('z-index') || el.style?.zIndex;
+        const parsed = parseInt(raw, 10);
+        if (el.id === 'elLogo') return Math.max(99999, !isNaN(parsed) ? parsed : 99999);
+        return !isNaN(parsed) ? parsed : fallback;
+    };
 
-    // 4. Şablon, metinler ve rozetler (Sadece varsa html2canvas çalıştır)
     const hasTemplates = !!canvasEl.querySelector('#canva-render-layer > *') || !!canvasEl.querySelector('.tb-image-frame');
-    const hasBadges = Array.from(canvasEl.querySelectorAll('#ui-layer .canvas-el')).some(el => {
+    const hasBadges = Array.from(canvasEl.querySelectorAll('#ui-layer .canvas-el, #ui-layer .draggable, #canvas-container .custom-graphic-badge, #canvas-container .shape-el, #canvas-container .added-icon, #canvas-container .dco-wrap, #canvas-container .sat-measure-ribbon-callout, #canvas-container .other-callout-item, #tplOuterFrame')).some(el => {
         return el.style.display !== 'none' && el.style.visibility !== 'hidden' && el.style.opacity !== '0';
     });
     const hasCallouts = Array.from(canvasEl.querySelectorAll('.callout-wrap, .co-neon-block, .svg-callout')).some(el => {
@@ -357,13 +443,14 @@ async function exportAnimatedVideo(options = {}) {
         return !!(l && l.style.display !== 'none' && l.style.visibility !== 'hidden');
     })();
     const needsHtml2Canvas = hasTemplates || hasBadges || hasCallouts || hasLogo;
+    const h2cScale = Math.min(2, Math.max(1, outputScale));
 
-    if (needsHtml2Canvas) {
+    const captureVideoH2CPass = async (filterFn = null) => {
+        if (!needsHtml2Canvas || typeof html2canvas !== 'function') return null;
         const savedBg = canvasEl.style.backgroundColor;
         try {
+            if (typeof window.healSvgElementIds === 'function') window.healSvgElementIds();
             canvasEl.style.setProperty('background-color', 'transparent', 'important');
-
-            const h2cScale = Math.min(2, Math.max(1, outputScale));
             const h2cPromise = html2canvas(canvasEl, {
                 width: currentW,
                 height: currentH,
@@ -373,33 +460,214 @@ async function exportAnimatedVideo(options = {}) {
                 imageTimeout: 4000,
                 logging: false,
                 backgroundColor: null,
-                ignoreElements: (el) => isExportIgnoredElement(el),
+                ignoreElements: (el) => {
+                    if (isExportIgnoredElement(el)) return true;
+                    return filterFn ? filterFn(el) : false;
+                },
                 onclone: (clonedDoc) => sanitizeExportClone(clonedDoc)
             });
             const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('html2canvas-timeout')), 6000));
-            const capturedCanvas = await Promise.race([h2cPromise, timeoutPromise]);
-
-            if (capturedCanvas) {
-                baseCtx.drawImage(capturedCanvas, 0, 0, targetW, targetH);
-            }
-        } catch(h2cErr) {
+            return await Promise.race([h2cPromise, timeoutPromise]);
+        } catch (h2cErr) {
             console.warn("Hızlı sahne yakalama fallback:", h2cErr.message || h2cErr);
+            return null;
         } finally {
-            if (savedBg) {
-                canvasEl.style.setProperty('background-color', savedBg, 'important');
-            } else {
-                canvasEl.style.removeProperty('background-color');
+            if (savedBg) canvasEl.style.setProperty('background-color', savedBg, 'important');
+            else canvasEl.style.removeProperty('background-color');
+        }
+    };
+
+    const hasLiveSaber = !!(saberApp && saberApp.view && saberApp.stage && (!saberView || saberView.style.display !== 'none'));
+    const hasBackSaber = hasFgMask && hasLiveSaber && window.SaberEngine && typeof window.SaberEngine.hasBehindMaskItems === 'function' && window.SaberEngine.hasBehindMaskItems();
+
+    let fgCutoutCanvas = null;
+    let midVideoCanvas = null;
+    let aboveSaberCanvas = null;
+
+    if (!hasLiveSaber && typeof window.compositeContentLayersInZOrder === 'function') {
+        try {
+            await window.compositeContentLayersInZOrder({
+                targetCtx: baseCtx,
+                canvasEl,
+                targetW,
+                targetH,
+                outputScale,
+                currentW,
+                currentH,
+                supersamplingScale: h2cScale,
+                isTransparent: false,
+                bgColor: null,
+                isTemplateMode: hasTemplates,
+                fgBgSnapshot
+            });
+        } catch (compErr) {
+            console.warn('[VideoExport] Z-order kompozit fallback:', compErr);
+        }
+    } else {
+        // Saber canlı animasyonu varsa kare içi donma olmaması için Saber altı / kesik / Saber üstü katmanlarını önbelleğe al
+        const cvsSaber = document.getElementById('saber-layer');
+        const cvs3D = document.getElementById('three-d-layer');
+        const zSaber = getVideoElZ(cvsSaber, 55);
+        const z3D = getVideoElZ(cvs3D, 54);
+        const cutoutZ = (window.ForegroundMask && window.ForegroundMask.FOREGROUND_Z_INDEX) || 18;
+        const matchVidContentEl = (el) => (el.classList?.contains('canvas-el') || el.classList?.contains('draggable') || el.classList?.contains('callout-wrap') || el.classList?.contains('co-neon-block') || el.classList?.contains('tb-image-frame') || el.hasAttribute?.('data-layer-uid'))
+            ? el
+            : el.closest?.('.canvas-el, .draggable, .callout-wrap, .co-neon-block, .tb-image-frame, [data-layer-uid]');
+        const isBehindVidDom = (el) => !!(el && ((el.dataset && el.dataset.behindMask === 'true') || getVideoElZ(el, 20) < cutoutZ));
+
+        // 3a. Maske aktifse: maske arkasındaki 2D/3D/çizim ögelerini baseCanvas'a çiz, kesiti fgCutoutCanvas'a hazırla
+        if (hasFgMask) {
+            const h2cMaskBack = await captureVideoH2CPass((el) => {
+                if (el.id === 'canvas-container' || el.id === 'ui-layer' || el.id === 'workArea' || el.classList?.contains('main-canvas')) return false;
+                const cEl = matchVidContentEl(el);
+                if (cEl) return !isBehindVidDom(cEl);
+                return false;
+            });
+            if (h2cMaskBack) baseCtx.drawImage(h2cMaskBack, 0, 0, targetW, targetH);
+            if (typeof window.redrawAllToContext === 'function') {
+                window.redrawAllToContext(baseCtx, outputScale, { skipNeonStrokes: hasLiveSaber, depthFilter: 'back' });
             }
+            if (typeof draw3DLayerToContext === 'function') draw3DLayerToContext(baseCtx, targetW, targetH, 'back');
+
+            fgCutoutCanvas = document.createElement('canvas');
+            fgCutoutCanvas.width = targetW;
+            fgCutoutCanvas.height = targetH;
+            const fgCtx = fgCutoutCanvas.getContext('2d');
+            window.ForegroundMask.drawCutoutToContext(fgCtx, targetW, targetH, fgBgSnapshot);
+        }
+
+        // 3b. Saber altında kalan ön katmanlar (midVideoCanvas) + Saber üstünde kalanlar (aboveSaberCanvas)
+        midVideoCanvas = document.createElement('canvas');
+        midVideoCanvas.width = targetW;
+        midVideoCanvas.height = targetH;
+        const midCtx = midVideoCanvas.getContext('2d');
+
+        if (typeof window.redrawAllToContext === 'function') {
+            window.redrawAllToContext(midCtx, outputScale, hasFgMask ? { skipNeonStrokes: hasLiveSaber, depthFilter: 'front' } : { skipNeonStrokes: hasLiveSaber });
+        } else {
+            const drawCanvas = document.getElementById('draw-layer') || document.getElementById('drawCanvas');
+            if (drawCanvas && drawCanvas.width > 0) {
+                try { midCtx.drawImage(drawCanvas, 0, 0, targetW, targetH); } catch (e) {}
+            }
+        }
+        if (z3D < zSaber && typeof draw3DLayerToContext === 'function') {
+            draw3DLayerToContext(midCtx, targetW, targetH, hasFgMask ? 'front' : 'all');
+        }
+        const h2cBelow = await captureVideoH2CPass((el) => {
+            if (el.id === 'canvas-container' || el.id === 'ui-layer' || el.id === 'workArea' || el.classList?.contains('main-canvas')) return false;
+            const cEl = matchVidContentEl(el);
+            if (cEl) {
+                if (hasFgMask && isBehindVidDom(cEl)) return true;
+                if (getVideoElZ(cEl, 20) >= zSaber) return true;
+            }
+            return false;
+        });
+        if (h2cBelow) midCtx.drawImage(h2cBelow, 0, 0, targetW, targetH);
+
+        // Saber üzerindeki katmanlar (ör. z>=55 olan 3D, .callout-wrap z=500, #elLogo z=99999)
+        const hasAboveDom = Array.from(canvasEl.querySelectorAll('.canvas-el, .draggable, .callout-wrap, .co-neon-block, .tb-image-frame, [data-layer-uid]'))
+            .some(el => el.style.display !== 'none' && el.style.visibility !== 'hidden' && (!hasFgMask || !isBehindVidDom(el)) && getVideoElZ(el, 20) >= zSaber);
+        if (hasAboveDom || z3D >= zSaber) {
+            aboveSaberCanvas = document.createElement('canvas');
+            aboveSaberCanvas.width = targetW;
+            aboveSaberCanvas.height = targetH;
+            const abvCtx = aboveSaberCanvas.getContext('2d');
+            if (z3D >= zSaber && typeof draw3DLayerToContext === 'function') {
+                draw3DLayerToContext(abvCtx, targetW, targetH, hasFgMask ? 'front' : 'all');
+            }
+            if (hasAboveDom) {
+                const h2cAbove = await captureVideoH2CPass((el) => {
+                    if (el.id === 'canvas-container' || el.id === 'ui-layer' || el.id === 'workArea' || el.classList?.contains('main-canvas')) return false;
+                    const cEl = matchVidContentEl(el);
+                    if (cEl) {
+                        if (hasFgMask && isBehindVidDom(cEl)) return true;
+                        if (getVideoElZ(cEl, 20) < zSaber) return true;
+                    }
+                    return false;
+                });
+                if (h2cAbove) abvCtx.drawImage(h2cAbove, 0, 0, targetW, targetH);
+            }
+        }
+
+        // Saber PixiJS renderer'ını hedef video çözünürlüğüne ve parlama ölçeğine ayarla
+        if (saberApp.renderer && saberApp.stage) {
+            origSaberW = saberApp.renderer.width;
+            origSaberH = saberApp.renderer.height;
+            origSaberScaleX = saberApp.stage.scale ? saberApp.stage.scale.x : 1;
+            origSaberScaleY = saberApp.stage.scale ? saberApp.stage.scale.y : 1;
+            if (Math.abs(outputScale - 1) > 0.05 && window.SaberEngine && typeof window.SaberEngine.getAllItems === 'function') {
+                window.SaberEngine.getAllItems().forEach(it => {
+                    if (it && it.filter && typeof it.filter.distance === 'number') {
+                        savedSaberGlowDistances.push({ filter: it.filter, distance: it.filter.distance });
+                        it.filter.distance = Math.min(240, it.filter.distance * outputScale);
+                    }
+                    if (it && it.spillFilter && typeof it.spillFilter.distance === 'number') {
+                        savedSaberGlowDistances.push({ filter: it.spillFilter, distance: it.spillFilter.distance });
+                        it.spillFilter.distance = Math.min(300, it.spillFilter.distance * outputScale);
+                    }
+                });
+            }
+            try {
+                saberApp.renderer.resize(targetW, targetH);
+                if (saberApp.stage.scale) saberApp.stage.scale.set(outputScale || 1);
+            } catch (_) {}
         }
     }
 
     // 5. Filigran / Watermark ekle
     if (typeof window.addWatermark === 'function') {
-        try { await window.addWatermark(baseCanvas); } catch(e) {}
+        const wmTarget = aboveSaberCanvas || baseCanvas;
+        try { await window.addWatermark(wmTarget); } catch(e) {}
     }
 
     // Neon katmanını yeniden görünür yap (Tuval anında eski haline döner)
     if (saberView) saberView.style.visibility = 'visible';
+
+    drawVideoFrameComposite = (targetCtx) => {
+        targetCtx.imageSmoothingEnabled = true;
+        targetCtx.imageSmoothingQuality = 'high';
+        targetCtx.drawImage(baseCanvas, 0, 0, targetW, targetH);
+
+        if (hasBackSaber && window.SaberEngine && typeof window.SaberEngine.setExportMaskFilter === 'function') {
+            const backTok = window.SaberEngine.setExportMaskFilter('back');
+            try {
+                if (!backTok || backTok.matchCount > 0) {
+                    saberApp.renderer.render(saberApp.stage);
+                    targetCtx.drawImage(saberApp.view, 0, 0, targetW, targetH);
+                }
+            } finally {
+                window.SaberEngine.restoreExportMaskFilter(backTok);
+            }
+        }
+
+        if (fgCutoutCanvas) {
+            targetCtx.drawImage(fgCutoutCanvas, 0, 0, targetW, targetH);
+        }
+        if (midVideoCanvas) {
+            targetCtx.drawImage(midVideoCanvas, 0, 0, targetW, targetH);
+        }
+
+        if (hasLiveSaber) {
+            if (hasBackSaber && window.SaberEngine && typeof window.SaberEngine.setExportMaskFilter === 'function') {
+                const frontTok = window.SaberEngine.setExportMaskFilter('front');
+                try {
+                    saberApp.renderer.render(saberApp.stage);
+                    targetCtx.drawImage(saberApp.view, 0, 0, targetW, targetH);
+                } finally {
+                    window.SaberEngine.restoreExportMaskFilter(frontTok);
+                }
+            } else {
+                try {
+                    saberApp.renderer.render(saberApp.stage);
+                    targetCtx.drawImage(saberApp.view, 0, 0, targetW, targetH);
+                } catch (_) {}
+            }
+        }
+
+        if (aboveSaberCanvas) {
+            targetCtx.drawImage(aboveSaberCanvas, 0, 0, targetW, targetH);
+        }
+    };
 
     // ══════════════════════════════════════════════════
     // 4. ARKA PLANDA VİDEO KAYIT DÖNGÜSÜ BAŞLATILIYOR
@@ -408,7 +676,7 @@ async function exportAnimatedVideo(options = {}) {
     updateVideoToastProgress(0, durationSeconds.toFixed(1));
 
     // Animasyon ticker'ı açık tut
-    const wasTickerStarted = saberApp && saberApp.ticker && saberApp.ticker.started;
+    wasTickerStarted = saberApp && saberApp.ticker && saberApp.ticker.started;
     if (saberApp && saberApp.ticker && !saberApp.ticker.started) {
         saberApp.ticker.start();
     }
@@ -417,26 +685,19 @@ async function exportAnimatedVideo(options = {}) {
     const recCanvas = document.createElement('canvas');
     recCanvas.width = targetW;
     recCanvas.height = targetH;
-    const recCtx = recCanvas.getContext('2d', { alpha: false });
+    recCtx = recCanvas.getContext('2d', { alpha: false });
     recCtx.imageSmoothingEnabled = true;
     recCtx.imageSmoothingQuality = 'high';
 
     // İlk kareyi hemen çiz (CaptureStream'in canlı video track başlatması için)
-    recCtx.drawImage(baseCanvas, 0, 0, targetW, targetH);
-    if (saberApp && saberApp.view && saberApp.stage) {
-        try {
-            saberApp.renderer.render(saberApp.stage);
-            recCtx.drawImage(saberApp.view, 0, 0, targetW, targetH);
-        } catch(e) {}
-    }
+    drawVideoFrameComposite(recCtx);
 
     // Yüksek Kalite / Bitrate Hesaplama:
     // 1080p: ~15 Mbps, 2K: ~24 Mbps, 4K UHD: ~35-40 Mbps
     const totalPixels = targetW * targetH;
     const videoBitrate = Math.round(Math.min(40000000, Math.max(14000000, totalPixels * 4.5)));
 
-    const stream = recCanvas.captureStream(30);
-    let recorder;
+    stream = recCanvas.captureStream(30);
     try {
         const recOpts = chosenMime ? { mimeType: chosenMime, videoBitsPerSecond: videoBitrate } : { videoBitsPerSecond: videoBitrate };
         recorder = new MediaRecorder(stream, recOpts);
@@ -450,7 +711,6 @@ async function exportAnimatedVideo(options = {}) {
         }
     }
 
-    const chunks = [];
     recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) chunks.push(e.data);
     };
@@ -459,6 +719,7 @@ async function exportAnimatedVideo(options = {}) {
     recorder.start(100);
     } catch (prepareErr) {
         console.error("Video hazırlama hatası:", prepareErr);
+        restoreVideoExportResources();
         window.isExportingVideo = false;
         if (saberView) saberView.style.visibility = 'visible';
         else {
@@ -474,6 +735,7 @@ async function exportAnimatedVideo(options = {}) {
 
     return new Promise((resolve) => {
         const cleanup = () => {
+            restoreVideoExportResources();
             window.isExportingVideo = false;
             if (saberView) saberView.style.visibility = 'visible';
             if (animId) cancelAnimationFrame(animId);
@@ -546,18 +808,8 @@ async function exportAnimatedVideo(options = {}) {
                 return;
             }
 
-            // 1. Statik temel tasarımı çiz
-            recCtx.imageSmoothingEnabled = true;
-            recCtx.imageSmoothingQuality = 'high';
-            recCtx.drawImage(baseCanvas, 0, 0, targetW, targetH);
-
-            // 2. Canlı neon / saber animasyon katmanını çiz
-            if (saberApp && saberApp.view && saberApp.stage) {
-                try {
-                    saberApp.renderer.render(saberApp.stage);
-                    recCtx.drawImage(saberApp.view, 0, 0, targetW, targetH);
-                } catch(e) {}
-            }
+            // 1. Z-index uyumlu statik ve canlı Saber kompozitini çiz
+            drawVideoFrameComposite(recCtx);
 
             // 3. Yüzen toast ilerleme durumunu güncelle
             const pct = Math.min(99, Math.round((elapsed / durationMs) * 100));

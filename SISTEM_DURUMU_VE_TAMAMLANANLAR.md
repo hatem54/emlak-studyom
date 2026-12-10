@@ -13,7 +13,7 @@ Uygulamanın açık internete ve müşterilere sunulması aşamasında yapılan 
 ### 1.1. Cloudflare Worker Yapay Zeka Köprüsü (v3.2)
 - **Worker Adresi:** `https://small-lab-3110.emlakstudyomtr.workers.dev`
 - **Frontend'den API Key Gizleme:** İstemci tarafındaki (`app.html`, `main.js`, `js/*.js`) tüm açık Google Gemini API anahtarları temizlenmiştir. Tarayıcıda hiçbir şekilde API anahtarı barındırılmaz.
-- **Güvenlik Başlığı (Header Lock):** Worker sadece istek başlığında `X-Emlak-Client: emlak-studyom-core-v7` bulunan çağrıları işler.
+- **Güvenlik Başlığı (Header Lock):** Worker sadece istek başlığında `X-Emlak-Client: emlak-studiom-v7` bulunan çağrıları işler.
 - **Site Harici İsteklerin Engellenmesi (403 Forbidden):**
   - Dışarıdan yabancı sitelerden, botlardan, Postman veya curl gibi araçlardan doğrudan Worker'a atılan istekler anında **`403 Yetkisiz Erişim`** hatası alır ve bloke edilir.
   - Canlı güvenlik testi terminal üzerinden doğrulanmış; yabancı isteklerin 403 aldığı, Emlak Stüdyom uygulamasından giden isteklerin ise 200 OK ile saniyesinde Gemini yanıtı aldığı onaylanmıştır.

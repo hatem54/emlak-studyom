@@ -95,6 +95,30 @@ function showToast(message, type = 'info') {
   setTimeout(() => toast.remove(), 4000);
 }
 
+// Zayıf ve yaygın şifre doğrulaması (yalnızca yeni kayıt ve şifre yenilemede kullanılır)
+const COMMON_WEAK_PASSWORDS = new Set([
+  '12345678', '123456789', '1234567890', '87654321', '00000000', '11111111',
+  'password', 'password1', 'password123', 'qwerty123', 'qwertyui', 'abc12345',
+  'emlak123', 'emlak1234', 'emlakstudyom', 'admin123', 'parola123', 'sifre123', 'şifre123'
+]);
+
+function validateStrongPassword(password, email) {
+  if (!password || password.length < 8) {
+    return 'Şifre en az 8 karakter olmalıdır';
+  }
+  const lower = password.toLowerCase();
+  const isAllSameChar = /^(.)\1+$/.test(password);
+  const isSequentialDigits = /^\d+$/.test(password) && ('01234567890123456789'.includes(password) || '98765432109876543210'.includes(password));
+  const emailLocal = (email || '').split('@')[0].trim().toLowerCase();
+  if (COMMON_WEAK_PASSWORDS.has(lower) || isAllSameChar || isSequentialDigits || (emailLocal.length >= 4 && lower === emailLocal)) {
+    return 'Bu şifre çok yaygın veya tahmin edilebilir. Lütfen daha güçlü bir şifre seçin';
+  }
+  if (!/[a-zA-ZçğıöşüÇĞİÖŞÜ]/.test(password) || !/\d/.test(password)) {
+    return 'Şifre en az 1 harf ve 1 rakam içermelidir';
+  }
+  return '';
+}
+
 // KAYIT İŞLEMİ
 async function handleRegister(event) {
   if (event && event.preventDefault) event.preventDefault();
@@ -112,8 +136,9 @@ async function handleRegister(event) {
     return;
   }
   
-  if (password.length < 6) {
-    showToast('Şifre en az 6 karakter olmalıdır', 'error');
+  const passErr = validateStrongPassword(password, email);
+  if (passErr) {
+    showToast(passErr, 'error');
     return;
   }
   
@@ -214,12 +239,13 @@ async function handleLogin(event) {
       localStorage.removeItem('emlak_remember_me');
       localStorage.removeItem('emlak_remember_email');
     }
+    localStorage.removeItem('emlak_auth_intent');
     sessionStorage.setItem('emlak_tab_session', 'active');
     
     showToast('✅ Giriş başarılı! Yönlendiriliyorsunuz...', 'success');
     setTimeout(() => {
       window.location.href = 'app.html?mode=pro';
-    }, 1000);
+    }, 350);
     
   } catch (error) {
     console.error('Giriş hatası:', error);
@@ -277,6 +303,7 @@ async function handleSocialLogin(provider, mode = 'login') {
     if (error) throw error;
 
   } catch (error) {
+    localStorage.removeItem('emlak_auth_intent');
     console.error(`${providerName} ile giriş hatası:`, error);
     let msg = (error && error.message) ? error.message : '';
     if (msg.includes('provider is not enabled') || msg.includes('not configured') || msg.includes('Unsupported provider') || msg.includes('Validation failed') || msg.includes('not supported')) {
@@ -363,8 +390,9 @@ async function handleUpdatePassword(event) {
   const newPass = newPassInput ? newPassInput.value : '';
   const newPassConfirm = newPassConfirmInput ? newPassConfirmInput.value : '';
   
-  if (!newPass || newPass.length < 6) {
-    showToast('Şifre en az 6 karakter olmalıdır', 'error');
+  const passErr = validateStrongPassword(newPass);
+  if (passErr) {
+    showToast(passErr, 'error');
     return;
   }
   if (newPass !== newPassConfirm) {
@@ -478,18 +506,9 @@ window.addEventListener('DOMContentLoaded', async () => {
           localStorage.removeItem('emlak_auth_intent');
           
           const createdAt = new Date(session.user.created_at).getTime();
-          const isNewlyCreated = (Date.now() - createdAt) < 180000; // Son 3 dakikada ilk defa mı açıldı?
-          
-          // 🛑 KULLANICI KAYITLI DEĞİL AMA "GİRİŞ YAP"TAN GELDİYSE ENGELLE:
-          if (authIntent === 'login' && isNewlyCreated) {
-            await client.auth.signOut();
-            localStorage.removeItem('emlak_remember_me');
-            sessionStorage.removeItem('emlak_tab_session');
-            showToast('Kayıtlı hesap bulunamadı! Lütfen önce kayıt olun.', 'error');
-            setTimeout(() => {
-              if (typeof openModal === 'function') openModal('register');
-            }, 500);
-            return;
+          const isNewlyCreated = (Date.now() - createdAt) < 180000;
+          if (isNewlyCreated) {
+            localStorage.setItem('emlak_oauth_new_user', 'true');
           }
 
           closeModal();

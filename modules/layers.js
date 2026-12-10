@@ -2,34 +2,37 @@
 
 window.layerToggleVisibility = function(uid, isDrawPath = false, pathIndex = 0) {
     if (isDrawPath) {
-        if (typeof drawPaths !== 'undefined') {
-            let paths = drawPaths;
-            if (paths[pathIndex]) {
-                const p = paths[pathIndex];
-                p.hidden = !p.hidden;
-                if (p.el) {
-                    p.el.style.display = p.hidden ? 'none' : '';
-                }
-                if (p.saberRef) {
-                    if (window.SaberEngine && typeof window.SaberEngine.setSaberVisibility === 'function') {
-                        window.SaberEngine.setSaberVisibility(p.saberRef, !p.hidden);
-                    } else {
-                        if (p.saberRef.graphics) p.saberRef.graphics.visible = !p.hidden;
-                        if (p.saberRef.particleContainer) p.saberRef.particleContainer.visible = !p.hidden;
-                        if (p.saberRef.branchContainer) p.saberRef.branchContainer.visible = !p.hidden;
-                    }
-                }
-                if (p.hidden) {
-                    if (typeof editingDrawIndex !== 'undefined' && editingDrawIndex === pathIndex) {
-                        if (typeof deselectAll === 'function') deselectAll();
-                    }
-                    if (p.el && p.el.classList.contains('el-selected')) {
-                        p.el.classList.remove('el-selected');
-                    }
-                }
-                if (typeof redrawAll === 'function') redrawAll();
-                window.renderLayers();
+        const paths = (typeof drawPaths !== 'undefined' && Array.isArray(drawPaths))
+            ? drawPaths
+            : (Array.isArray(window.drawPaths) ? window.drawPaths : []);
+        if (paths[pathIndex]) {
+            const p = paths[pathIndex];
+            p.hidden = !p.hidden;
+            if (p.el) {
+                p.el.style.display = p.hidden ? 'none' : '';
+                if (!p.hidden) delete p.el.dataset.hiddenLayer;
             }
+            if (p.saberRef) {
+                if (window.SaberEngine && typeof window.SaberEngine.setSaberVisibility === 'function') {
+                    window.SaberEngine.setSaberVisibility(p.saberRef, !p.hidden);
+                } else {
+                    if (p.saberRef.graphics) p.saberRef.graphics.visible = !p.hidden;
+                    if (p.saberRef.particleContainer) p.saberRef.particleContainer.visible = !p.hidden;
+                    if (p.saberRef.branchContainer) p.saberRef.branchContainer.visible = !p.hidden;
+                }
+            } else if (!p.hidden && p.hasSaber && typeof window.applySaberToPath === 'function') {
+                window.applySaberToPath(pathIndex, p.saberOptions || window.saberState);
+            }
+            if (p.hidden) {
+                if (typeof editingDrawIndex !== 'undefined' && editingDrawIndex === pathIndex) {
+                    if (typeof deselectAll === 'function') deselectAll();
+                }
+                if (p.el && p.el.classList.contains('el-selected')) {
+                    p.el.classList.remove('el-selected');
+                }
+            }
+            if (typeof redrawAll === 'function') redrawAll();
+            window.renderLayers();
         }
         return;
     }
@@ -136,6 +139,9 @@ window.layerToggleVisibility = function(uid, isDrawPath = false, pathIndex = 0) 
     }
     if (window.SaberEngine && typeof window.SaberEngine.updateTextSaberPositions === 'function') {
         window.SaberEngine.updateTextSaberPositions();
+    }
+    if (typeof window.syncDockHiddenElementsButton === 'function') {
+        window.syncDockHiddenElementsButton();
     }
     window.renderLayers();
 };
@@ -292,6 +298,17 @@ window.layerSelect = function(uid, event, isDoubleClick = false) {
         return;
     }
     
+    if (el.classList.contains('callout-wrap') || el.classList.contains('svg-callout') || el.classList.contains('co-neon-block')) {
+        if (typeof window.selectCalloutEl === 'function') {
+            window.selectCalloutEl(el.querySelector('.callout-item') || el, false);
+        }
+        if (typeof window.selectElement === 'function') {
+            window.selectElement(el, isMulti, noTabSwitch);
+        }
+        window.renderLayers();
+        return;
+    }
+
     if (typeof window.selectElement === 'function') {
         window.selectElement(el, isMulti, noTabSwitch);
     }
@@ -355,9 +372,22 @@ window.renderLayers = function() {
             else if (el.id === 'elPrice') name = 'Fiyat Etiketi';
             else if (el.id === 'elDetails') name = 'Bilgi Paneli';
             else if (el.id === 'elLogo') name = 'Firma Logosu';
-            else if (el.classList.contains('callout-wrap') || el.classList.contains('svg-callout')) name = 'Callout Etiketi';
-            else if (el.classList.contains('is-svg-icon')) name = 'SVG Ikon';
-            else if (el.classList.contains('normal-el')) name = isNeon ? 'Neon Yazı' : 'Serbest Yazı';
+            else if (el.dataset && el.dataset.type === 'qr') name = 'QR Kod';
+            else if (el.classList.contains('shape-el')) {
+                const sNames = { rectangle: 'Dikdörtgen', circle: 'Daire', triangle: 'Üçgen', star: 'Yıldız', heart: 'Kalp', arrow: 'Ok Şekli', line: 'Çizgi' };
+                name = 'Şekil: ' + (sNames[el.dataset.shapeType] || el.dataset.shapeType || 'Özel');
+            }
+            else if (el.classList.contains('callout-wrap') || el.classList.contains('svg-callout') || el.classList.contains('co-neon-block')) {
+                const cTitle = (el.dataset.dcoTitle || el.dataset.name || el.dataset.itemName || (el.querySelector('.dco-title, .callout-title, text') && el.querySelector('.dco-title, .callout-title, text').textContent) || '').trim();
+                name = cTitle ? cTitle.slice(0, 28) : 'Callout Etiketi';
+            }
+            else if (el.classList.contains('is-svg-icon') || el.classList.contains('added-icon')) {
+                name = el.dataset.name ? ('İkon: ' + el.dataset.name) : 'SVG İkon';
+            }
+            else if (el.classList.contains('normal-el') || el.classList.contains('custom-text-el') || el.classList.contains('custom-text-box')) {
+                const txtPreview = (el.dataset.rawText || el.innerText || '').trim().replace(/\s+/g, ' ');
+                name = txtPreview ? txtPreview.slice(0, 26) : (isNeon ? 'Neon Yazı' : 'Serbest Yazı');
+            }
         }
 
         let iconClass = 'fa-layer-group';
@@ -435,10 +465,17 @@ window.renderLayers = function() {
         const isEngineSelected = (window.ThreeDEngine && typeof window.ThreeDEngine.isSelected === 'function')
             ? window.ThreeDEngine.isSelected()
             : true;
+        const multi3D = (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function')
+            ? (window.ThreeDGrouping.getSelected3DElements() || [])
+            : [];
+        const isInMulti3D = multi3D.some(m => m && String(m.id) === String(el.id));
 
         const isVis = el.visible !== false;
+        const isLocked3D = !!el.locked;
         const eyeIcon = isVis ? 'fa-eye' : 'fa-eye-slash';
-        const isSelected = (el.id === activeId) && isEngineSelected;
+        const lockIcon3D = isLocked3D ? 'fa-lock' : 'fa-unlock';
+        const lockCol3D = isLocked3D ? '#f59e0b' : 'var(--text-muted, #64748b)';
+        const isSelected = ((el.id === activeId) && isEngineSelected) || isInMulti3D;
         const bg = isSelected ? 'rgba(14,165,233, 0.22)' : 'var(--dark-3)';
         const border = isSelected ? '1px solid #0ea5e9' : '1px solid rgba(14,165,233, 0.3)';
         const uid = '3d_' + el.id;
@@ -451,11 +488,11 @@ window.renderLayers = function() {
              ondragleave="window.layerDragLeave(event)"
              ondrop="window.layerDrop(event, '${uid}')"
              style="display:flex; justify-content:space-between; align-items:center; background:${bg}; border:${border}; padding:10px 12px; border-radius:6px; margin-bottom:5px; cursor:grab; box-shadow: 0 2px 10px rgba(14,165,233,0.12);"
-             onclick="if(window.ThreeDEngine) { window.ThreeDEngine.selectElement('${el.id}', { keep2DSelection: Boolean(event && (event.shiftKey || event.ctrlKey || event.metaKey)) }); window.renderLayers(); }">
+             onclick="if(window.ThreeDEngine) { const multiMod = Boolean(event && (event.shiftKey || event.ctrlKey || event.metaKey)); if (multiMod && window.ThreeDGrouping && typeof window.ThreeDGrouping.toggleSelect3DElement === 'function') { const all3D = (typeof window.ThreeDEngine.getElements === 'function') ? window.ThreeDEngine.getElements() : []; const targetEl = all3D.find(x => x && String(x.id) === '${el.id}'); const curAct = (typeof window.ThreeDEngine.getActiveElement === 'function') ? window.ThreeDEngine.getActiveElement() : null; const curM = window.ThreeDGrouping.getSelected3DElements(); if (curM.length === 0 && curAct && String(curAct.id) !== '${el.id}' && typeof window.ThreeDGrouping.setSelected3DElements === 'function') { window.ThreeDGrouping.setSelected3DElements([curAct, targetEl].filter(Boolean), { keep2DSelection: true }); } else if (targetEl) { window.ThreeDGrouping.toggleSelect3DElement(targetEl, { keep2DSelection: true }); } } else { if (window.ThreeDGrouping && typeof window.ThreeDGrouping.clearSelection === 'function') window.ThreeDGrouping.clearSelection(); window.ThreeDEngine.selectElement('${el.id}'); } window.renderLayers(); }">
             <div style="display:flex; align-items:center; gap:8px; overflow:hidden;">
                 <i class="fas fa-grip-vertical layer-grip-icon" style="color:var(--text-muted, #64748b); opacity:0.55; font-size:10px; margin-right:4px; cursor:grab;"></i>
                 <i class="fas ${iconClass}" style="color:#0284c7; font-size:13px;"></i>
-                <span style="font-size:12px; font-weight:700; color:#0284c7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:140px;" title="${label}">${label}</span>
+                <span style="font-size:12px; font-weight:700; color:#0284c7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:125px;" title="${label}">${label}</span>
             </div>
             <div style="display:flex; gap:6px; align-items:center;" onclick="event.stopPropagation();">
                 <i class="fas fa-arrow-up" style="cursor:pointer; font-size:11px; color:#0284c7; opacity:0.9;" 
@@ -464,6 +501,8 @@ window.renderLayers = function() {
                    onclick="window.layerMoveDown('${uid}')" title="Geriye At"></i>
                 <i class="fas ${eyeIcon}" style="cursor:pointer; font-size:12px; color: ${isVis ? 'var(--text-muted)' : '#ef4444'};" 
                    onclick="if(window.ThreeDEngine) { window.ThreeDEngine.toggleElementVisibility('${el.id}'); window.renderLayers(); }" title="Gizle/Göster"></i>
+                <i class="fas ${lockIcon3D}" style="cursor:pointer; font-size:12px; color:${lockCol3D};" 
+                   onclick="if(window.ThreeDEngine && window.ThreeDEngine.toggleElementLock) { window.ThreeDEngine.toggleElementLock('${el.id}'); window.renderLayers(); }" title="Kilitle/Aç"></i>
                 <i class="fas fa-trash-alt" style="cursor:pointer; font-size:12px; color: #ef4444; opacity:0.75;" 
                    onmouseenter="this.style.opacity='1'" onmouseleave="this.style.opacity='0.75'"
                    onclick="window.layerDelete('${uid}')" title="Sil"></i>
@@ -558,9 +597,10 @@ window.renderLayers = function() {
 
     // Çizimler Grubu
     let drawHtml = '';
-    if (typeof drawPaths !== 'undefined') {
-        const paths = drawPaths;
-        if (paths && paths.length > 0) {
+    const paths = (typeof drawPaths !== 'undefined' && Array.isArray(drawPaths))
+        ? drawPaths
+        : (Array.isArray(window.drawPaths) ? window.drawPaths : []);
+    if (paths.length > 0) {
             const drawOpenAttr = isDrawDetailsOpen ? 'open' : '';
             drawHtml += `
             <details id="draw-layers-details" class="hsl-accordion" ${drawOpenAttr} style="margin-top: 10px;">
@@ -607,13 +647,15 @@ window.renderLayers = function() {
             drawHtml += `
                 </div>
             </details>`;
-        }
     }
 
     if (contentHtml === '' && photoHtml === '' && drawHtml === '') {
         container.innerHTML = '<div style="padding:15px;text-align:center;color:var(--text-muted, #64748b);font-size:12px;">Tuvalde henüz nesne yok</div>';
     } else {
         container.innerHTML = contentHtml + photoHtml + drawHtml;
+    }
+    if (typeof window.syncDockHiddenElementsButton === 'function') {
+        window.syncDockHiddenElementsButton();
     }
 };
 

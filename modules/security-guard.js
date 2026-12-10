@@ -17,16 +17,23 @@
             if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
                 return window.DOMPurify.sanitize(dirtyHtml, {
                     ALLOWED_TAGS: [
-                        'b', 'i', 'em', 'strong', 'span', 'p', 'br', 'div', 
-                        'svg', 'path', 'g', 'circle', 'rect', 'line', 'polyline', 'polygon',
-                        'defs', 'lineargradient', 'radialgradient', 'stop', 'filter', 'fegaussianblur', 'femerge', 'femergenode'
+                        'b', 'i', 'em', 'strong', 'span', 'p', 'br', 'div',
+                        'svg', 'path', 'g', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon',
+                        'text', 'tspan', 'use', 'image', 'clippath', 'mask', 'pattern',
+                        'defs', 'lineargradient', 'radialgradient', 'stop',
+                        'filter', 'fedropshadow', 'fegaussianblur', 'feoffset', 'feflood', 'fecomposite', 'fecolormatrix', 'femerge', 'femergenode'
                     ],
                     ALLOWED_ATTR: [
-                        'style', 'class', 'id', 'width', 'height', 'viewBox', 'd', 'fill', 
-                        'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 
-                        'transform', 'opacity', 'color', 'cx', 'cy', 'r', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'data-*'
+                        'style', 'class', 'id', 'width', 'height', 'viewBox', 'preserveAspectRatio', 'xmlns',
+                        'shape-rendering', 'text-rendering', 'd', 'points', 'fill', 'fill-opacity', 'fill-rule', 'clip-rule',
+                        'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset',
+                        'transform', 'opacity', 'color', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'dx', 'dy',
+                        'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'alignment-baseline', 'letter-spacing', 'textLength',
+                        'gradientUnits', 'gradientTransform', 'offset', 'stop-color', 'stop-opacity',
+                        'stdDeviation', 'flood-color', 'flood-opacity', 'in', 'in2', 'result', 'operator', 'values', 'type', 'filter', 'clip-path', 'mask',
+                        'href', 'xlink:href', 'contenteditable', 'title', 'aria-label', 'dir', 'data-*'
                     ],
-                    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'textarea', 'button', 'link', 'meta', 'applet'],
+                    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'textarea', 'button', 'link', 'meta', 'applet', 'foreignobject'],
                     FORBID_ATTR: ['onload', 'onerror', 'onclick', 'onmouseover', 'onfocus', 'onblur', 'onkeydown', 'onkeyup', 'javascript:']
                 });
             }

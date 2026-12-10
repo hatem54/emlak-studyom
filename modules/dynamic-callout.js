@@ -326,7 +326,10 @@
             `;
         } else if (shape === 'gradient-aurora') {
             const rad = parseFloat(wrap.dataset.dcoRadius ?? 12);
-            const gid = 'gAurora_' + (wrap.dataset.dynamicId || Math.random().toString(36).slice(2, 6));
+            if (!wrap.dataset.dcoGradUid) {
+                wrap.dataset.dcoGradUid = Math.random().toString(36).slice(2, 8);
+            }
+            const gid = 'gAurora_' + wrap.dataset.dcoGradUid;
             markup = `
                 <defs>
                     <linearGradient id="${gid}" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -449,6 +452,7 @@
         }
 
         const iconSlot = card.querySelector(':scope > .dco-icon-slot');
+        const fScale = Math.max(0.65, fontSize / 14);
         if (iconSlot) {
             if (iconName) {
                 const iconInk = (shape === 'split-badge' || shape === 'floating-halo-pill' || shape === 'pill-capsule') ? '#ffffff' : accentColor;
@@ -457,7 +461,18 @@
                     : hexToRgba(accentColor, 18);
                 iconSlot.style.background = iconBg;
                 iconSlot.style.border = (shape === 'floating-halo-pill') ? '2px solid #ffffff' : 'none';
+                const baseSlotPx = shape === 'pill-capsule' ? 34 : (shape === 'floating-halo-pill' ? 38 : (shape === 'split-badge' ? 44 : 30));
+                const scaledSlotPx = Math.round(baseSlotPx * fScale);
+                iconSlot.style.width = scaledSlotPx + 'px';
+                if (shape !== 'split-badge') iconSlot.style.height = scaledSlotPx + 'px';
+                else iconSlot.style.height = '100%';
                 iconSlot.innerHTML = getIconSvg(iconName, iconInk);
+                const iconSvg = iconSlot.querySelector('svg');
+                if (iconSvg) {
+                    const svgSize = Math.max(12, Math.round(16 * fScale));
+                    iconSvg.setAttribute('width', String(svgSize));
+                    iconSvg.setAttribute('height', String(svgSize));
+                }
                 if (shape === 'diamond-node') iconSlot.style.display = 'none';
             } else {
                 iconSlot.innerHTML = '';
@@ -467,15 +482,24 @@
         const badge = card.querySelector('.dco-badge');
         if (badge) {
             const bText = (wrap.dataset.dcoBadge || '').trim();
+            const customBadgeFs = parseFloat(wrap.dataset.dcoBadgeSize);
+            const customBadgeFw = wrap.dataset.dcoBadgeWeight || '';
+            const customBadgeCol = wrap.dataset.dcoBadgeColor || '';
+            const bTx = parseFloat(wrap.dataset.dcoBadgeTx) || 0;
+            const bTy = parseFloat(wrap.dataset.dcoBadgeTy) || 0;
             badge.textContent = bText;
             badge.style.display = bText ? 'inline-flex' : 'none';
+            badge.style.fontSize = (customBadgeFs > 0 ? customBadgeFs : Math.max(8, Math.round(9 * fScale))) + 'px';
+            badge.style.fontWeight = customBadgeFw || '';
+            badge.style.transform = (bTx || bTy) ? `translate(${bTx}px, ${bTy}px)` : '';
+            badge.style.padding = `${Math.max(1, Math.round(1.5 * fScale))}px ${Math.max(5, Math.round(7 * fScale))}px`;
             if (shape === 'floating-tab') {
                 badge.style.background = accentColor;
-                badge.style.color = isLightHex(accentColor) ? '#0f172a' : '#ffffff';
+                badge.style.color = customBadgeCol || (isLightHex(accentColor) ? '#0f172a' : '#ffffff');
                 badge.style.border = 'none';
             } else {
                 badge.style.background = hexToRgba(accentColor, 16);
-                badge.style.color = accentColor;
+                badge.style.color = customBadgeCol || accentColor;
                 badge.style.border = `1px solid ${hexToRgba(accentColor, 42)}`;
             }
             badge.style.textShadow = 'none';
@@ -483,9 +507,16 @@
 
         const titleEl = card.querySelector('.dco-title');
         if (titleEl) {
+            const customTitleFs = parseFloat(wrap.dataset.dcoTitleSize);
+            const customTitleFw = wrap.dataset.dcoTitleWeight || '';
+            const customTitleCol = wrap.dataset.dcoTitleColor || '';
+            const tTx = parseFloat(wrap.dataset.dcoTitleTx) || 0;
+            const tTy = parseFloat(wrap.dataset.dcoTitleTy) || 0;
             titleEl.textContent = wrap.dataset.dcoTitle || '';
-            titleEl.style.fontSize = fontSize + 'px';
-            titleEl.style.color = textColor;
+            titleEl.style.fontSize = (customTitleFs > 0 ? customTitleFs : fontSize) + 'px';
+            titleEl.style.fontWeight = customTitleFw || '';
+            titleEl.style.color = customTitleCol || textColor;
+            titleEl.style.transform = (tTx || tTy) ? `translate(${tTx}px, ${tTy}px)` : '';
             titleEl.style.fontFamily = (shape === 'cad-caliper' || shape === 'hud-brackets')
                 ? "'Consolas', 'Inter', monospace"
                 : '';
@@ -494,10 +525,17 @@
         const subEl = card.querySelector('.dco-sub');
         if (subEl) {
             const sText = (wrap.dataset.dcoSubtitle || '').trim();
+            const customSubFs = parseFloat(wrap.dataset.dcoSubSize);
+            const customSubFw = wrap.dataset.dcoSubWeight || '';
+            const customSubCol = wrap.dataset.dcoSubColor || '';
+            const sTx = parseFloat(wrap.dataset.dcoSubTx) || 0;
+            const sTy = parseFloat(wrap.dataset.dcoSubTy) || 0;
             subEl.textContent = sText;
             subEl.style.display = sText ? 'block' : 'none';
-            subEl.style.fontSize = Math.max(10, Math.round(fontSize * 0.78)) + 'px';
-            subEl.style.color = textColor;
+            subEl.style.fontSize = (customSubFs > 0 ? customSubFs : Math.max(10, Math.round(fontSize * 0.78))) + 'px';
+            subEl.style.fontWeight = customSubFw || '';
+            subEl.style.color = customSubCol || textColor;
+            subEl.style.transform = (sTx || sTy) ? `translate(${sTx}px, ${sTy}px)` : '';
         }
 
         renderLeader(wrap);
@@ -630,7 +668,7 @@
 
         const bindDimensionDrag = (handleEl, mode) => {
             if (!handleEl) return;
-            let active = false, sx = 0, sy = 0, sw = 0, sh = 0, rot = 0;
+            let active = false, sx = 0, sy = 0, sw = 0, sh = 0, rot = 0, startFs = 14, startPad = 12;
             const onM = (e) => {
                 if (!active) return;
                 if (e.cancelable) e.preventDefault();
@@ -646,23 +684,53 @@
 
                 let newW = sw;
                 let newH = sh;
-                if (mode === 'w' || mode === 'both') newW = Math.max(95, Math.round(sw + localDx));
-                if (mode === 'h' || mode === 'both') newH = Math.max(38, Math.round(sh + localDy));
-
-                wrap.style.width = newW + 'px';
-                wrap.style.height = newH + 'px';
-                wrap.dataset.customW = String(newW);
-                wrap.dataset.customH = String(newH);
-                if (cardEl) {
-                    cardEl.style.width = '100%';
-                    cardEl.style.height = '100%';
+                if (mode === 'both') {
+                    const ratio = Math.max(0.45, Math.min(4.0, 1 + ((localDx / Math.max(40, sw)) + (localDy / Math.max(24, sh))) / 2));
+                    newW = Math.max(95, Math.round(sw * ratio));
+                    newH = Math.max(38, Math.round(sh * ratio));
+                    const nextFs = Math.max(9, Math.min(120, Math.round(startFs * ratio)));
+                    const nextPad = Math.max(4, Math.min(60, Math.round(startPad * ratio)));
+                    wrap.dataset.dcoFontSize = String(nextFs);
+                    wrap.dataset.dcoPadding = String(nextPad);
+                    wrap.style.width = newW + 'px';
+                    wrap.style.height = newH + 'px';
+                    wrap.dataset.customW = String(newW);
+                    wrap.dataset.customH = String(newH);
+                    if (cardEl) {
+                        cardEl.style.width = '100%';
+                        cardEl.style.height = '100%';
+                    }
+                    applyCardVisuals(wrap);
+                    const coTs = document.getElementById('coTextSize');
+                    const coTsV = document.getElementById('coTextSizeVal');
+                    if (coTs) coTs.value = nextFs;
+                    if (coTsV) coTsV.textContent = nextFs + 'px';
+                    const coPad = document.getElementById('coPadding');
+                    const coPadV = document.getElementById('coPaddingVal');
+                    if (coPad) coPad.value = nextPad;
+                    if (coPadV) coPadV.textContent = nextPad + 'px';
+                } else {
+                    if (mode === 'w') newW = Math.max(95, Math.round(sw + localDx));
+                    if (mode === 'h') newH = Math.max(38, Math.round(sh + localDy));
+                    wrap.style.width = newW + 'px';
+                    wrap.style.height = newH + 'px';
+                    wrap.dataset.customW = String(newW);
+                    wrap.dataset.customH = String(newH);
+                    if (cardEl) {
+                        cardEl.style.width = '100%';
+                        cardEl.style.height = '100%';
+                    }
+                    renderLeader(wrap);
                 }
-                renderLeader(wrap);
 
                 const coW = document.getElementById('coWidth');
+                const coWV = document.getElementById('coWidthVal');
                 const coH = document.getElementById('coHeight');
+                const coHV = document.getElementById('coHeightVal');
                 if (coW) coW.value = newW;
+                if (coWV) coWV.textContent = newW + 'px';
                 if (coH) coH.value = newH;
+                if (coHV) coHV.textContent = newH + 'px';
             };
             const onU = () => {
                 if (active) {
@@ -685,6 +753,8 @@
                 sw = wrap.offsetWidth || parseFloat(wrap.style.width) || 220;
                 sh = wrap.offsetHeight || parseFloat(wrap.style.height) || 58;
                 rot = parseFloat(wrap.dataset.rotation) || 0;
+                startFs = parseFloat(wrap.dataset.dcoFontSize ?? 14) || 14;
+                startPad = parseFloat(wrap.dataset.dcoPadding ?? 12) || 12;
                 document.addEventListener('mousemove', onM);
                 document.addEventListener('touchmove', onM, { passive: false });
                 document.addEventListener('mouseup', onU);

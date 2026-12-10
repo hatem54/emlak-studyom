@@ -907,11 +907,18 @@
             const canvasEl = document.getElementById('canvas-container') || document.getElementById('photo-layer');
             if (!uiLayer) return;
 
+            const uniqueSvg = (typeof window.makeSvgIdsUnique === 'function')
+                ? window.makeSvgIdsUnique(svgMarkup, 'oc_')
+                : svgMarkup;
+
             const el = document.createElement('div');
             el.className = 'draggable added-icon canvas-el is-svg-icon other-callout-item';
-            el.innerHTML = svgMarkup;
+            el.innerHTML = uniqueSvg;
             el.dataset.label = 'Öge: ' + title;
-            el.dataset.originalSvg = svgMarkup;
+            el.dataset.originalSvg = uniqueSvg;
+            if (typeof window.healSvgElementIds === 'function') {
+                window.healSvgElementIds(el);
+            }
 
             const cw = canvasEl ? (parseInt(canvasEl.style.width) || canvasEl.offsetWidth || 1080) : 1080;
             const ch = canvasEl ? (parseInt(canvasEl.style.height) || canvasEl.offsetHeight || 1080) : 1080;
@@ -947,7 +954,9 @@
             if (typeof window.addTextHandles === 'function') {
                 window.addTextHandles(el);
             }
-            if (typeof window.enableInlineEdit === 'function') {
+            if (el.querySelector('svg text, svg tspan') && typeof window.bindSvgCalloutInlineEditing === 'function') {
+                window.bindSvgCalloutInlineEditing(el, el);
+            } else if (typeof window.enableInlineEdit === 'function') {
                 window.enableInlineEdit(el);
             }
             if (typeof window.allIcons !== 'undefined' && Array.isArray(window.allIcons)) {

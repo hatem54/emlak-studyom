@@ -148,7 +148,7 @@ function captureCustomElements() {
             tagName: el.tagName ? el.tagName.toLowerCase() : 'div',
             src: (el.tagName && el.tagName.toLowerCase() === 'img') ? (el.getAttribute('src') || el.src || '') : undefined,
             parentId: parentId,
-            className: el.className.replace(/\b(selected|active|dragging|el-selected|multi-selected)\b/g, '').trim(),
+            className: (typeof el.className === 'string' ? el.className : (el.getAttribute('class') || '')).replace(/\b(selected|active|dragging|el-selected|multi-selected)\b/g, '').trim(),
             style: el.getAttribute('style') || '',
             dataset: datasetObj,
             innerHTML: (el.tagName && el.tagName.toLowerCase() === 'img') ? '' : clone.innerHTML
@@ -246,6 +246,8 @@ function captureFullState() {
         templateFrames: captureTemplateFrames(),
         standardElements: captureStandardElements(),
         canvaHtml: (canvaLayer && canvaLayer.style.display !== 'none' && canvaLayer.children.length > 0) ? canvaLayer.innerHTML : null,
+        canvaTemplateId: (canvaLayer && canvaLayer.dataset && canvaLayer.dataset.activeTemplateId) ? canvaLayer.dataset.activeTemplateId : (window.activeCanvaId || ''),
+        isCanvaMode: !!(typeof isCanvaMode !== 'undefined' ? isCanvaMode : window.isCanvaMode),
         kolajState: kolajWrap ? {
             html: kolajWrap.innerHTML,
             bg: kolajWrap.style.background || kolajWrap.style.backgroundColor || ''
@@ -384,7 +386,22 @@ async function applySnapshot(state) {
 
         // 3. Canva ve Kolaj Şablon Durumlarını Geri Yükle
         const canvaLayer = document.getElementById('canva-render-layer');
+        const photoLayerEl = document.getElementById('photo-layer');
         if (state.canvaHtml) {
+            window.isCanvaMode = true;
+            if (typeof isCanvaMode !== 'undefined') isCanvaMode = true;
+            if (state.canvaTemplateId) {
+                window.activeCanvaId = state.canvaTemplateId;
+                if (typeof activeCanvaId !== 'undefined') activeCanvaId = state.canvaTemplateId;
+                window.lastActiveTemplateId = state.canvaTemplateId;
+                if (canvaLayer) canvaLayer.dataset.activeTemplateId = state.canvaTemplateId;
+                document.querySelectorAll('.canva-tpl-card').forEach(x => {
+                    x.classList.toggle('active', x.dataset && x.dataset.id === state.canvaTemplateId);
+                });
+            }
+            if (photoLayerEl) {
+                photoLayerEl.style.display = 'none';
+            }
             if (canvaLayer) {
                 // Güvenlik (XSS)
                 if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
@@ -393,17 +410,46 @@ async function applySnapshot(state) {
                     canvaLayer.innerHTML = state.canvaHtml;
                 }
                 canvaLayer.style.display = 'block';
+                // Eski tutamaç ve bağlama bayraklarını temizle ki tüm elemanlar yeniden tıklanabilir/sürüklenebilir olsun
+                canvaLayer.querySelectorAll('.text-handle, .text-resize-handle, .text-rotate-handle, .text-delete-handle, .text-lock-handle').forEach(h => h.remove());
+                canvaLayer.querySelectorAll('.el-selected, .multi-selected').forEach(selEl => selEl.classList.remove('el-selected', 'multi-selected'));
                 canvaLayer.querySelectorAll('.photo-panel').forEach(p => {
+                    delete p.dataset.dragBound;
                     if (typeof _preparePhoto === 'function') _preparePhoto(p);
+                    if (typeof enablePhotoDrag === 'function') enablePhotoDrag(p);
                     if (typeof _applyPhotoTransform === 'function') _applyPhotoTransform(p);
                 });
+                canvaLayer.querySelectorAll('.canva-generated, .canva-panel, .draggable, .canvas-el').forEach(el => {
+                    delete el.dataset.dragBound;
+                    if (typeof bindDrag === 'function') bindDrag(el);
+                });
                 canvaLayer.querySelectorAll('.editable-text').forEach(el => {
+                    delete el.dataset.inlineEditEnabled;
+                    delete el.dataset.dragBound;
                     if (typeof enableInlineEdit === 'function') enableInlineEdit(el);
                 });
+                if (typeof window.arrangeLayers === 'function') {
+                    window.arrangeLayers(canvaLayer.querySelector('.cvr-base') || canvaLayer);
+                }
             }
         } else if (canvaLayer) {
             canvaLayer.innerHTML = '';
             canvaLayer.style.display = 'none';
+            if (canvaLayer.dataset) delete canvaLayer.dataset.activeTemplateId;
+            if (!state.kolajState) {
+                window.isCanvaMode = false;
+                if (typeof isCanvaMode !== 'undefined') isCanvaMode = false;
+                window.activeCanvaId = '';
+                if (typeof activeCanvaId !== 'undefined') activeCanvaId = '';
+                document.querySelectorAll('.canva-tpl-card').forEach(x => x.classList.remove('active'));
+                if (photoLayerEl) {
+                    const hasPhotoUrl = Boolean(state.photoImgUrl || window.uploadedImgUrl || (photoLayerEl.style.backgroundImage && photoLayerEl.style.backgroundImage !== 'none'));
+                    photoLayerEl.style.removeProperty('display');
+                    if (hasPhotoUrl) photoLayerEl.style.setProperty('display', 'block', 'important');
+                    photoLayerEl.style.opacity = '1';
+                    photoLayerEl.style.visibility = 'visible';
+                }
+            }
         }
 
         const kolajWrap = document.getElementById('kolaj-wrapper');

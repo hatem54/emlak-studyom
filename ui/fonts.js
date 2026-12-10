@@ -389,7 +389,9 @@ function applyFontSettings(){
             el.style.textShadow = 'none';
             el.style.webkitTextStroke = 'none';
         } else if (el.dataset.textWarpActive === 'true') {
-            el.dataset.preWarpTextShadow = (shadow && shadow !== 'none') ? shadow : '';
+            if (shadow && shadow !== 'none') {
+                el.dataset.preWarpTextShadow = shadow;
+            }
             if (window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
                 window.TextProTools.rerenderTextWarp(el);
             }

@@ -127,6 +127,14 @@ function enableInlineEdit(el) {
     el.dataset.inlineEditEnabled = '1';
 
     const startEditing = function(e) {
+        if (el.dataset && el.dataset.textWarpActive === 'true') {
+            if (e && e.stopPropagation) e.stopPropagation();
+            if (e && e.preventDefault) e.preventDefault();
+            if (window.TextProTools && typeof window.TextProTools.editWarpedText === 'function') {
+                window.TextProTools.editWarpedText(el);
+            }
+            return;
+        }
         if (e && e.stopPropagation) e.stopPropagation();
         if (el.isContentEditable) return;
         
@@ -176,9 +184,9 @@ function enableInlineEdit(el) {
                 el.dataset.rawText = el.textContent.trim();
             }
             
-            // Restore handles if still selected (yalnızca serbest kanvas ögeleri için)
+            // Restore handles if still selected
             if (el.classList.contains('el-selected') && typeof window.addTextHandles === 'function') {
-                if (!el.classList.contains('editable-text') && !el.closest('#canva-render-layer, .cvr-base, .canva-panel, .canva-generated')) {
+                if (!el.classList.contains('photo-panel') && !el.classList.contains('cvr-base') && !el.classList.contains('canva-panel')) {
                     window.addTextHandles(el);
                 }
             }

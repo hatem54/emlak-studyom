@@ -469,6 +469,7 @@
 }
 
 .saber-toggle {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -477,7 +478,16 @@
 }
 
 .saber-toggle input[type="checkbox"] {
-    display: none;
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 48px;
+    height: 26px;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 2;
 }
 
 .saber-toggle-slider {
@@ -1047,10 +1057,15 @@ body[data-theme="dark"] .saber-btn-primary.active {
 }
 
 /* SVG Rozet Satır İçi Metin Düzenleme */
+.callout-svg-container svg {
+    overflow: visible;
+}
 .callout-wrap.el-selected svg text,
 .callout-wrap.el-selected svg tspan,
 .svg-callout svg text:hover,
-.svg-callout svg tspan:hover {
+.svg-callout svg tspan:hover,
+.other-callout-item svg text:hover,
+.other-callout-item svg tspan:hover {
     cursor: text;
 }
 
@@ -1076,4 +1091,37 @@ body.dark-theme .svg-inline-text-editor {
     border-color: #38bdf8;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 3px rgba(56, 189, 248, 0.22);
 }
+
+/* --- ROZET AYARLARI 3 SEKMELİ KOMPAKT DÜZEN --- */
+.co-settings-quick-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.co-settings-tabbar {
+    display: flex;
+    gap: 6px;
+    margin: 10px 0 8px 0;
+    padding-top: 8px;
+    border-top: 1px solid rgba(148, 163, 184, 0.24);
+}
+
+.co-settings-tabbar .btn-action {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 30px;
+    margin: 0 !important;
+    padding: 0 6px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.co-no-text-hint {
+    font-size: 11px;
+    color: var(--text-muted, #64748b);
+    padding: 8px 4px;
+    text-align: center;
+}
+
 

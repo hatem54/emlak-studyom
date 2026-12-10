@@ -22,15 +22,15 @@ function scaleSize(v){
     const size = getCanvasSize();
     const baseW = _customTplBaseW || 1920;
     const baseH = _customTplBaseH || 1080;
-    const scale = Math.min(size.w / baseW, size.h / baseH);
-    let res = v * scale;
-    const isMob = window.innerWidth <= 768 || (typeof window.isMobileDevice === 'function' && window.isMobileDevice());
-    if (isMob) {
-        if (v <= 24) res = Math.max(res * 1.38, 26 * scale);
-        else if (v <= 32) res = Math.max(res * 1.25, 34 * scale);
-        else if (v <= 44) res = Math.max(res * 1.12, 46 * scale);
+    if (typeof window.canvaScaleFont === 'function') {
+        let res = window.canvaScaleFont(v, size.w, size.h, baseW, baseH);
+        const isMob = window.innerWidth <= 768 || (typeof window.isMobileDevice === 'function' && window.isMobileDevice());
+        if (isMob && v <= 32) res = Math.max(res, 18);
+        return res;
     }
-    return res;
+    const geom = Math.sqrt((size.w / baseW) * (size.h / baseH));
+    const scale = Math.max(0.72, Math.min(1.05, geom));
+    return v * scale;
 }
 
 // ========== CANVA PANEL EKLEYİCİ (Ölçekli) ==========
@@ -51,13 +51,19 @@ function addCanvaPanel(left, top, width, height, bg, radius, border, shadow, ext
     el.style.top = scaleY(top) + 'px';
     el.style.width = scaleX(width) + 'px';
     el.style.height = scaleY(height) + 'px';
+    const size = getCanvasSize();
+    const uiScale = Math.max(1.0, Math.sqrt((size.w / 1920) * (size.h / 1080)));
     el.style.background = bg;
-    el.style.borderRadius = (radius || 0) + 'px';
+    el.style.borderRadius = Math.round((radius || 0) * uiScale) + 'px';
     if(border) el.style.border = border;
     if(shadow) el.style.boxShadow = shadow;
     if(extraStyle) Object.keys(extraStyle).forEach(k => el.style[k] = extraStyle[k]);
+    if (el.style.pointerEvents === 'none') {
+        el.dataset.decorative = '1';
+    } else {
+        el.style.pointerEvents = 'auto';
+    }
     el.style.zIndex = '7';
-    el.style.pointerEvents = 'auto';
     const cvrBase = document.querySelector('.cvr-base');
     if (cvrBase) cvrBase.appendChild(el);
     else uiLayer.appendChild(el);
@@ -79,6 +85,7 @@ function addCanvaItem(content, left, top, fontSize, color, bg, radius, padding, 
     el.dataset.storedBgOpacity = bg === 'transparent' ? '0' : '85';
     el.dataset.storedBorderColor = '#38bdf8';
     el.dataset.storedBorderWidth = '0';
+    el.style.position = 'absolute';
     el.style.left = scaleX(left) + 'px';
     el.style.top = scaleY(top) + 'px';
     el.style.fontSize = scaleSize(fontSize) + 'px';
@@ -91,11 +98,15 @@ function addCanvaItem(content, left, top, fontSize, color, bg, radius, padding, 
     } else {
         el.style.background = bg;
     }
-    el.style.borderRadius = (radius || 0) + 'px';
-    el.style.padding = (padding || 0) + 'px ' + (padding ? padding * 1.4 : 0) + 'px';
+    const size = getCanvasSize();
+    const uiScale = Math.max(1.0, Math.sqrt((size.w / 1920) * (size.h / 1080)));
+    el.style.borderRadius = Math.round((radius || 0) * uiScale) + 'px';
+    const padPx = Math.round((padding || 0) * uiScale);
+    el.style.padding = padPx + 'px ' + Math.round(padPx * 1.4) + 'px';
     if(width) el.style.width = scaleX(width) + 'px';
     if(align) el.style.textAlign = align;
-    el.style.zIndex = '20';
+    el.style.zIndex = '25';
+    el.style.pointerEvents = 'auto';
     el.style.fontFamily = currentFont;
     el.style.fontWeight = '700';
     el.style.lineHeight = '1.4';
@@ -129,6 +140,7 @@ function buildCanvaCards(){
     CANVA_CARDS.forEach((c, idx) => {
         const card = window.createTemplateCard ? window.createTemplateCard(c, idx, 'Elit', (id) => {
             activeCanvaId = id;
+            window.activeCanvaId = id;
             buildCanvaRender();
         }) : null;
         if(card) grid.appendChild(card);
@@ -485,6 +497,7 @@ function buildCanvaRender(){
             : { title: 'SATILIK MÜSTAKİL EV', price: '12.500.000 TL', contact: 'EMLAK STÜDYOM | 0532 000 00 00', featsLines: ['Geniş & Ferah Kullanım Alanı', 'Lüks Donanım & Modern Mimari'] };
 
         const title = tData.title;
+        const sub = tData.sub || 'MERKEZİ KONUM';
         const price = tData.price || 'FİYAT İÇİN BİZE ULAŞIN';
         let contactInput = (tData.contact || '').trim();
         let contact = '';
@@ -497,6 +510,7 @@ function buildCanvaRender(){
         const bgImg = (typeof window.getTemplateActiveBg === 'function') ? window.getTemplateActiveBg('Elit') : (uploadedImgUrl ? `background-image:url('${uploadedImgUrl}')` : "background-image:url('assets/luxury_villa.jpg')");
         const x = $('photoXCtrl').value, y = $('photoYCtrl').value;
         const canvasSize = getCanvasSize();
+        const isPortrait = (canvasSize.w / canvasSize.h) < 0.85;
     
         // 🔴 COVER MODE 👉 fotoğraf panele tam sığar, taşmaz
         const bgPos = `${bgImg};background-size:cover;background-position:${x}% ${y}%;background-repeat:no-repeat`;
@@ -504,75 +518,142 @@ function buildCanvaRender(){
     // ==== ŞABLONLAR ====
 
     if(activeCanvaId === 'canva1'){
-        const leftW = scaleX(800), photoW = scaleX(1120), fullH = canvasSize.h;
-        canvaRenderLayer.innerHTML = `
-            <div class="cvr-base cvr-c1" style="width:100%;height:100%;position:relative;overflow:hidden">
-                <div class="photo-panel" style="width:${photoW}px;height:${fullH}px;position:absolute;right:0;top:0;${bgPos}"></div>
-                <div class="left-panel" style="width:${leftW}px;height:${fullH}px;position:absolute;left:0;top:0;background:linear-gradient(180deg,#f0ebe3 0%,#e6dfd5 100%);z-index:5"></div>
-            </div>`;
-        addCanvaItem('LÜKS YAŞAM', 80, 70, 28, '#4a3b32', 'transparent', 0, 0);
-        addCanvaItem(title, 80, 120, 64, '#2c1e15', 'transparent', 0, 0, 650);
-        addCanvaItem(feats, 80, 320, 32, '#4a3b32', 'transparent', 16, 0, 640);
-        addCanvaItem(price, 80, 820, 60, '#b45309', 'transparent', 0, 0);
-        addCanvaItem(contact, 80, 970, 26, '#2c1e15', 'transparent', 0, 0);
+        const fullW = canvasSize.w, fullH = canvasSize.h;
+        if (isPortrait) {
+            const photoH = Math.round(fullH * 0.50);
+            canvaRenderLayer.innerHTML = `
+                <div class="cvr-base cvr-c1" style="width:100%;height:100%;position:relative;overflow:hidden">
+                    <div class="photo-panel" style="width:${fullW}px;height:${photoH}px;position:absolute;left:0;top:0;${bgPos}"></div>
+                    <div class="left-panel" style="width:${fullW}px;height:${fullH - photoH}px;position:absolute;left:0;bottom:0;background:linear-gradient(180deg,#f0ebe3 0%,#e6dfd5 100%);z-index:5"></div>
+                </div>`;
+            addCanvaItem(sub, 90, 562, 23, '#6b5344', 'transparent', 0, 0, 1740);
+            addCanvaItem(title, 90, 604, 48, '#2c1e15', 'transparent', 0, 0, 1740);
+            addCanvaItem(price, 90, 694, 48, '#b45309', 'transparent', 0, 0, 1740);
+            addCanvaItem(feats, 90, 774, 25, '#4a3b32', 'transparent', 16, 0, 1740);
+            addCanvaItem(contact, 90, 1005, 22, '#2c1e15', 'transparent', 0, 0, 1740);
+        } else {
+            const leftW = scaleX(800), photoW = scaleX(1120);
+            canvaRenderLayer.innerHTML = `
+                <div class="cvr-base cvr-c1" style="width:100%;height:100%;position:relative;overflow:hidden">
+                    <div class="photo-panel" style="width:${photoW}px;height:${fullH}px;position:absolute;right:0;top:0;${bgPos}"></div>
+                    <div class="left-panel" style="width:${leftW}px;height:${fullH}px;position:absolute;left:0;top:0;background:linear-gradient(180deg,#f0ebe3 0%,#e6dfd5 100%);z-index:5"></div>
+                </div>`;
+            addCanvaItem(sub, 65, 55, 24, '#6b5344', 'transparent', 0, 0, 670);
+            addCanvaItem(title, 65, 105, 50, '#2c1e15', 'transparent', 0, 0, 670);
+            addCanvaItem(feats, 65, 340, 28, '#4a3b32', 'transparent', 16, 0, 670);
+            addCanvaItem(price, 65, 810, 52, '#b45309', 'transparent', 0, 0, 680);
+            addCanvaItem(contact, 65, 955, 23, '#2c1e15', 'transparent', 0, 0, 680);
+        }
     }
     else if(activeCanvaId === 'canva2'){
-        const photoW = scaleX(1800), photoH = scaleY(480);
-        canvaRenderLayer.innerHTML = `
-            <div class="cvr-base cvr-c2" style="width:100%;height:100%;position:relative;overflow:hidden;background:#f4f4f5">
-                <div class="photo-panel" style="width:${photoW}px;height:${photoH}px;position:absolute;left:${scaleX(60)}px;top:${scaleY(200)}px;border-radius:16px;box-shadow:0 20px 40px rgba(0,0,0,.15);${bgPos}"></div>
-            </div>`;
-        addCanvaItem(title, 60, 60, 95, '#18181b', 'transparent', 0, 0, 1800, 'center');
-        addCanvaItem(price, 750, 640, 48, '#ffffff', '#f59e0b', 50, 15, 420, 'center');
-        addCanvaItem(`<div style="color:#f59e0b;font-weight:900;font-size:${scaleSize(36)}px;margin-bottom:10px">MÜLK ÖZELLİKLERİ</div>` + feats, 80, 750, 30, '#3f3f46', 'transparent', 0, 0, 900);
-        addCanvaItem(`<div style="font-weight:900;margin-bottom:10px;padding-top:10px;">DAHA FAZLA BİLGİ İÇİN</div><div style="padding-bottom:15px;">${contact}</div>`, 1220, 830, 30, '#18181b', 'rgba(245,158,11,0.15)', 16, 20, 600, 'right');
+        if (isPortrait) {
+            const photoW = scaleX(1800), photoH = scaleY(520);
+            canvaRenderLayer.innerHTML = `
+                <div class="cvr-base cvr-c2" style="width:100%;height:100%;position:relative;overflow:hidden;background:#f4f4f5">
+                    <div class="photo-panel" style="width:${photoW}px;height:${photoH}px;position:absolute;left:${scaleX(60)}px;top:${scaleY(112)}px;border-radius:16px;box-shadow:0 20px 40px rgba(0,0,0,.15);${bgPos}"></div>
+                </div>`;
+            addCanvaItem(title, 60, 30, 50, '#18181b', 'transparent', 0, 0, 1800, 'center');
+            addCanvaItem(price, 460, 598, 44, '#ffffff', '#f59e0b', 50, 12, 1000, 'center');
+            addCanvaItem(sub, 90, 688, 22, '#b45309', 'transparent', 0, 0, 1740, 'center');
+            addCanvaItem(feats, 90, 730, 24, '#3f3f46', 'transparent', 0, 0, 1740, 'center');
+            addCanvaItem(`<div style="font-weight:900;margin-bottom:6px;font-size:${scaleSize(21)}px;">DAHA FAZLA BİLGİ İÇİN</div><div class="editable-text" style="display:inline-block;">${contact}</div>`, 160, 938, 22, '#18181b', 'rgba(245,158,11,0.16)', 16, 14, 1600, 'center');
+        } else {
+            const photoW = scaleX(1800), photoH = scaleY(535);
+            canvaRenderLayer.innerHTML = `
+                <div class="cvr-base cvr-c2" style="width:100%;height:100%;position:relative;overflow:hidden;background:#f4f4f5">
+                    <div class="photo-panel" style="width:${photoW}px;height:${photoH}px;position:absolute;left:${scaleX(60)}px;top:${scaleY(122)}px;border-radius:16px;box-shadow:0 20px 40px rgba(0,0,0,.15);${bgPos}"></div>
+                </div>`;
+            addCanvaItem(title, 60, 34, 54, '#18181b', 'transparent', 0, 0, 1800, 'center');
+            addCanvaItem(price, 560, 622, 44, '#ffffff', '#f59e0b', 50, 12, 800, 'center');
+            addCanvaItem(sub, 80, 718, 24, '#f59e0b', 'transparent', 0, 0, 940);
+            addCanvaItem(feats, 80, 762, 24, '#3f3f46', 'transparent', 0, 0, 940);
+            addCanvaItem(`<div style="font-weight:900;margin-bottom:6px;font-size:${scaleSize(20)}px;">DAHA FAZLA BİLGİ İÇİN</div><div class="editable-text" style="display:inline-block;">${contact}</div>`, 1060, 785, 22, '#18181b', 'rgba(245,158,11,0.15)', 16, 16, 780, 'right');
+        }
     }
     else if(activeCanvaId === 'canva3'){
-        const bluePanelW = scaleX(680), fullH = canvasSize.h;
-    
-    // Neon stripe köşe koordinatları (SVG polygon için)
-    const stripeOffset = scaleX(30);
-    const lineWidth = scaleX(14);
-    const topX1 = bluePanelW - stripeOffset;
-    const topX2 = topX1 + lineWidth;
-    const bottomX1 = (bluePanelW * 0.80) - stripeOffset;
-    const bottomX2 = bottomX1 + lineWidth; // ~8.6°
-    
-    canvaRenderLayer.innerHTML = `
-        <div class="cvr-base cvr-c3" style="width:100%;height:100%;position:relative;overflow:hidden">
-            <div class="photo-panel" style="width:100%;height:${fullH}px;position:absolute;right:0;top:0;${bgPos}"></div>
-            <svg style="position:absolute;left:0;top:0;width:100%;height:${fullH}px;z-index:5;overflow:visible;pointer-events:none" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                  <linearGradient id="panelGrad3" x1="0" y1="0" x2="${bluePanelW}" y2="0" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#0f172a"/>
-                    <stop offset="100%" stop-color="#1e293b"/>
-                  </linearGradient>
-                </defs>
-                <polygon points="0,0 ${bluePanelW},0 ${bluePanelW*0.80},${fullH} 0,${fullH}" fill="url(#panelGrad3)"/>
-            </svg>
-                        <svg style="position:absolute;left:0;top:0;width:100%;height:100%;z-index:6;overflow:visible;pointer-events:none" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                  <linearGradient id="lineGrad3" x1="0" y1="0" x2="0" y2="${fullH}" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#38bdf8"/>
-                    <stop offset="100%" stop-color="#0ea5e9"/>
-                  </linearGradient>
-                </defs>
-                <polygon points="${topX1},0 ${topX2},0 ${bottomX2},${fullH} ${bottomX1},${fullH}" fill="url(#lineGrad3)"/>
-                <polygon points="${topX1},0 ${topX2},0 ${bottomX2},${fullH} ${bottomX1},${fullH}" fill="rgba(56,189,248,0.35)" filter="blur(8px)"/>
-            </svg>
-        </div>`;
-    const words = title.split(' ');
-    addCanvaItem(words[0] || 'YENİ', 60, 80, 90, '#38bdf8', 'transparent', 0, 0);
-    addCanvaItem(words.slice(1).join(' ') || 'İLAN', 60, 180, 32, '#94a3b8', 'transparent', 0, 0);
-    addCanvaItem(feats, 60, 300, 26, '#f1f5f9', 'transparent', 0, 0, 500);
-    addCanvaItem(price, 60, 820, 52, '#38bdf8', 'rgba(56,189,248,0.12)', 12, 15, 0, 'left');
-    addCanvaItem(contact, 60, 960, 22, '#94a3b8', 'transparent', 0, 0, 0, 'left');
-}
+        const fullW = canvasSize.w, fullH = canvasSize.h;
+        if (isPortrait) {
+            const photoH = Math.round(fullH * 0.52);
+            const cutTop = Math.round(fullH * 0.48);
+            const cutBottom = Math.round(fullH * 0.52);
+            const lineH = Math.max(8, Math.round(fullH * 0.007));
+            canvaRenderLayer.innerHTML = `
+                <div class="cvr-base cvr-c3" style="width:100%;height:100%;position:relative;overflow:hidden;background:#0f172a">
+                    <div class="photo-panel" style="width:${fullW}px;height:${photoH}px;position:absolute;left:0;top:0;${bgPos}"></div>
+                    <svg style="position:absolute;left:0;top:0;width:${fullW}px;height:${fullH}px;z-index:5;pointer-events:none" viewBox="0 0 ${fullW} ${fullH}" preserveAspectRatio="none">
+                        <defs><linearGradient id="panelGrad3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/></linearGradient></defs>
+                        <polygon points="0,${cutTop} ${fullW},${cutBottom} ${fullW},${fullH} 0,${fullH}" fill="url(#panelGrad3)"/>
+                        <polygon points="0,${cutTop} ${fullW},${cutBottom} ${fullW},${cutBottom + lineH} 0,${cutTop + lineH}" fill="#38bdf8"/>
+                    </svg>
+                </div>`;
+            addCanvaItem(sub, 90, 558, 22, '#38bdf8', 'transparent', 0, 0, 1740);
+            addCanvaItem(title, 90, 598, 48, '#ffffff', 'transparent', 0, 0, 1740);
+            addCanvaItem(price, 90, 686, 44, '#38bdf8', 'rgba(56,189,248,0.14)', 12, 10, 1740, 'center');
+            addCanvaItem(feats, 90, 774, 24, '#f1f5f9', 'transparent', 0, 0, 1740);
+            addCanvaItem(contact, 90, 1005, 22, '#cbd5e1', 'transparent', 0, 0, 1740, 'center');
+        } else {
+            const bluePanelW = scaleX(760);
+            const stripeOffset = scaleX(30);
+            const lineWidth = scaleX(14);
+            const topX1 = bluePanelW - stripeOffset;
+            const topX2 = topX1 + lineWidth;
+            const bottomX1 = (bluePanelW * 0.84) - stripeOffset;
+            const bottomX2 = bottomX1 + lineWidth;
+
+            canvaRenderLayer.innerHTML = `
+                <div class="cvr-base cvr-c3" style="width:100%;height:100%;position:relative;overflow:hidden">
+                    <div class="photo-panel" style="width:100%;height:${fullH}px;position:absolute;right:0;top:0;${bgPos}"></div>
+                    <svg style="position:absolute;left:0;top:0;width:100%;height:${fullH}px;z-index:5;overflow:visible;pointer-events:none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                          <linearGradient id="panelGrad3" x1="0" y1="0" x2="${bluePanelW}" y2="0" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#0f172a"/>
+                            <stop offset="100%" stop-color="#1e293b"/>
+                          </linearGradient>
+                        </defs>
+                        <polygon points="0,0 ${bluePanelW},0 ${bluePanelW*0.84},${fullH} 0,${fullH}" fill="url(#panelGrad3)"/>
+                    </svg>
+                    <svg style="position:absolute;left:0;top:0;width:100%;height:100%;z-index:6;overflow:visible;pointer-events:none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                          <linearGradient id="lineGrad3" x1="0" y1="0" x2="0" y2="${fullH}" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#38bdf8"/>
+                            <stop offset="100%" stop-color="#0ea5e9"/>
+                          </linearGradient>
+                        </defs>
+                        <polygon points="${topX1},0 ${topX2},0 ${bottomX2},${fullH} ${bottomX1},${fullH}" fill="url(#lineGrad3)"/>
+                        <polygon points="${topX1},0 ${topX2},0 ${bottomX2},${fullH} ${bottomX1},${fullH}" fill="rgba(56,189,248,0.35)" filter="blur(8px)"/>
+                    </svg>
+                </div>`;
+            addCanvaItem(sub, 55, 55, 22, '#38bdf8', 'transparent', 0, 0, 580);
+            addCanvaItem(title, 55, 100, 48, '#ffffff', 'transparent', 0, 0, 580);
+            addCanvaItem(feats, 55, 320, 25, '#f1f5f9', 'transparent', 0, 0, 540);
+            addCanvaItem(price, 55, 810, 44, '#38bdf8', 'rgba(56,189,248,0.12)', 12, 14, 540, 'left');
+            addCanvaItem(contact, 55, 955, 21, '#cbd5e1', 'transparent', 0, 0, 540, 'left');
+        }
+    }
     else if(activeCanvaId === 'canva4'){
     const fullW = canvasSize.w, fullH = canvasSize.h;
     
     // ═══ PANEL BOYUTLARI ═══
     const panelX = scaleX(1220);
+    if (isPortrait) {
+        const photoH = Math.round(fullH * 0.47);
+        canvaRenderLayer.innerHTML = `
+            <div class="cvr-base cvr-c4" style="width:100%;height:100%;position:relative;overflow:hidden;background:#052e16">
+                <div class="photo-panel" style="width:${fullW}px;height:${photoH}px;position:absolute;left:0;top:0;${bgPos}"></div>
+                <div style="position:absolute;left:0;top:0;width:${fullW}px;height:${photoH}px;background:linear-gradient(180deg, transparent 55%, rgba(5,46,22,0.45) 100%);pointer-events:none;z-index:1;"></div>
+            </div>`;
+        addCanvaPanel(60, 495, 1800, 545, 'rgba(6,78,59,0.94)', 24, '1px solid rgba(16,185,129,0.35)', '0 30px 60px rgba(0,0,0,0.5)');
+        addCanvaPanel(84, 511, 1752, 513, 'transparent', 18, '1px solid rgba(251,191,36,0.25)', null, { pointerEvents: 'none' });
+        addCanvaPanel(860, 530, 200, 3, 'linear-gradient(90deg,#fbbf24,#f59e0b)', 2, null, null, { pointerEvents: 'none' });
+        addCanvaItem(sub, 110, 546, 22, '#fbbf24', 'transparent', 0, 0, 1700, 'center');
+        addCanvaItem(title, 110, 586, 48, '#ffffff', 'transparent', 0, 0, 1700, 'center');
+        addCanvaPanel(620, 672, 680, 1, 'rgba(251,191,36,0.4)', 0, null, null, { pointerEvents: 'none' });
+        addCanvaItem(price, 110, 690, 48, '#fbbf24', 'transparent', 0, 0, 1700, 'center');
+        addCanvaItem('▸ ÖZELLİKLER', 110, 764, 19, '#a7f3d0', 'transparent', 0, 0, 1700, 'center');
+        addCanvaItem(feats, 140, 796, 24, '#d1fae5', 'transparent', 0, 0, 1640, 'center');
+        addCanvaPanel(620, 962, 680, 1, 'rgba(251,191,36,0.4)', 0, null, null, { pointerEvents: 'none' });
+        addCanvaItem(contact, 110, 980, 22, '#a7f3d0', 'transparent', 0, 0, 1700, 'center');
+    } else {
     const panelY = scaleY(90);
     const panelW = scaleX(620);
     const panelH = scaleY(900);
@@ -591,36 +672,36 @@ function buildCanvaRender(){
                 pointer-events:none;z-index:1;"></div>
         </div>`;
     
-    // ═══ ANA CAM PANEL (Glassmorphism) ═══
-    addCanvaPanel(1220, 90, 620, 900, 'rgba(6,78,59,0.88)', 24, '1px solid rgba(16,185,129,0.35)', '0 30px 60px rgba(0,0,0,0.5)');
+    // ═ ═ ═  ANA CAM PANEL (Glassmorphism) ═ ═ ═ 
+    addCanvaPanel(1200, 65, 650, 950, 'rgba(6,78,59,0.9)', 24, '1px solid rgba(16,185,129,0.35)', '0 30px 60px rgba(0,0,0,0.5)');
     
-    // ═══ İÇ İNCE ÇERÇEVE (Süsleme) ═══
-    addCanvaPanel(1240, 110, 580, 860, 'transparent', 18, '1px solid rgba(251,191,36,0.25)', null);
+    // ═ ═ ═  İÇ İNCE ÇERÇEVE (Süsleme) ═ ═ ═ 
+    addCanvaPanel(1220, 85, 610, 910, 'transparent', 18, '1px solid rgba(251,191,36,0.25)', null, { pointerEvents: 'none' });
     
-    // ═══ ÜST DEKORATİF ÇİZGİ (Panel ortasında) ═══
-    addCanvaPanel(1220 + 310 - 40, 210, 80, 3, 'linear-gradient(90deg,#fbbf24,#f59e0b)', 2, null, null);
+    // ═ ═ ═  ÜST DEKORATİF ÇİZGİ (Panel ortasında) ═ ═ ═ 
+    addCanvaPanel(1200 + 325 - 40, 120, 80, 3, 'linear-gradient(90deg,#fbbf24,#f59e0b)', 2, null, null, { pointerEvents: 'none' });
     
-    // ═══ YAZILAR - HEPSİ ORTALI ═══
-    addCanvaItem('◆ PRESTIGE COLLECTION', 1240, 250, 22, '#fbbf24', 'transparent', 0, 0, 580, 'center');
-    addCanvaItem(title, 1240, 320, 60, '#ffffff', 'transparent', 0, 0, 580, 'center');
+    // ═ ═ ═  YAZILAR - HEPSİ ORTALI ═ ═ ═ 
+    addCanvaItem(sub, 1235, 145, 20, '#fbbf24', 'transparent', 0, 0, 580, 'center');
+    addCanvaItem(title, 1235, 195, 48, '#ffffff', 'transparent', 0, 0, 580, 'center');
     
     // Başlık altı ince ayırıcı
-    addCanvaPanel(1220 + 310 - 100, 500, 200, 1, 'rgba(251,191,36,0.4)', 0, null, null);
+    addCanvaPanel(1200 + 325 - 100, 415, 200, 1, 'rgba(251,191,36,0.4)', 0, null, null, { pointerEvents: 'none' });
     
     // Fiyat (altın vurgulu, ortada)
-    addCanvaItem(price, 1240, 540, 54, '#fbbf24', 'transparent', 0, 0, 580, 'center');
+    addCanvaItem(price, 1235, 440, 48, '#fbbf24', 'transparent', 0, 0, 580, 'center');
     
     // Özellikler etiketi
-    addCanvaItem('▸ ÖZELLİKLER', 1240, 680, 16, '#a7f3d0', 'transparent', 0, 0, 580, 'center');
+    addCanvaItem('▸ ÖZELLİKLER', 1235, 550, 18, '#a7f3d0', 'transparent', 0, 0, 580, 'center');
     
     // Özellikler listesi
-    addCanvaItem(feats, 1240, 725, 24, '#d1fae5', 'transparent', 0, 0, 580, 'center');
+    addCanvaItem(feats, 1235, 590, 23, '#d1fae5', 'transparent', 0, 0, 580, 'center');
     
     // Alt ayırıcı
-    addCanvaPanel(1220 + 310 - 100, 920, 200, 1, 'rgba(251,191,36,0.4)', 0, null, null);
+    addCanvaPanel(1200 + 325 - 100, 895, 200, 1, 'rgba(251,191,36,0.4)', 0, null, null, { pointerEvents: 'none' });
     
-    // İletişim
-    addCanvaItem(contact, 1240, 935, 20, '#a7f3d0', 'transparent', 0, 0, 580, 'center');
+    addCanvaItem(contact, 1235, 915, 20, '#a7f3d0', 'transparent', 0, 0, 580, 'center');
+    }
 }
     else if(activeCanvaId === 'canva5'){
     const fullW = canvasSize.w, fullH = canvasSize.h;
@@ -629,16 +710,25 @@ function buildCanvaRender(){
         <div class="cvr-base cvr-c5" style="width:100%;height:100%;position:relative;overflow:hidden;background:#0a0a0a">
             <!-- Arka fotoğraf tam ekran (vinyet YOK) -->
             <div class="photo-panel" style="width:${fullW}px;height:${fullH}px;position:absolute;left:0;top:0;${bgPos}"></div>
-            
-            <!-- ═══ DIŞ ALTIN ÇERÇEVE ═══ -->
-            <div style="position:absolute;left:${scaleX(30)}px;top:${scaleY(30)}px;
-                width:${fullW - scaleX(60)}px;height:${fullH - scaleY(60)}px;
-                border:2px solid #fbbf24;border-radius:12px;
-                pointer-events:none;z-index:10;"></div>
         </div>`;
     
     // ═ ═ ═  VIP ROZET (Sağ üst) ═ ═ ═ 
     // addCanvaPanel/Item internalize scaleX/Y, so we pass 1920/1080 based values
+    if (isPortrait) {
+        const vipX = 1920 - 290;
+        const vipY = 52;
+        addCanvaPanel(vipX, vipY, 220, 48, 'linear-gradient(135deg,#fbbf24,#f59e0b)', 24, '1px solid rgba(255,255,255,.4)', '0 8px 20px rgba(251,191,36,.5)');
+        addCanvaItem('★ VIP', vipX, vipY + 12, 22, '#000000', 'transparent', 0, 0, 220, 'center');
+
+        const infoY = 530, infoX = 70;
+        addCanvaPanel(infoX, infoY, 1780, 500, 'rgba(15,15,15,0.92)', 20, '1px solid rgba(251,191,36,0.45)', '0 20px 40px rgba(0,0,0,.55)');
+        addCanvaItem(sub, infoX + 45, infoY + 22, 22, '#fde047', 'transparent', 0, 0, 1690);
+        addCanvaItem(title, infoX + 45, infoY + 58, 46, '#ffffff', 'transparent', 0, 0, 1690);
+        addCanvaItem(price, infoX + 45, infoY + 144, 46, '#fbbf24', 'transparent', 0, 0, 1690);
+        addCanvaItem(feats, infoX + 45, infoY + 224, 24, '#e5e5e5', 'transparent', 0, 0, 1690);
+        addCanvaPanel(infoX + 45, infoY + 422, 1690, 1, 'rgba(251,191,36,0.35)', 0, null, null, { pointerEvents: 'none' });
+        addCanvaItem(contact, infoX + 45, infoY + 438, 22, '#fbbf24', 'transparent', 0, 0, 1690, 'center');
+    } else {
     const vipX = 1920 - 180;
     const vipY = 60;
     addCanvaPanel(vipX, vipY, 130, 60, 
@@ -647,85 +737,85 @@ function buildCanvaRender(){
     addCanvaItem('★ VIP', vipX, vipY + 18, 24, '#000000', 'transparent', 0, 0, 130, 'center');
     
     // ═ ═ ═  ALT BİLGİ PANELİ (Aşağıda, altın çerçeveye yakın) ═ ═ ═ 
-    const infoY = 800;
-    const infoX = 80;
-    
-    addCanvaPanel(infoX, infoY, 1760, 220, 
-        'rgba(15,15,15,0.88)', 20, 
-        '1px solid rgba(251,191,36,0.4)', '0 20px 40px rgba(0,0,0,.5)');
-    
-    // Sol bölüm: Başlık + Fiyat
-    addCanvaItem(title, infoX + 50, infoY + 35, 48, '#ffffff', 'transparent', 0, 0, 700);
-    addCanvaItem(price, infoX + 50, infoY + 105, 42, '#fbbf24', 'transparent', 0, 0, 700);
-    
-    // Dikey ayırıcı çizgi (ortada)
-    addCanvaPanel(infoX + 900, infoY + 30, 1, 145, 
-        'rgba(251,191,36,0.3)', 0, null, null);
-    
-    // Sağ bölüm: Özellikler
-    addCanvaItem(feats, infoX + 925, infoY + 15, 21, '#e5e5e5', 'transparent', 0, 0, 750);
-    
-    // Alt ayırıcı çizgi
-    addCanvaPanel(infoX + 50, infoY + 175, 1660, 1, 
-        'rgba(251,191,36,0.3)', 0, null, null);
-    
-    // İletişim (alt orta)
-    addCanvaItem(contact, infoX + 50, infoY + 185, 20, '#fbbf24', 'transparent', 0, 0, 1660, 'right');
+    const infoY = 740;
+    const infoX = 70;
+    addCanvaPanel(infoX, infoY, 1780, 285, 'rgba(15,15,15,0.9)', 20, '1px solid rgba(251,191,36,0.4)', '0 20px 40px rgba(0,0,0,.5)');
+    addCanvaItem(sub, infoX + 45, infoY + 18, 20, '#fde047', 'transparent', 0, 0, 780);
+    addCanvaItem(title, infoX + 45, infoY + 52, 42, '#ffffff', 'transparent', 0, 0, 780);
+    addCanvaItem(price, infoX + 45, infoY + 168, 42, '#fbbf24', 'transparent', 0, 0, 780);
+    addCanvaPanel(infoX + 860, infoY + 25, 1, 185, 'rgba(251,191,36,0.3)', 0, null, null, { pointerEvents: 'none' });
+    addCanvaItem(feats, infoX + 895, infoY + 18, 21, '#e5e5e5', 'transparent', 0, 0, 840);
+    addCanvaPanel(infoX + 45, infoY + 230, 1690, 1, 'rgba(251,191,36,0.3)', 0, null, null, { pointerEvents: 'none' });
+    addCanvaItem(contact, infoX + 45, infoY + 242, 20, '#fbbf24', 'transparent', 0, 0, 1690, 'right');
+    }
 }
     else if(activeCanvaId === 'canva6'){
-    const photoW = scaleX(1050), photoH = scaleY(880);
-    // ✅ Fotoğrafın başladığı X noktası: canvasW - photoW - 80
-    const photoStartX = canvasSize.w - photoW - scaleX(80);
-    // Yazı max genişlik: fotodan 40px önce bitsin
-    const textMaxW = photoStartX - scaleX(110) - scaleX(40);
-    
-    canvaRenderLayer.innerHTML = `
-        <div class="cvr-base cvr-c6" style="width:100%;height:100%;position:relative;overflow:hidden;background:#ffffff;background-image:linear-gradient(rgba(0,0,0,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.03) 1px,transparent 1px);background-size:60px 60px">
-            
-            <!-- Fotoğraf (ince siyah çerçeve eklendi - Pro dokunuş) -->
-            <div class="photo-panel" style="width:${photoW}px;height:${photoH}px;position:absolute;right:${scaleX(110)}px;top:${scaleY(90)}px;border-radius:30px;box-shadow:0 40px 80px rgba(0,0,0,.2);${bgPos}"></div>      
-            <!-- Sol dikey aksan çizgisi -->
-            <div class="accent-line" style="width:${scaleX(6)}px;height:${scaleY(600)}px;background:linear-gradient(180deg,#0f172a,#334155);position:absolute;left:${scaleX(50)}px;top:${scaleY(200)}px;z-index:5"></div>
-            
-            <!-- Üst nokta -->
-            <div class="black-dot" style="width:${scaleX(24)}px;height:${scaleX(24)}px;background:#0f172a;border-radius:50%;position:absolute;left:${scaleX(41)}px;top:${scaleY(180)}px;z-index:6"></div>
-            
-            <!-- ✨ PRO: Alt baklava nokta (çizgi sonu) -->
-            <div style="width:${scaleX(16)}px;height:${scaleX(16)}px;background:#0f172a;position:absolute;left:${scaleX(45)}px;top:${scaleY(795)}px;z-index:6;transform:rotate(45deg)"></div>
-            
-            <!-- ✨ PRO: Sağ üst köşe L süsleme -->
-            <div style="position:absolute;top:${scaleY(50)}px;right:${scaleX(50)}px;width:${scaleX(60)}px;height:${scaleY(60)}px;border-top:2px solid #0f172a;border-right:2px solid #0f172a;z-index:3;pointer-events:none"></div>
-            
-            <!-- ✨ PRO: Sol alt köşe L süsleme -->
-            <div style="position:absolute;bottom:${scaleY(50)}px;left:${scaleX(50)}px;width:${scaleX(60)}px;height:${scaleY(60)}px;border-bottom:2px solid #0f172a;border-left:2px solid #0f172a;z-index:3;pointer-events:none"></div>
-            
-            <!-- ✨ PRO: Alt iletişim ayırıcı çizgi -->
-            <div style="position:absolute;left:${scaleX(110)}px;bottom:${scaleY(140)}px;width:${scaleX(300)}px;height:2px;background:linear-gradient(90deg,#0f172a 0%,transparent 100%);z-index:3"></div>
-        </div>`;
-    
-    // Yazılar - textMaxW ile taşma engellendi
-    addCanvaItem('✔ PROPERTY', 110, 160, 24, '#64748b', 'transparent', 0, 0);
-    addCanvaItem(title, 110, 205, 58, '#0f172a', 'transparent', 0, 0, Math.min(720, textMaxW));
-    addCanvaItem('▸ ÖZELLİKLER', 110, 380, 18, '#64748b', 'transparent', 0, 0);
-    addCanvaItem(feats, 110, 420, 28, '#334155', 'transparent', 0, 0, Math.min(700, textMaxW));
-    addCanvaItem(price, 110, 780, 48, '#ffffff', 'linear-gradient(135deg,#0f172a 0%,#334155 100%)', 10, 16);
-    addCanvaItem(contact, 110, 960, 22, '#0f172a', 'transparent', 0, 0);
+    if (isPortrait) {
+        canvaRenderLayer.innerHTML = `
+            <div class="cvr-base cvr-c6" style="width:100%;height:100%;position:relative;overflow:hidden;background:#ffffff;background-image:linear-gradient(rgba(0,0,0,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.03) 1px,transparent 1px);background-size:60px 60px">
+                <div class="photo-panel" style="width:${scaleX(1740)}px;height:${scaleY(540)}px;position:absolute;left:${scaleX(90)}px;top:${scaleY(44)}px;border-radius:24px;box-shadow:0 30px 60px rgba(0,0,0,.18);${bgPos}"></div>
+                <div style="position:absolute;left:${scaleX(90)}px;top:${scaleY(608)}px;width:${scaleX(12)}px;height:${scaleY(370)}px;background:linear-gradient(180deg,#0f172a,#334155);z-index:5;"></div>
+            </div>`;
+        addCanvaItem(sub, 140, 608, 22, '#475569', 'transparent', 0, 0, 1660);
+        addCanvaItem(title, 140, 646, 46, '#0f172a', 'transparent', 0, 0, 1660);
+        addCanvaItem(price, 140, 728, 42, '#ffffff', 'linear-gradient(135deg,#0f172a 0%,#334155 100%)', 10, 12, 1660, 'center');
+        addCanvaItem(feats, 140, 812, 23, '#334155', 'transparent', 0, 0, 1660);
+        addCanvaItem(contact, 140, 1006, 22, '#0f172a', 'transparent', 0, 0, 1660);
+    } else {
+        const photoW = scaleX(1050), photoH = scaleY(880);
+        const photoStartX = canvasSize.w - photoW - scaleX(80);
+        const textMaxW = photoStartX - scaleX(110) - scaleX(40);
+        canvaRenderLayer.innerHTML = `
+            <div class="cvr-base cvr-c6" style="width:100%;height:100%;position:relative;overflow:hidden;background:#ffffff;background-image:linear-gradient(rgba(0,0,0,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.03) 1px,transparent 1px);background-size:60px 60px">
+                <div class="photo-panel" style="width:${photoW}px;height:${photoH}px;position:absolute;right:${scaleX(110)}px;top:${scaleY(90)}px;border-radius:30px;box-shadow:0 40px 80px rgba(0,0,0,.2);${bgPos}"></div>      
+                <div class="accent-line" style="width:${scaleX(6)}px;height:${scaleY(600)}px;background:linear-gradient(180deg,#0f172a,#334155);position:absolute;left:${scaleX(50)}px;top:${scaleY(200)}px;z-index:5"></div>
+                <div class="black-dot" style="width:${scaleX(24)}px;height:${scaleX(24)}px;background:#0f172a;border-radius:50%;position:absolute;left:${scaleX(41)}px;top:${scaleY(180)}px;z-index:6"></div>
+                <div style="width:${scaleX(16)}px;height:${scaleX(16)}px;background:#0f172a;position:absolute;left:${scaleX(45)}px;top:${scaleY(795)}px;z-index:6;transform:rotate(45deg)"></div>
+                <div style="position:absolute;top:${scaleY(50)}px;right:${scaleX(50)}px;width:${scaleX(60)}px;height:${scaleY(60)}px;border-top:2px solid #0f172a;border-right:2px solid #0f172a;z-index:3;pointer-events:none"></div>
+                <div style="position:absolute;bottom:${scaleY(50)}px;left:${scaleX(50)}px;width:${scaleX(60)}px;height:${scaleY(60)}px;border-bottom:2px solid #0f172a;border-left:2px solid #0f172a;z-index:3;pointer-events:none"></div>
+                <div style="position:absolute;left:${scaleX(110)}px;bottom:${scaleY(140)}px;width:${scaleX(300)}px;height:2px;background:linear-gradient(90deg,#0f172a 0%,transparent 100%);z-index:3"></div>
+            </div>`;
+        const safeColW = Math.max(540, Math.min(720, Math.round(textMaxW / Math.max(0.4, (canvasSize.w / 1920)))));
+        addCanvaItem(sub, 110, 120, 22, '#475569', 'transparent', 0, 0, safeColW);
+        addCanvaItem(title, 110, 168, 50, '#0f172a', 'transparent', 0, 0, safeColW);
+        addCanvaItem('▸ ÖZELLİKLER', 110, 390, 18, '#64748b', 'transparent', 0, 0, safeColW);
+        addCanvaItem(feats, 110, 425, 26, '#334155', 'transparent', 0, 0, safeColW);
+        addCanvaItem(price, 110, 770, 44, '#ffffff', 'linear-gradient(135deg,#0f172a 0%,#334155 100%)', 10, 14, safeColW);
+        addCanvaItem(contact, 110, 955, 22, '#0f172a', 'transparent', 0, 0, safeColW);
+    }
 }
     else if(activeCanvaId === 'canva7'){
-        const bordoW = scaleX(760), photoW = scaleX(1160), fullH = canvasSize.h;
-        canvaRenderLayer.innerHTML = `
-            <div class="cvr-base cvr-c7" style="width:100%;height:100%;position:relative;overflow:hidden">
-                <div class="photo-panel" style="width:${photoW}px;height:${fullH}px;position:absolute;right:0;top:0;${bgPos}"></div>
-                <div class="bordo-panel" style="width:${bordoW}px;height:${fullH}px;background:linear-gradient(135deg,#450a0a 0%,#7f1d1d 100%);position:absolute;left:0;top:0;z-index:5"></div>
-                <div class="gold-strip" style="width:${scaleX(8)}px;height:${fullH}px;background:linear-gradient(180deg,#fbbf24,#f59e0b,#fbbf24);position:absolute;left:${scaleX(756)}px;top:0;z-index:6;box-shadow:0 0 20px rgba(251,191,36,.5)"></div>
-                <div class="royal-crown" style="position:absolute;top:${scaleY(60)}px;left:${scaleX(60)}px;font-size:${scaleSize(80)}px;z-index:6;filter:drop-shadow(0 5px 15px rgba(251,191,36,.5))">👑</div>
-            </div>`;
-        addCanvaItem('◆ EXCLUSIVE', 80, 160, 22, '#fbbf24', 'transparent', 0, 0);
-        addCanvaItem(title, 80, 205, 56, '#ffffff', 'transparent', 0, 0, 620);
-        addCanvaItem('▸ ÖZELLİKLER', 80, 380, 18, '#fbbf24', 'transparent', 0, 0);
-        addCanvaItem(feats, 80, 420, 28, '#fecaca', 'transparent', 0, 0, 620);
-        addCanvaItem(price, 80, 780, 48, '#fef08a', 'rgba(0,0,0,0.4)', 10, 16, 600);
-        addCanvaItem(contact, 80, 960, 22, '#fbbf24', 'transparent', 0, 0);
+        const fullW = canvasSize.w, fullH = canvasSize.h;
+        if (isPortrait) {
+            const photoH = Math.round(fullH * 0.49);
+            canvaRenderLayer.innerHTML = `
+                <div class="cvr-base cvr-c7" style="width:100%;height:100%;position:relative;overflow:hidden">
+                    <div class="photo-panel" style="width:${fullW}px;height:${photoH}px;position:absolute;left:0;top:0;${bgPos}"></div>
+                    <div class="bordo-panel" style="width:${fullW}px;height:${fullH - photoH}px;background:linear-gradient(135deg,#450a0a 0%,#7f1d1d 100%);position:absolute;left:0;bottom:0;z-index:5"></div>
+                    <div class="gold-strip" style="width:${fullW}px;height:${scaleY(8)}px;background:linear-gradient(90deg,#fbbf24,#f59e0b,#fbbf24);position:absolute;left:0;top:${photoH}px;z-index:6;box-shadow:0 0 20px rgba(251,191,36,.5)"></div>
+                    <div class="royal-crown" style="position:absolute;top:${scaleY(36)}px;left:${scaleX(60)}px;font-size:${scaleSize(52)}px;z-index:6;filter:drop-shadow(0 5px 15px rgba(251,191,36,.5))">👑</div>
+                </div>`;
+            addCanvaItem(sub, 90, 556, 22, '#fbbf24', 'transparent', 0, 0, 1740);
+            addCanvaItem(title, 90, 594, 48, '#ffffff', 'transparent', 0, 0, 1740);
+            addCanvaItem(price, 90, 682, 46, '#fef08a', 'rgba(0,0,0,0.42)', 10, 12, 1740, 'center');
+            addCanvaItem(feats, 90, 772, 24, '#fecaca', 'transparent', 0, 0, 1740);
+            addCanvaItem(contact, 90, 1002, 22, '#fbbf24', 'transparent', 0, 0, 1740, 'center');
+        } else {
+            const bordoW = scaleX(780), photoW = scaleX(1140);
+            canvaRenderLayer.innerHTML = `
+                <div class="cvr-base cvr-c7" style="width:100%;height:100%;position:relative;overflow:hidden">
+                    <div class="photo-panel" style="width:${photoW}px;height:${fullH}px;position:absolute;right:0;top:0;${bgPos}"></div>
+                    <div class="bordo-panel" style="width:${bordoW}px;height:${fullH}px;background:linear-gradient(135deg,#450a0a 0%,#7f1d1d 100%);position:absolute;left:0;top:0;z-index:5"></div>
+                    <div class="gold-strip" style="width:${scaleX(8)}px;height:${fullH}px;background:linear-gradient(180deg,#fbbf24,#f59e0b,#fbbf24);position:absolute;left:${scaleX(776)}px;top:0;z-index:6;box-shadow:0 0 20px rgba(251,191,36,.5)"></div>
+                    <div class="royal-crown" style="position:absolute;top:${scaleY(42)}px;left:${scaleX(60)}px;font-size:${scaleSize(64)}px;z-index:6;filter:drop-shadow(0 5px 15px rgba(251,191,36,.5))">👑</div>
+                </div>`;
+            addCanvaItem(sub, 70, 130, 20, '#fbbf24', 'transparent', 0, 0, 660);
+            addCanvaItem(title, 70, 175, 48, '#ffffff', 'transparent', 0, 0, 660);
+            addCanvaItem('▸ ÖZELLİKLER', 70, 390, 18, '#fbbf24', 'transparent', 0, 0, 660);
+            addCanvaItem(feats, 70, 425, 25, '#fecaca', 'transparent', 0, 0, 660);
+            addCanvaItem(price, 70, 770, 44, '#fef08a', 'rgba(0,0,0,0.4)', 10, 14, 650);
+            addCanvaItem(contact, 70, 955, 22, '#fbbf24', 'transparent', 0, 0, 660);
+        }
     }
     else if(activeCanvaId === 'canva8'){
     const fullW = canvasSize.w, fullH = canvasSize.h;
@@ -733,34 +823,60 @@ function buildCanvaRender(){
         <div class="cvr-base cvr-c8" style="width:100%;height:100%;position:relative;overflow:hidden">
             <div class="photo-panel" style="width:${fullW}px;height:${fullH}px;position:absolute;left:0;top:0;${bgPos}"></div>
         </div>`;
-    addCanvaPanel(80, 80, 860, 140, 'rgba(255,255,255,0.12)', 20, '1px solid rgba(255,255,255,0.25)', '0 20px 50px rgba(0,0,0,0.3)');
-    // addCanvaPanel(1240, 80, 600, 140, 'rgba(255,255,255,0.12)', 20, '1px solid rgba(255,255,255,0.25)', '0 20px 50px rgba(0,0,0,0.3)');
-    
-    // ✅ Alt panel: Üst panelle aynı açık tonlu buzlu cam
-    addCanvaPanel(80, 800, 1760, 240, 'rgba(255,255,255,0.12)', 24, '1px solid rgba(255,255,255,0.25)', '0 20px 50px rgba(0,0,0,0.4)');
-    
-    // Mavi iletişim şeridi
-    addCanvaPanel(1230, 960, 590, 50, 'rgba(56,189,248,0.85)', 12, '1px solid rgba(125,211,252,0.6)', '0 10px 30px rgba(0,0,0,0.3)');
-    
-    addCanvaItem(title, 110, 110, 64, '#ffffff', 'transparent', 0, 0, 800);
-    addCanvaItem(price, 1260, 115, 54, '#38bdf8', 'transparent', 0, 0, 560, 'center');
-    addCanvaItem(feats, 120, 830, 28, '#f1f5f9', 'transparent', 0, 0, 1100);
-    addCanvaItem(contact, 1250, 970, 24, '#0f172a', 'transparent', 0, 0, 550, 'center');
+    if (isPortrait) {
+        addCanvaPanel(70, 48, 1780, 165, 'rgba(15,23,42,0.78)', 20, '1px solid rgba(255,255,255,0.28)', '0 20px 50px rgba(0,0,0,0.35)');
+        addCanvaPanel(70, 228, 980, 82, 'rgba(15,23,42,0.84)', 18, '1px solid rgba(56,189,248,0.45)', '0 16px 40px rgba(0,0,0,0.35)');
+        addCanvaPanel(70, 695, 1780, 242, 'rgba(15,23,42,0.82)', 22, '1px solid rgba(255,255,255,0.25)', '0 20px 50px rgba(0,0,0,0.45)');
+        addCanvaPanel(90, 954, 1420, 64, 'rgba(56,189,248,0.92)', 14, '1px solid rgba(125,211,252,0.6)', '0 10px 30px rgba(0,0,0,0.3)');
+
+        addCanvaItem(sub, 105, 64, 21, '#38bdf8', 'transparent', 0, 0, 1710);
+        addCanvaItem(title, 105, 102, 46, '#ffffff', 'transparent', 0, 0, 1710);
+        addCanvaItem(price, 95, 242, 42, '#38bdf8', 'transparent', 0, 0, 930, 'center');
+        addCanvaItem(feats, 110, 718, 24, '#f1f5f9', 'transparent', 0, 0, 1700);
+        addCanvaItem(contact, 105, 968, 22, '#0f172a', 'transparent', 0, 0, 1390, 'center');
+    } else {
+        addCanvaPanel(70, 50, 960, 190, 'rgba(15,23,42,0.72)', 20, '1px solid rgba(255,255,255,0.28)', '0 20px 50px rgba(0,0,0,0.35)');
+        addCanvaPanel(1100, 60, 750, 130, 'rgba(15,23,42,0.78)', 20, '1px solid rgba(56,189,248,0.4)', '0 20px 50px rgba(0,0,0,0.35)');
+        addCanvaPanel(70, 740, 1780, 290, 'rgba(15,23,42,0.78)', 24, '1px solid rgba(255,255,255,0.25)', '0 20px 50px rgba(0,0,0,0.45)');
+        addCanvaPanel(840, 935, 740, 64, 'rgba(56,189,248,0.9)', 14, '1px solid rgba(125,211,252,0.6)', '0 10px 30px rgba(0,0,0,0.3)');
+        
+        addCanvaItem(sub, 100, 68, 20, '#38bdf8', 'transparent', 0, 0, 900);
+        addCanvaItem(title, 100, 105, 48, '#ffffff', 'transparent', 0, 0, 900);
+        addCanvaItem(price, 1120, 92, 48, '#38bdf8', 'transparent', 0, 0, 710, 'center');
+        addCanvaItem(feats, 110, 770, 25, '#f1f5f9', 'transparent', 0, 0, 680);
+        addCanvaItem(contact, 855, 950, 22, '#0f172a', 'transparent', 0, 0, 710, 'center');
+    }
 }
     else if(activeCanvaId === 'canva9'){
-        const photoW = canvasSize.w, photoH = scaleY(720);
-        const slateW = canvasSize.w, slateH = scaleY(400);
-        canvaRenderLayer.innerHTML = `
-            <div class="cvr-base cvr-c9" style="width:100%;height:100%;position:relative;overflow:hidden">
-                <div class="photo-panel" style="width:${photoW}px;height:${photoH}px;position:absolute;top:0;left:0;${bgPos}"></div>
-                <div class="slate-panel" style="width:${slateW}px;height:${slateH}px;background:linear-gradient(135deg,#18181b 0%,#27272a 100%);position:absolute;bottom:0;left:0;border-top:6px solid #06b6d4;z-index:5"></div>
-                <div class="cyan-corner" style="width:${scaleX(200)}px;height:${scaleX(6)}px;background:#06b6d4;position:absolute;top:0;right:0;z-index:6;box-shadow:0 0 20px rgba(6,182,212,.6)"></div>
-                <div class="cyan-badge" style="position:absolute;top:${scaleY(60)}px;left:${scaleX(80)}px;background:#06b6d4;color:#0f172a;padding:${scaleY(8)}px ${scaleX(20)}px;font-weight:900;font-size:${scaleSize(18)}px;letter-spacing:4px;border-radius:4px;z-index:6">◆ INDUSTRIAL</div>
-            </div>`;
-        addCanvaItem(title, 80, 760, 72, '#ffffff', 'transparent', 0, 0, 900);
-        addCanvaItem(price, 80, 880, 52, '#22d3ee', 'transparent', 0, 0);
-        addCanvaItem(feats, 1000, 760, 32, '#d1d5db', 'transparent', 0, 0, 850, 'center');
-        addCanvaItem(contact, 80, 1000, 22, '#06b6d4', 'transparent', 0, 0);
+        if (isPortrait) {
+            const photoW = canvasSize.w, photoH = scaleY(550);
+            const slateW = canvasSize.w, slateH = scaleY(530);
+            canvaRenderLayer.innerHTML = `
+                <div class="cvr-base cvr-c9" style="width:100%;height:100%;position:relative;overflow:hidden">
+                    <div class="photo-panel" style="width:${photoW}px;height:${photoH}px;position:absolute;top:0;left:0;${bgPos}"></div>
+                    <div class="slate-panel" style="width:${slateW}px;height:${slateH}px;background:linear-gradient(135deg,#18181b 0%,#27272a 100%);position:absolute;bottom:0;left:0;border-top:6px solid #06b6d4;z-index:5"></div>
+                    <div class="cyan-corner" style="width:${scaleX(200)}px;height:${scaleX(6)}px;background:#06b6d4;position:absolute;top:0;right:0;z-index:6;box-shadow:0 0 20px rgba(6,182,212,.6)"></div>
+                    <div class="cyan-badge" style="position:absolute;top:${scaleY(48)}px;left:${scaleX(80)}px;background:#06b6d4;color:#0f172a;padding:${scaleY(8)}px ${scaleX(20)}px;font-weight:900;font-size:${scaleSize(20)}px;letter-spacing:3px;border-radius:4px;z-index:15">◆ <span class="editable-text" style="display:inline-block;">${sub}</span></div>
+                </div>`;
+            addCanvaItem(title, 90, 582, 48, '#ffffff', 'transparent', 0, 0, 1740);
+            addCanvaItem(price, 90, 668, 48, '#22d3ee', 'transparent', 0, 0, 1740);
+            addCanvaItem(feats, 90, 756, 24, '#d1d5db', 'transparent', 0, 0, 1740);
+            addCanvaItem(contact, 90, 1002, 22, '#06b6d4', 'transparent', 0, 0, 1740);
+        } else {
+            const photoW = canvasSize.w, photoH = scaleY(680);
+            const slateW = canvasSize.w, slateH = scaleY(410);
+            canvaRenderLayer.innerHTML = `
+                <div class="cvr-base cvr-c9" style="width:100%;height:100%;position:relative;overflow:hidden">
+                    <div class="photo-panel" style="width:${photoW}px;height:${photoH}px;position:absolute;top:0;left:0;${bgPos}"></div>
+                    <div class="slate-panel" style="width:${slateW}px;height:${slateH}px;background:linear-gradient(135deg,#18181b 0%,#27272a 100%);position:absolute;bottom:0;left:0;border-top:6px solid #06b6d4;z-index:5"></div>
+                    <div class="cyan-corner" style="width:${scaleX(200)}px;height:${scaleX(6)}px;background:#06b6d4;position:absolute;top:0;right:0;z-index:6;box-shadow:0 0 20px rgba(6,182,212,.6)"></div>
+                    <div class="cyan-badge" style="position:absolute;top:${scaleY(55)}px;left:${scaleX(80)}px;background:#06b6d4;color:#0f172a;padding:${scaleY(8)}px ${scaleX(20)}px;font-weight:900;font-size:${scaleSize(18)}px;letter-spacing:3px;border-radius:4px;z-index:15">◆ <span class="editable-text" style="display:inline-block;">${sub}</span></div>
+                </div>`;
+            addCanvaItem(title, 80, 700, 48, '#ffffff', 'transparent', 0, 0, 920);
+            addCanvaItem(price, 80, 865, 48, '#22d3ee', 'transparent', 0, 0, 920);
+            addCanvaItem(feats, 1020, 705, 26, '#d1d5db', 'transparent', 0, 0, 820, 'left');
+            addCanvaItem(contact, 80, 985, 22, '#06b6d4', 'transparent', 0, 0, 960);
+        }
     }
     else if(activeCanvaId === 'canva10'){
     // ═══════════════════════════════════════════
@@ -811,8 +927,9 @@ function buildCanvaRender(){
         dotColor:'#7f1d1d'
     }; */
 
-    const photoW = scaleX(1080), photoH = scaleY(920);
-    const photoX = scaleX(90), photoY = scaleY(90);
+    const photoW = isPortrait ? scaleX(1780) : scaleX(1080);
+    const photoH = isPortrait ? scaleY(505) : scaleY(920);
+    const photoX = isPortrait ? scaleX(70) : scaleX(90), photoY = isPortrait ? scaleY(40) : scaleY(90);
 
     canvaRenderLayer.innerHTML = `
         <div class="cvr-base cvr-c10" style="width:100%;height:100%;position:relative;overflow:hidden;
@@ -852,47 +969,66 @@ function buildCanvaRender(){
                 border-radius:28px;
                 z-index:4;pointer-events:none;opacity:.5;"></div>
 
-            <div style="position:absolute;top:${photoY + scaleY(30)}px;left:${photoX + scaleX(30)}px;
+            <div style="position:absolute;top:${photoY + scaleY(26)}px;left:${photoX + scaleX(26)}px;
                 background:linear-gradient(135deg, ${C.accent}, ${C.accentDark});
                 color:#fff;padding:${scaleY(8)}px ${scaleX(18)}px;
                 border-radius:4px;font-size:${scaleSize(16)}px;font-weight:800;
                 letter-spacing:2px;z-index:7;
                 box-shadow:0 6px 15px ${C.accent}80;
                 border:1px solid rgba(255,255,255,.4);">
-                ★ PREMIUM
+                <span class="editable-text">★ PREMIUM</span>
             </div>
 
-            <div style="position:absolute;top:${scaleY(180)}px;left:${scaleX(1230)}px;
+            ${isPortrait ? `
+            <div style="position:absolute;top:${scaleY(564)}px;left:${scaleX(70)}px;
+                width:${scaleX(1780)}px;height:2px;
+                background:linear-gradient(90deg, ${C.accent} 0%, transparent 100%);
+                z-index:6;"></div>
+            ` : `
+            <div style="position:absolute;top:${scaleY(180)}px;left:${scaleX(1220)}px;
                 width:4px;height:${scaleY(180)}px;
                 background:linear-gradient(180deg, ${C.accent}, transparent);
                 border-radius:2px;z-index:6;"></div>
 
-            <div style="position:absolute;top:${scaleY(240)}px;left:${scaleX(1260)}px;
+            <div style="position:absolute;top:${scaleY(240)}px;left:${scaleX(1245)}px;
                 width:${scaleX(60)}px;height:2px;
                 background:${C.accent};z-index:6;"></div>
 
-            <div style="position:absolute;top:${scaleY(560)}px;left:${scaleX(1260)}px;
-                width:${scaleX(580)}px;height:1px;
+            <div style="position:absolute;top:${scaleY(560)}px;left:${scaleX(1245)}px;
+                width:${scaleX(600)}px;height:1px;
                 background:linear-gradient(90deg, ${C.accent} 0%, transparent 100%);
                 z-index:6;"></div>
 
-            <div style="position:absolute;bottom:${scaleY(60)}px;left:${scaleX(1260)}px;
-                width:${scaleX(580)}px;height:${scaleY(60)}px;
+            <div style="position:absolute;bottom:${scaleY(60)}px;left:${scaleX(1245)}px;
+                width:${scaleX(600)}px;height:${scaleY(60)}px;
                 background:linear-gradient(90deg, ${C.accent}20 0%, transparent 100%);
                 border-left:4px solid ${C.accent};
                 border-radius:0 8px 8px 0;z-index:4;"></div>
+            `}
         </div>`;
 
-    // METİN YERLEŞİMİ - Renk değişkenli
-    addCanvaItem('◆ SAHİL EVLERİ KOLEKSİYONU', 1260, 150, 20, C.accent, 'transparent', 0, 0);
-    addCanvaItem(title, 1260, 190, 54, C.text, 'transparent', 0, 0, 580);
-    addCanvaItem('▸ ÖZELLİKLER', 1260, 360, 18, C.accent, 'transparent', 0, 0);
-    addCanvaItem(feats, 1260, 400, 26, C.text, 'transparent', 0, 0, 580);
-    addCanvaItem(price, 1260, 800, 46, '#ffffff', C.primary, 45, 14, 480, 'center');
-    addCanvaItem(contact, 1285, 985, 22, C.textSoft, 'transparent', 0, 0, 550);
+    // METİN YERLEŞİMİ - Renk değişkenli (Sağ alt köşe logo için temiz bırakıldı)
+    if (isPortrait) {
+        addCanvaItem(sub, 70, 578, 21, C.accentDark, 'transparent', 0, 0, 1780);
+        addCanvaItem(title, 70, 610, 44, C.text, 'transparent', 0, 0, 1780);
+        addCanvaItem(price, 70, 682, 42, '#ffffff', C.primary, 20, 10, 1780, 'center');
+        addCanvaItem('▸ ÖZELLİKLER', 70, 758, 18, C.accentDark, 'transparent', 0, 0, 1780);
+        addCanvaItem(feats, 70, 788, 21, C.text, 'transparent', 0, 0, 1780);
+        addCanvaItem(contact, 70, 1018, 22, C.textSoft, 'transparent', 0, 0, 1380);
+    } else {
+        addCanvaItem(sub, 1245, 82, 20, C.accentDark, 'transparent', 0, 0, 600);
+        addCanvaItem(title, 1245, 122, 42, C.text, 'transparent', 0, 0, 600);
+        addCanvaItem('▸ ÖZELLİKLER', 1245, 392, 18, C.accentDark, 'transparent', 0, 0, 600);
+        addCanvaItem(feats, 1245, 432, 24, C.text, 'transparent', 0, 0, 600);
+        addCanvaItem(price, 1245, 775, 42, '#ffffff', C.primary, 36, 14, 600, 'center');
+        addCanvaItem(contact, 1245, 965, 22, C.textSoft, 'transparent', 0, 0, 420);
+    }
 }
 
     document.querySelectorAll('.photo-panel').forEach(p => enablePhotoDrag(p));
+    if (typeof window.autoFitCanvaTemplate === 'function') {
+        window.autoFitCanvaTemplate(canvaRenderLayer, canvasSize.w, canvasSize.h);
+    }
         requestAnimationFrame(() => {
             if(typeof redrawAll === 'function') redrawAll();
             if(window.TemplateFrame && typeof window.TemplateFrame.onTemplateChanged === 'function') {

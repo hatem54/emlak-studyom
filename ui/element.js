@@ -127,6 +127,8 @@ function loadElSettings(el){
 
     $('elFontSize').value=curFs;
     $('elFontSizeVal').textContent=curFs;
+    if ($('quickTextSizeSlider')) $('quickTextSizeSlider').value = curFs;
+    if ($('quickTextSizeVal')) $('quickTextSizeVal').textContent = curFs + 'px';
     
     // Dinamik etiket: İkon ise İkon Boyutu, değilse Yazı Boyutu
     const fsLabel = $('elFontSizeLabel');
@@ -347,7 +349,9 @@ function applyElSettings(){
         el.dataset.shadowVal=sh;
         if (!el.classList.contains('neon-box-active') && el.dataset.saberActive !== 'true') {
             if (isWarpedText) {
-                el.dataset.preWarpTextShadow = +sh > 0 ? ('0 ' + sh + 'px ' + (sh * 2) + 'px rgba(0,0,0,0.6)') : '';
+                if (window._activeElSettingProp === 'shadow') {
+                    el.dataset.preWarpTextShadow = +sh > 0 ? ('0 ' + sh + 'px ' + (sh * 2) + 'px rgba(0,0,0,0.6)') : '';
+                }
             } else {
                 el.style.boxShadow=+sh>0?'0 '+sh+'px '+(sh*2)+'px rgba(0,0,0,.5)':'none';
             }
@@ -396,6 +400,9 @@ function applyElSettings(){
                 el.style.left = (curL + (dW * 0.5) * Math.cos(rotRad) - (dH * 0.5) * Math.sin(rotRad)) + 'px';
                 el.style.top = (curT + (dW * 0.5) * Math.sin(rotRad) + (dH * 0.5) * Math.cos(rotRad)) + 'px';
                 window.syncElementTransform(el);
+                if (window.TextFreeCorner && typeof window.TextFreeCorner.isActiveFor === 'function' && window.TextFreeCorner.isActiveFor(el)) {
+                    window.TextFreeCorner.syncBoxFromDom(el);
+                }
             } else {
                 window.syncElementTransform(el);
                 const updW = Math.max(10, Math.round(baseW * prevSx));
@@ -404,17 +411,28 @@ function applyElSettings(){
                 if ($('elHeight')) $('elHeight').value = updH;
             }
         } else if (!el.classList.contains('editable-draw') && (!isWarpedText || window._activeElSettingProp === 'size')) {
-            if (wVal !== null && !isNaN(wVal) && wVal >= 10) {
-                if (window.getComputedStyle(el).display === 'inline') el.style.display = 'inline-block';
-                el.style.width = wVal + 'px';
-                el.style.maxWidth = 'none';
-                el.dataset.customW = wVal;
-            }
-            if (hVal !== null && !isNaN(hVal) && hVal >= 10) {
-                if (window.getComputedStyle(el).display === 'inline') el.style.display = 'inline-block';
-                el.style.height = hVal + 'px';
-                el.style.maxHeight = 'none';
-                el.dataset.customH = hVal;
+            const isTemplateEditableText = el.classList.contains('editable-text') || el.classList.contains('canva-generated');
+            if (window._activeElSettingProp === 'fontSize' && isTemplateEditableText) {
+                el.style.height = 'auto';
+                el.style.minHeight = '0px';
+                if (!el.dataset.customW) el.style.width = 'auto';
+                const natW = el.offsetWidth || 100;
+                const natH = el.offsetHeight || 30;
+                if ($('elWidth')) $('elWidth').value = natW;
+                if ($('elHeight')) $('elHeight').value = natH;
+            } else {
+                if (wVal !== null && !isNaN(wVal) && wVal >= 10) {
+                    if (window.getComputedStyle(el).display === 'inline') el.style.display = 'inline-block';
+                    el.style.width = wVal + 'px';
+                    el.style.maxWidth = 'none';
+                    if (window._activeElSettingProp === 'size') el.dataset.customW = wVal;
+                }
+                if (hVal !== null && !isNaN(hVal) && hVal >= 10) {
+                    if (window.getComputedStyle(el).display === 'inline') el.style.display = 'inline-block';
+                    el.style.height = hVal + 'px';
+                    el.style.maxHeight = 'none';
+                    if (window._activeElSettingProp === 'size') el.dataset.customH = hVal;
+                }
             }
 
             const innerItem = el.querySelector('.callout-item');
@@ -451,6 +469,8 @@ function applyElSettings(){
     if($('elWidth') && $('elWidthVal')) $('elWidthVal').textContent = $('elWidth').value + 'px';
     if($('elHeight') && $('elHeightVal')) $('elHeightVal').textContent = $('elHeight').value + 'px';
     if($('elFontSizeVal')) $('elFontSizeVal').textContent=fs;
+    if($('quickTextSizeSlider')) $('quickTextSizeSlider').value=fs;
+    if($('quickTextSizeVal')) $('quickTextSizeVal').textContent=fs+'px';
     if($('elPaddingVal')) $('elPaddingVal').textContent=pd;
     if($('elBgOpacityVal')) $('elBgOpacityVal').textContent=bo+'%';
     if($('elOpacityVal')) $('elOpacityVal').textContent=op+'%';
@@ -499,6 +519,9 @@ window.resetElSettingSlider = function(target) {
                 delete el.dataset.scaleX;
                 el.style.width = 'max-content';
                 window.syncElementTransform(el);
+                if (window.TextFreeCorner && typeof window.TextFreeCorner.isActiveFor === 'function' && window.TextFreeCorner.isActiveFor(el)) {
+                    window.TextFreeCorner.syncBoxFromDom(el);
+                }
                 defVal = el.offsetWidth || 150;
             } else if (isBadge) {
                 defVal = parseInt(el.dataset.defaultWidth) || 200;
@@ -515,6 +538,9 @@ window.resetElSettingSlider = function(target) {
                 delete el.dataset.scaleY;
                 el.style.height = 'auto';
                 window.syncElementTransform(el);
+                if (window.TextFreeCorner && typeof window.TextFreeCorner.isActiveFor === 'function' && window.TextFreeCorner.isActiveFor(el)) {
+                    window.TextFreeCorner.syncBoxFromDom(el);
+                }
                 defVal = el.offsetHeight || 40;
             } else if (isBadge) {
                 defVal = parseInt(el.dataset.defaultHeight) || 100;
@@ -685,10 +711,14 @@ function bindElSettings(){
                     ? window.selectedElements
                     : (selectedEl ? [selectedEl] : []);
                 bgTargets.forEach(t => { if (t && t.dataset) t.dataset.storedBgModified = 'true'; });
+            } else if (id === 'elFontSize') {
+                window._activeElSettingProp = 'fontSize';
             } else if (id === 'elWidth' || id === 'elHeight') {
                 window._activeElSettingProp = 'size';
             } else if (id === 'elTextColor') {
                 window._activeElSettingProp = 'textColor';
+            } else if (id === 'elShadow') {
+                window._activeElSettingProp = 'shadow';
             } else if (id === 'elOpacity' || id === 'elRotate' || id === 'elRadius' || id === 'elBlur' || id === 'elBorderColor' || id === 'elBorderWidth' || id === 'elPadding') {
                 window._activeElSettingProp = 'box';
             } else {

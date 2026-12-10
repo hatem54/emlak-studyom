@@ -6,6 +6,7 @@ const DB_VERSION = 1;
 const STORE_NAME = 'autosave_store';
 
 let dbInstance = null;
+let dbInitPromise = null;
 let autoSaveInterval = null;
 
 // Track unsaved changes
@@ -33,26 +34,38 @@ function sanitizeRestoredHtml(html) {
 
 // Initialize IndexedDB
 function initAutoSaveDB() {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
-        
-        request.onupgradeneeded = (e) => {
-            const db = e.target.result;
-            if (!db.objectStoreNames.contains(STORE_NAME)) {
-                db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-            }
-        };
-        
-        request.onsuccess = (e) => {
-            dbInstance = e.target.result;
-            resolve(dbInstance);
-        };
-        
-        request.onerror = (e) => {
-            console.error('IndexedDB error:', e.target.error);
-            reject(e.target.error);
-        };
+    if (dbInstance) return Promise.resolve(dbInstance);
+    if (dbInitPromise) return dbInitPromise;
+    if (typeof indexedDB === 'undefined') {
+        return Promise.resolve(null);
+    }
+    dbInitPromise = new Promise((resolve, reject) => {
+        try {
+            const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+            request.onupgradeneeded = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains(STORE_NAME)) {
+                    db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                }
+            };
+
+            request.onsuccess = (e) => {
+                dbInstance = e.target.result;
+                resolve(dbInstance);
+            };
+
+            request.onerror = (e) => {
+                dbInitPromise = null;
+                console.warn('IndexedDB error:', e.target.error);
+                reject(e.target.error);
+            };
+        } catch (err) {
+            dbInitPromise = null;
+            reject(err);
+        }
     });
+    return dbInitPromise;
 }
 
 function sanitizeStateForDB(state) {
@@ -86,11 +99,20 @@ function sanitizeStateForDB(state) {
     }
 }
 
-function saveStateToDB(state) {
-    if (!dbInstance) return Promise.reject('DB not initialized');
+async function ensureAutoSaveDB() {
+    if (dbInstance) return dbInstance;
+    try {
+        await initAutoSaveDB();
+    } catch (_) {}
+    return dbInstance;
+}
+
+async function saveStateToDB(state) {
+    const db = await ensureAutoSaveDB();
+    if (!db) return;
     return new Promise((resolve, reject) => {
         const cleanState = sanitizeStateForDB(state);
-        const transaction = dbInstance.transaction([STORE_NAME], 'readwrite');
+        const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
         const request = store.put({ id: 'latest_save', timestamp: Date.now(), state: cleanState });
         
@@ -105,10 +127,11 @@ function saveStateToDB(state) {
     });
 }
 
-function loadStateFromDB() {
-    if (!dbInstance) return Promise.reject('DB not initialized');
+async function loadStateFromDB() {
+    const db = await ensureAutoSaveDB();
+    if (!db) return null;
     return new Promise((resolve, reject) => {
-        const transaction = dbInstance.transaction([STORE_NAME], 'readonly');
+        const transaction = db.transaction([STORE_NAME], 'readonly');
         const store = transaction.objectStore(STORE_NAME);
         const request = store.get('latest_save');
         
@@ -118,10 +141,11 @@ function loadStateFromDB() {
 }
 
 window.deleteStateFromDB = deleteStateFromDB;
-function deleteStateFromDB() {
-    if (!dbInstance) return Promise.resolve();
+async function deleteStateFromDB() {
+    const db = await ensureAutoSaveDB();
+    if (!db) return;
     return new Promise((resolve, reject) => {
-        const transaction = dbInstance.transaction([STORE_NAME], 'readwrite');
+        const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
         const request = store.delete('latest_save');
         
@@ -130,11 +154,12 @@ function deleteStateFromDB() {
     });
 }
 
-function saveHistoryToDB(state) {
-    if (!dbInstance) return Promise.reject('DB not initialized');
+async function saveHistoryToDB(state) {
+    const db = await ensureAutoSaveDB();
+    if (!db) return;
     return new Promise((resolve, reject) => {
         const cleanState = sanitizeStateForDB(state);
-        const transaction = dbInstance.transaction([STORE_NAME], 'readwrite');
+        const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
         
         const timestamp = Date.now();
@@ -147,15 +172,17 @@ function saveHistoryToDB(state) {
     });
 }
 
-function cleanupOldHistory() {
+async function cleanupOldHistory() {
+    const db = await ensureAutoSaveDB();
+    if (!db) return;
     return new Promise((resolve, reject) => {
-        const transaction = dbInstance.transaction([STORE_NAME], 'readwrite');
+        const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
         const request = store.getAll();
         
         request.onsuccess = (e) => {
-            const records = e.target.result;
-            const historyRecords = records.filter(r => r.id && r.id.startsWith('history_')).sort((a,b) => b.timestamp - a.timestamp);
+            const records = Array.isArray(e.target && e.target.result) ? e.target.result : [];
+            const historyRecords = records.filter(r => r && r.id && r.id.startsWith('history_')).sort((a,b) => b.timestamp - a.timestamp);
             
             if (historyRecords.length > 5) {
                 const toDelete = historyRecords.slice(5);
@@ -167,31 +194,33 @@ function cleanupOldHistory() {
     });
 }
 
-function getHistoryFromDB() {
-    if (!dbInstance) return Promise.reject('DB not initialized');
+async function getHistoryFromDB() {
+    const db = await ensureAutoSaveDB();
+    if (!db) return [];
     return new Promise((resolve, reject) => {
-        const transaction = dbInstance.transaction([STORE_NAME], 'readonly');
+        const transaction = db.transaction([STORE_NAME], 'readonly');
         const store = transaction.objectStore(STORE_NAME);
         const request = store.getAll();
         
         request.onsuccess = (e) => {
-            const records = e.target.result;
-            const historyRecords = records.filter(r => r.id && r.id.startsWith('history_')).sort((a,b) => b.timestamp - a.timestamp);
+            const records = Array.isArray(e.target && e.target.result) ? e.target.result : [];
+            const historyRecords = records.filter(r => r && r.id && r.id.startsWith('history_')).sort((a,b) => b.timestamp - a.timestamp);
             resolve(historyRecords);
         };
         request.onerror = (e) => reject(e.target.error);
     });
 }
 
-function loadHistoryStateFromDB(id) {
-    if (!dbInstance) return Promise.reject('DB not initialized');
+async function loadHistoryStateFromDB(id) {
+    const db = await ensureAutoSaveDB();
+    if (!db) return Promise.reject('DB unavailable');
     return new Promise((resolve, reject) => {
-        const transaction = dbInstance.transaction([STORE_NAME], 'readonly');
+        const transaction = db.transaction([STORE_NAME], 'readonly');
         const store = transaction.objectStore(STORE_NAME);
         const request = store.get(id);
         
         request.onsuccess = (e) => {
-            if(e.target.result) resolve(e.target.result);
+            if(e.target && e.target.result) resolve(e.target.result);
             else reject('Not found');
         };
         request.onerror = (e) => reject(e.target.error);
@@ -205,6 +234,10 @@ const HISTORY_INTERVAL = 5 * 60 * 1000; // 5 minutes
 async function performAutoSave() {
     if (window.isRestoringState) return;
     try {
+        if (!dbInstance) {
+            try { await initAutoSaveDB(); } catch (_) {}
+            if (!dbInstance) return;
+        }
         const isCanvaModeActive = typeof isCanvaMode !== 'undefined' ? isCanvaMode : (window.isCanvaMode || false);
         
         // Check if there is anything to save
@@ -385,6 +418,29 @@ async function performAutoSave() {
             if (el.classList.contains('normal-el') || el.classList.contains('canva-generated') || el.classList.contains('canva-panel')) return;
             if (el.classList.contains('editable-draw')) return;
             if (el.classList.contains('tb-image-frame')) return; // Şablon çerçeveleri state.tbFrames ile tam olarak kaydedilir
+
+            if (el.classList.contains('extra-logo-el')) {
+                const im = el.querySelector('img');
+                const src = (im && (im.getAttribute('src') || im.src)) || el.dataset.logoSrc || '';
+                if (src) {
+                    const left = parseFloat(el.style.left) || 0;
+                    const top = parseFloat(el.style.top) || 0;
+                    customItems.push({
+                        kind: 'extra-logo',
+                        src: src,
+                        label: el.dataset.label || 'Stüdyo Logosu',
+                        left: left,
+                        top: top,
+                        xPercent: canvasW > 0 ? (left / canvasW) : 0,
+                        yPercent: canvasH > 0 ? (top / canvasH) : 0,
+                        width: el.style.width || '180px',
+                        zIndex: el.style.zIndex || '99990',
+                        rotation: parseFloat(el.dataset.rotation) || 0,
+                        dataset: Object.assign({}, el.dataset)
+                    });
+                }
+                return;
+            }
 
             if (el.tagName && el.tagName.toLowerCase() === 'img') {
                 const left = parseFloat(el.style.left) || 0;
@@ -604,6 +660,7 @@ async function performAutoSave() {
         // Show subtle indicator
         showAutoSaveIndicator();
     } catch(err) {
+        if (err === 'DB not initialized' || (err && String(err).includes('DB not initialized'))) return;
         console.error("AutoSave error:", err);
     }
 }
@@ -1034,6 +1091,42 @@ async function applyRestoredState(state) {
                     el.addEventListener('dblclick', () => {
                         if (typeof switchTab === 'function') switchTab('element');
                     });
+                } else if (item.kind === 'extra-logo' && item.src) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'draggable canvas-el extra-logo-el';
+                    wrap.dataset.label = item.label || 'Stüdyo Logosu';
+                    wrap.dataset.logoSrc = item.src;
+                    if (item.dataset) {
+                        Object.keys(item.dataset).forEach(k => { wrap.dataset[k] = item.dataset[k]; });
+                    }
+                    const posX = typeof item.left !== 'undefined' ? item.left : Math.round((item.xPercent || 0) * targetCanvasW);
+                    const posY = typeof item.top !== 'undefined' ? item.top : Math.round((item.yPercent || 0) * targetCanvasH);
+                    wrap.style.position = 'absolute';
+                    wrap.style.left = posX + 'px';
+                    wrap.style.top = posY + 'px';
+                    wrap.style.width = item.width || '180px';
+                    wrap.style.height = 'auto';
+                    wrap.style.lineHeight = '0';
+                    wrap.style.userSelect = 'none';
+                    wrap.style.cursor = 'move';
+                    wrap.style.zIndex = item.zIndex || '99990';
+                    wrap.style.pointerEvents = 'auto';
+                    if (item.rotation) {
+                        wrap.dataset.rotation = item.rotation;
+                        wrap.style.transform = `rotate(${item.rotation}deg)`;
+                    }
+                    const im = document.createElement('img');
+                    im.src = item.src;
+                    im.alt = '';
+                    im.style.width = '100%';
+                    im.style.height = 'auto';
+                    im.style.display = 'block';
+                    im.style.pointerEvents = 'none';
+                    im.style.borderRadius = 'inherit';
+                    im.style.objectFit = 'contain';
+                    wrap.appendChild(im);
+                    if (uiLayer) uiLayer.appendChild(wrap);
+                    if (typeof bindDrag === 'function') bindDrag(wrap);
                 } else if (item.kind === 'callout' || item.kind === 'shape') {
                     const workArea = document.getElementById('canvas-container') || document.getElementById('workArea');
                     if (workArea && item.html) {

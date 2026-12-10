@@ -1217,9 +1217,6 @@
 
         if (typeof window.renderData === 'function') window.renderData();
         if (typeof window.refreshActiveCanvaTemplate === 'function') window.refreshActiveCanvaTemplate();
-        if (typeof window.applyParsedDataToJsonTemplate === 'function') {
-            window.applyParsedDataToJsonTemplate(baseParsedPayload);
-        }
         if (typeof window.syncKolajFromForm === 'function') {
             window.syncKolajFromForm();
         }

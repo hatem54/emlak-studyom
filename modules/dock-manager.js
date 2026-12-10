@@ -77,7 +77,22 @@
                 window._dockSwitchTabHooked = true;
                 const origSwitchTab = window.switchTab;
                 window.switchTab = (name) => {
+                    const prevContext = this.currentContext;
                     origSwitchTab(name);
+                    if (prevContext === 'create-template' && name !== 'create-template') {
+                        document.querySelectorAll('.tb-image-frame.selected, .tb-image-frame.el-selected, .tb-layout-text.selected, .tb-layout-text.el-selected').forEach(el => {
+                            el.classList.remove('selected', 'el-selected');
+                        });
+                        if (window.TemplateBuilder) {
+                            if (typeof window.TemplateBuilder.deselectAll === 'function') window.TemplateBuilder.deselectAll();
+                            window.TemplateBuilder.selectedFrame = null;
+                        }
+                        if (this.selectedElement && this.selectedElement.closest && this.selectedElement.closest('.tb-image-frame, .tb-layout-text')) {
+                            this.selectedElement = null;
+                        }
+                        this.setContext(name);
+                        return;
+                    }
                     const hasSelected2D = !!(this.selectedElement || document.querySelector('.el-selected'));
                     const hasSelected3D = !!(this.selected3DElement || (window.ThreeDEngine && window.ThreeDEngine.isSelected && window.ThreeDEngine.isSelected()));
                     if (!hasSelected2D && !hasSelected3D) {
@@ -323,6 +338,10 @@
                     revertBtn.style.display = (active3D && active3D.source2DSnapshot) ? 'inline-flex' : 'none';
                 }
             }
+
+            if (typeof window.syncDockHiddenElementsButton === 'function') {
+                window.syncDockHiddenElementsButton();
+            }
         },
 
         /**
@@ -398,26 +417,41 @@
     };
 
     /**
+     * Çokgen Çizimini Açık Hat Olarak Bitir (Kapatmadan)
+     */
+    if (typeof window.finishOpenPolygon !== 'function') {
+        window.finishOpenPolygon = function() {
+            if (typeof window.finishPolygonPath === 'function') {
+                window.finishPolygonPath(false);
+            }
+        };
+    }
+
+    /**
      * Çokgen Çizimini İptal Et ve Temizle
      */
-    window.cancelPolygon = function() {
-        if (typeof window.removeTempPolygonSaber === 'function') window.removeTempPolygonSaber();
-        if (typeof window.polygonPoints !== 'undefined') window.polygonPoints = [];
-        if (typeof window.polygonBuilding !== 'undefined') window.polygonBuilding = false;
-        if (typeof window.redrawAll === 'function') window.redrawAll();
-        if (typeof window.setDrawMode === 'function') window.setDrawMode('off');
-    };
+    if (typeof window.cancelPolygon !== 'function') {
+        window.cancelPolygon = function() {
+            if (typeof window.removeTempPolygonSaber === 'function') window.removeTempPolygonSaber();
+            if (typeof window.polygonPoints !== 'undefined') window.polygonPoints = [];
+            if (typeof window.polygonBuilding !== 'undefined') window.polygonBuilding = false;
+            if (typeof window.redrawAll === 'function') window.redrawAll();
+            if (typeof window.setDrawMode === 'function') window.setDrawMode('off');
+        };
+    }
 
     /**
      * Çokgenin Son Eklenen Noktasını Geri Al
      */
-    window.undoPolygonPoint = function() {
-        if (typeof window.polygonPoints !== 'undefined' && Array.isArray(window.polygonPoints) && window.polygonPoints.length > 0) {
-            window.polygonPoints.pop();
-            if (typeof window.updateTempPolygonSaber === 'function') window.updateTempPolygonSaber();
-            if (typeof window.drawTempPolygon === 'function') window.drawTempPolygon();
-        }
-    };
+    if (typeof window.undoPolygonPoint !== 'function') {
+        window.undoPolygonPoint = function() {
+            if (typeof window.polygonPoints !== 'undefined' && Array.isArray(window.polygonPoints) && window.polygonPoints.length > 0) {
+                window.polygonPoints.pop();
+                if (typeof window.updateTempPolygonSaber === 'function') window.updateTempPolygonSaber();
+                if (typeof window.drawTempPolygon === 'function') window.drawTempPolygon();
+            }
+        };
+    }
 
     /**
      * Rozet Hazır Şablonu Ekle
@@ -439,14 +473,42 @@
     };
 
     /**
-     * Hızlı İkon Ekle
+     * Hızlı İkon Ekle (Gerçek SVG / Lucide İkonu üretir, asla ham metne düşmez)
      */
     window.addQuickIcon = function(type) {
         if (typeof window.addIcon !== 'function') return;
-        if (type === 'location') window.addIcon('map-pin');
-        else if (type === 'area') window.addIcon('ruler');
-        else if (type === 'price') window.addIcon('coins');
-        else window.addIcon(type);
+        const quickMap = {
+            location: {
+                lucide: 'MapPin',
+                name: 'Konum İkonu',
+                fallback: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>'
+            },
+            area: {
+                lucide: 'Ruler',
+                name: 'Alan Ölçüsü İkonu',
+                fallback: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>'
+            },
+            price: {
+                lucide: 'Coins',
+                name: 'Fiyat İkonu',
+                fallback: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>'
+            }
+        };
+        const entry = quickMap[type];
+        if (entry) {
+            let svgStr = entry.fallback;
+            if (window.lucide && window.lucide.icons && window.lucide.icons[entry.lucide]) {
+                try {
+                    const node = window.lucide.createElement(window.lucide.icons[entry.lucide]);
+                    node.setAttribute('stroke', 'currentColor');
+                    node.setAttribute('stroke-width', '2.2');
+                    svgStr = node.outerHTML;
+                } catch (_) {}
+            }
+            window.addIcon({ name: entry.name, svg: svgStr });
+            return;
+        }
+        window.addIcon(type);
     };
 
     /**
@@ -466,11 +528,79 @@
         if (typeof window.renderLayersList === 'function') window.renderLayersList();
     };
 
-    window.showAllLayers = function() {
-        document.querySelectorAll('.canvas-element, .editable-draw').forEach(el => {
-            el.style.display = '';
+    window.syncDockHiddenElementsButton = function() {
+        const btn = document.getElementById('dockRestoreHiddenBtn');
+        if (!btn) return;
+        let hiddenCount = 0;
+        document.querySelectorAll('#canvas-container [data-hidden-layer="true"]').forEach(n => {
+            if (n.id !== 'photo-layer' && n.id !== 'canva-render-layer') hiddenCount++;
         });
+        const paths = (typeof drawPaths !== 'undefined' && Array.isArray(drawPaths))
+            ? drawPaths
+            : (Array.isArray(window.drawPaths) ? window.drawPaths : []);
+        hiddenCount += paths.filter(p => p && p.hidden && (!p.el || p.el.dataset.hiddenLayer !== 'true')).length;
+        if (window.ThreeDEngine && typeof window.ThreeDEngine.getElements === 'function') {
+            hiddenCount += window.ThreeDEngine.getElements().filter(e => e && e.visible === false).length;
+        }
+        btn.style.display = hiddenCount > 0 ? 'inline-flex' : 'none';
+        btn.title = hiddenCount > 0
+            ? `Gizlenen ${hiddenCount} ögeyi yeniden görünür yap`
+            : 'Gizlenen ögeleri yeniden görünür yap';
+    };
+
+    window.showAllLayers = function() {
+        document.querySelectorAll('#canvas-container [data-hidden-layer="true"]').forEach(el => {
+            if (el.id === 'photo-layer' || el.id === 'canva-render-layer') return;
+            if (el.classList && el.classList.contains('editable-draw')) {
+                el.dataset.hiddenLayer = 'false';
+                delete el.dataset.hiddenLayer;
+                el.style.display = (el.dataset.oldDisplay && el.dataset.oldDisplay !== 'none') ? el.dataset.oldDisplay : '';
+                return;
+            }
+            if (el.dataset.layerUid && typeof window.layerToggleVisibility === 'function') {
+                window.layerToggleVisibility(el.dataset.layerUid);
+            } else {
+                el.dataset.hiddenLayer = 'false';
+                el.style.display = el.dataset.oldDisplay || '';
+                if (el.style.display === 'none') el.style.display = 'block';
+            }
+        });
+        document.querySelectorAll('.canvas-element, .editable-draw').forEach(el => {
+            if (el.style.display === 'none' && el.dataset.hiddenLayer !== 'true') {
+                el.style.display = '';
+            }
+        });
+        const paths = (typeof drawPaths !== 'undefined' && Array.isArray(drawPaths))
+            ? drawPaths
+            : (Array.isArray(window.drawPaths) ? window.drawPaths : []);
+        if (paths.length > 0) {
+            paths.forEach((p, idx) => {
+                if (!p) return;
+                const isPathHidden = !!(p.hidden || (p.el && (p.el.style.display === 'none' || p.el.dataset.hiddenLayer === 'true')));
+                if (isPathHidden) {
+                    p.hidden = false;
+                    if (p.el) {
+                        delete p.el.dataset.hiddenLayer;
+                        p.el.style.display = '';
+                    }
+                    if (p.saberRef && window.SaberEngine && typeof window.SaberEngine.setSaberVisibility === 'function') {
+                        window.SaberEngine.setSaberVisibility(p.saberRef, true);
+                    } else if (p.hasSaber && !p.saberRef && typeof window.applySaberToPath === 'function') {
+                        window.applySaberToPath(idx, p.saberOptions || window.saberState);
+                    }
+                }
+            });
+            if (typeof window.redrawAll === 'function') window.redrawAll();
+            else if (typeof redrawAll === 'function') redrawAll();
+        }
+        if (window.ThreeDEngine && typeof window.ThreeDEngine.getElements === 'function' && typeof window.ThreeDEngine.toggleElementVisibility === 'function') {
+            const hidden3D = window.ThreeDEngine.getElements().filter(e => e && e.visible === false);
+            hidden3D.forEach(e => window.ThreeDEngine.toggleElementVisibility(e.id, true));
+        }
+        if (typeof window.renderLayers === 'function') window.renderLayers();
         if (typeof window.renderLayersList === 'function') window.renderLayersList();
+        window.syncDockHiddenElementsButton();
+        if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
     };
 
     /**
@@ -741,6 +871,82 @@
             }
             DockContextManager.syncStateValues('element', el);
             if (typeof window.renderLayers === 'function') window.renderLayers();
+        }
+    };
+
+    window.toggleVisibilitySelected = function() {
+        let didHide = false;
+        if (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function') {
+            const multi3D = window.ThreeDGrouping.getSelected3DElements();
+            if (multi3D && multi3D.length > 1 && window.ThreeDEngine && typeof window.ThreeDEngine.toggleElementVisibility === 'function') {
+                multi3D.forEach(e3d => {
+                    if (e3d && e3d.id) window.ThreeDEngine.toggleElementVisibility(e3d.id, false);
+                });
+                if (typeof window.ThreeDGrouping.clearSelection === 'function') window.ThreeDGrouping.clearSelection();
+                if (typeof window.ThreeDEngine.setSelected === 'function') {
+                    window.ThreeDEngine.setSelected(false, { silent: true, autoUnlockPhoto: false });
+                }
+                didHide = true;
+            }
+        }
+
+        if (!didHide && window.ThreeDEngine && typeof window.ThreeDEngine.isSelected === 'function' && window.ThreeDEngine.isSelected()) {
+            const activeEl = window.ThreeDEngine.getActiveElement ? window.ThreeDEngine.getActiveElement() : null;
+            if (activeEl && typeof window.ThreeDEngine.toggleElementVisibility === 'function') {
+                window.ThreeDEngine.toggleElementVisibility(activeEl.id, false);
+                if (typeof window.ThreeDEngine.setSelected === 'function') {
+                    window.ThreeDEngine.setSelected(false, { silent: true, autoUnlockPhoto: false });
+                }
+                didHide = true;
+            }
+        }
+
+        const hideSingle2DTarget = (rawTarget) => {
+            if (!rawTarget) return false;
+            const drawEl = (rawTarget.closest && rawTarget.closest('.editable-draw')) || null;
+            const target = drawEl || (rawTarget.closest && rawTarget.closest('.callout-wrap')) || rawTarget;
+            const paths = (typeof drawPaths !== 'undefined' && Array.isArray(drawPaths))
+                ? drawPaths
+                : (Array.isArray(window.drawPaths) ? window.drawPaths : []);
+            if (target.classList && target.classList.contains('editable-draw') && paths.length > 0) {
+                let idx = paths.findIndex(p => p && (p.el === target || (p.id && target.dataset && p.id === target.dataset.pathId)));
+                if (idx === -1 && target.dataset && target.dataset.pathIndex !== undefined) {
+                    const parsed = parseInt(target.dataset.pathIndex, 10);
+                    if (!isNaN(parsed) && paths[parsed]) idx = parsed;
+                }
+                if (idx !== -1 && typeof window.layerToggleVisibility === 'function') {
+                    if (!paths[idx].hidden) window.layerToggleVisibility(null, true, idx);
+                    if (typeof window.deselectAll === 'function') window.deselectAll();
+                    return true;
+                }
+            }
+            if (!target.dataset.layerUid) {
+                target.dataset.layerUid = 'layer_' + Math.random().toString(36).slice(2, 11);
+            }
+            if (typeof window.layerToggleVisibility === 'function') {
+                if (target.dataset.hiddenLayer !== 'true') {
+                    window.layerToggleVisibility(target.dataset.layerUid);
+                }
+                return true;
+            }
+            return false;
+        };
+
+        if (!didHide && Array.isArray(window.selectedElements) && window.selectedElements.length > 1) {
+            const items = window.selectedElements.slice();
+            items.forEach(item => {
+                if (hideSingle2DTarget(item)) didHide = true;
+            });
+        } else if (!didHide) {
+            const rawEl = DockContextManager.selectedElement || document.querySelector('.el-selected') || window.selectedEl || window.selectedCalloutEl;
+            if (hideSingle2DTarget(rawEl)) didHide = true;
+        }
+
+        if (didHide) {
+            window.syncDockHiddenElementsButton();
+            if (typeof window.renderLayers === 'function') window.renderLayers();
+            if (typeof window.recordHistory === 'function') window.recordHistory('Öge Gizlendi');
+            if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
         }
     };
 

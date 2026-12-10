@@ -962,16 +962,24 @@
             const src = img.src || '';
             const w = img.naturalWidth || img.width || 0;
             const h = img.naturalHeight || img.height || 0;
+            if (w <= 0 || h <= 0 || (img.tagName === 'IMG' && !img.complete)) {
+                return false;
+            }
 
             // Eğer resim değişmediyse tekrar GPU'ya yükleme (performans kazancı)
             if (this.currentImage === img && this.currentImageSrc === src && this.texWidth === w && this.texHeight === h && w > 0) {
                 return true;
             }
 
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, this.texture);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+            try {
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, this.texture);
+                gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+            } catch (texErr) {
+                console.warn('WebGL uploadImage texImage2D hatası:', texErr);
+                return false;
+            }
             
             this.currentImage = img;
             this.currentImageSrc = src;

@@ -26,6 +26,21 @@ function _isStrictUIOrHandle(target) {
     return false;
 }
 
+function _isTemplateSlotPanel(el) {
+    if (!el || !el.classList || !el.classList.contains('photo-panel')) return false;
+    if (!el.closest || !el.closest('#canva-render-layer')) return false;
+    if (el.dataset && el.dataset.hasCustomPhoto === '1') return true;
+    const panels = document.querySelectorAll('#canva-render-layer .photo-panel');
+    if (panels.length > 1) return true;
+    const cc = document.getElementById('canvas-container');
+    const cW = cc ? (parseInt(cc.style.width, 10) || cc.offsetWidth || 1920) : 1920;
+    const cH = cc ? (parseInt(cc.style.height, 10) || cc.offsetHeight || 1080) : 1080;
+    const w = el.offsetWidth || cW;
+    const h = el.offsetHeight || cH;
+    return (w < cW * 0.92 || h < cH * 0.92);
+}
+window._isInteractiveTemplateSlot = _isTemplateSlotPanel;
+
 function _getZoomTarget(target) {
     if (!target) return null;
 
@@ -38,8 +53,8 @@ function _getZoomTarget(target) {
             // Space tuşuna basılıyken doğrudan bu spesifik paneli döndür
             if (window.spaceBarPressed) return clickedPanel;
 
-            // Fotoğraf kilidi serbest bırakıldığında ("Serbest" modu) tuvaldeki tıklamalar doğrudan bu paneli pan yapsın
-            if (!window.isPhotoLocked || document.body.classList.contains('photo-unlocked')) {
+            // Fotoğraf kilidi serbest bırakıldığında ("Serbest" modu) veya etkileşimli şablon penceresi ise pan/zoom yapsın
+            if (!window.isPhotoLocked || document.body.classList.contains('photo-unlocked') || _isTemplateSlotPanel(clickedPanel)) {
                 if (!_isStrictUIOrHandle(target)) {
                     return clickedPanel;
                 }
@@ -107,6 +122,17 @@ function _isPhotoLocked(ignoreSpace = false) {
     if (window.CloneStamp && window.CloneStamp.isActive) return true;
     if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive()) return true;
     return false;
+}
+
+function _isPhotoLockedForTarget(targetEl, ignoreSpace = false) {
+    if (typeof drawMode !== 'undefined' && drawMode !== null && drawMode !== 'off') return true;
+    if (typeof polyMarqueeBox !== 'undefined' && polyMarqueeBox) return true;
+    if (document.querySelector('.poly-marquee-box')) return true;
+    if (window.PhotoMasksManager && window.PhotoMasksManager.isGuidesVisible) return true;
+    if (window.CloneStamp && window.CloneStamp.isActive) return true;
+    if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive()) return true;
+    if (_isTemplateSlotPanel(targetEl)) return false;
+    return _isPhotoLocked(ignoreSpace);
 }
 
 // ========== SPACE TUŞU & İMLEÇ YÖNETİMİ ==========
@@ -188,13 +214,12 @@ document.addEventListener('wheel', function(e){
     if (!isZoomOverride && typeof window.hasAnySelectedCanvasElement === 'function' && window.hasAnySelectedCanvasElement()) {
         return; // Öge seçiliyken tekerlek ögeyi boyutlandırır
     }
-    if (!isZoomOverride && _isPhotoLocked()) return;
-
     var el = _getZoomTarget(e.target);
     if (!el && isZoomOverride) {
         el = document.getElementById('photo-layer') || document.querySelector('.photo-panel');
     }
-    if(!el) return;
+    if (!el) return;
+    if (!isZoomOverride && _isPhotoLockedForTarget(el)) return;
     
     e.preventDefault();
     e.stopPropagation();
@@ -362,6 +387,10 @@ document.addEventListener('mousedown', function(e){
         
         if (timeSinceDown > 40 && timeSinceDown < 550 && distSinceDown < 40) {
             if (el && el.classList && el.classList.contains('photo-panel')) {
+                if (el._slotClickTimer) {
+                    clearTimeout(el._slotClickTimer);
+                    el._slotClickTimer = null;
+                }
                 e.preventDefault();
                 e.stopPropagation();
                 el.dataset.zpScale = '1';
@@ -385,7 +414,7 @@ document.addEventListener('mousedown', function(e){
         _lastMouseDownY = e.clientY;
     }
 
-    if(_isPhotoLocked()) return;
+    if(_isPhotoLockedForTarget(el)) return;
     
     const isModifierPressed = e.ctrlKey || e.altKey || e.metaKey;
     const isPhotoUnlocked = (!window.isPhotoLocked || document.body.classList.contains('photo-unlocked'));
@@ -407,7 +436,7 @@ function _onPhotoPointerMove(e) {
         _onPhotoPointerUp(e);
         return;
     }
-    if (!window.spaceBarPressed && _isPhotoLocked(true)) {
+    if (!window.spaceBarPressed && _isPhotoLockedForTarget(_dragEl, true)) {
         _onPhotoPointerUp(e);
         return;
     }
@@ -428,7 +457,7 @@ function _onPhotoPointerMove(e) {
     
     _photoMoveRAF = requestAnimationFrame(function(){
         _photoMoveRAF = null;
-        if (!_dragEl || (!window.spaceBarPressed && _isPhotoLocked(true)) || !_lastMoveEvt) {
+        if (!_dragEl || (!window.spaceBarPressed && _isPhotoLockedForTarget(_dragEl, true)) || !_lastMoveEvt) {
             _onPhotoPointerUp();
             return;
         }
@@ -516,9 +545,9 @@ var _initialPinchScale = null;
 
 document.addEventListener('touchstart', function(e){
     if (typeof window.hasImageOnCanvas === 'function' && !window.hasImageOnCanvas()) return;
-    if(_isPhotoLocked()) return;
     var el = _getZoomTarget(e.target);
     if(!el) return;
+    if(_isPhotoLockedForTarget(el)) return;
 
     if(e.touches.length === 2) {
         // Pinch to zoom başladı
@@ -555,7 +584,7 @@ document.addEventListener('touchstart', function(e){
 }, {passive: false});
 
 document.addEventListener('touchmove', function(e){
-    if(_isPhotoLocked()) {
+    if(_isPhotoLockedForTarget(_dragEl || _getZoomTarget(e.target))) {
         _initialPinchDist = null;
         _dragEl = null;
         _panMoved = false;
@@ -629,7 +658,7 @@ document.addEventListener('touchend', function(e){
                 window.savePhotoFramingForCurrentFormat(elToBake);
             }
         } else if (!wasMoved && e.changedTouches && e.changedTouches[0]) {
-            if (_isPhotoLocked()) return;
+            if (_isPhotoLockedForTarget(elToBake)) return;
             var ct = e.changedTouches[0];
             var now = Date.now();
             var timeDiff = now - _lastTouchEndTime;
@@ -687,8 +716,9 @@ document.addEventListener('dblclick', function(e){
     if (window.PhotoMasksManager && window.PhotoMasksManager.isGuidesVisible) return;
     if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive()) return;
 
-    const plTarget = document.getElementById('photo-layer') || document.querySelector('.photo-panel');
-    if (_isPhotoLocked(true) && !_isPhotoOrCanvasZoomed(plTarget)) return;
+    const dblSlot = e.target.closest && e.target.closest('.photo-panel');
+    const plTarget = dblSlot || document.getElementById('photo-layer') || document.querySelector('.photo-panel');
+    if (_isPhotoLockedForTarget(plTarget, true) && !_isPhotoOrCanvasZoomed(plTarget)) return;
 
     // Etkileşimli kontrol elemanları üzerinde çift tıklandıysa fotoğrafı sıfırlama
     if (e.target.closest && e.target.closest('.canvas-el, .cvi-item, .added-icon, .vertex-handle, .text-handle, .callout-resizer, .callout-rotator, .callout-controls, .draggable, .editable-draw, .editable-text, .tb-frame-handle, .tb-floating-btn, button, input, select, textarea, .panel, .modal-overlay, .app-context-menu')) {

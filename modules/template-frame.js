@@ -16,7 +16,9 @@
         glowDirection: 'both',
         borderWidth: 2,
         borderRadius: 20,
-        inset: 36
+        inset: 36,
+        userOverride: false,
+        userOverrideTemplateId: null
     };
 
     // Standart Şablonlar (t1 - t10) İçin Ön Tanımlı Dış Çerçeve Ayarları
@@ -33,12 +35,18 @@
         't10': { enabled: true, color: '#f97316', glowSize: 24, borderWidth: 2, borderRadius: 20, inset: 36 }
     };
 
-    // Minimal ve Özel Canva Şablonları İçin Ön Tanımlı Dış Çerçeve Ayarları
+    // Minimal, Elit, Kurumsal ve Lüks Canva Şablonları İçin Ön Tanımlı Dış Çerçeve Ayarları
     const MINIMAL_TEMPLATE_FRAMES = {
         'canvaM2': { enabled: true, color: '#38bdf8', glowSize: 22, borderWidth: 1.5, borderRadius: 20, inset: 32 },
         'canvaM3': { enabled: true, color: '#f59e0b', glowSize: 18, borderWidth: 1.5, borderRadius: 0, inset: 36 },
-        'canvaM10': { enabled: true, color: '#0f172a', glowSize: 0, borderWidth: 2, borderRadius: 0, inset: 50 },
-        'canvaP5': { enabled: true, color: '#166534', glowSize: 16, borderWidth: 2, borderRadius: 0, inset: 40 }
+        'canvaM10': { enabled: true, color: '#94a3b8', glowSize: 0, borderWidth: 1.5, borderRadius: 0, inset: 50 },
+        'canvaP5': { enabled: true, color: '#166534', glowSize: 16, borderWidth: 2, borderRadius: 0, inset: 40 },
+        'canva5': { enabled: true, color: '#fbbf24', glowSize: 12, glowDirection: 'both', borderWidth: 2, borderRadius: 12, inset: 30 },
+        'canvaKurumsal8': { enabled: true, color: '#1e293b', glowSize: 0, glowDirection: 'both', borderWidth: 4, borderRadius: 0, inset: 50 },
+        'canvaL3': { enabled: true, color: '#00f0ff', glowSize: 18, glowDirection: 'both', borderWidth: 2, borderRadius: 24, inset: 20 },
+        'canvaL5': { enabled: true, color: '#fcd34d', glowSize: 10, glowDirection: 'both', borderWidth: 1.5, borderRadius: 0, inset: 60 },
+        'canvaL7': { enabled: true, color: '#d4af37', glowSize: 8, glowDirection: 'both', borderWidth: 2, borderRadius: 16, inset: 34 },
+        'canvaL10': { enabled: true, color: '#cfb53b', glowSize: 8, glowDirection: 'both', borderWidth: 2, borderRadius: 16, inset: 34 }
     };
 
     function hexToRgba(hex, alpha) {
@@ -105,6 +113,7 @@
     const TemplateFrame = {
         config: Object.assign({}, DEFAULT_CONFIG),
         _rafId: null,
+        _activeTemplateId: null,
 
         ensureElement: function() {
             let el = document.getElementById('tplOuterFrame');
@@ -143,29 +152,41 @@
 
             if (!this.config.enabled) {
                 el.style.display = 'none';
+                document.querySelectorAll('#canva-render-layer [data-tpl-inline-outer="true"], #canva-render-layer .glowing-neon-border').forEach(n => {
+                    n.style.display = 'none';
+                });
                 this.syncUI();
                 return;
             }
+
+            document.querySelectorAll('#canva-render-layer [data-tpl-inline-outer="true"], #canva-render-layer .glowing-neon-border').forEach(n => {
+                n.style.display = 'none';
+            });
 
             el.style.display = 'block';
             el.style.position = 'absolute';
             el.style.boxSizing = 'border-box';
             el.style.pointerEvents = 'none';
 
-            const inset = (this.config.inset !== undefined) ? parseInt(this.config.inset) : 36;
+            const ctn = document.getElementById('canvas-container');
+            const cW = ctn ? (parseInt(ctn.style.width, 10) || ctn.offsetWidth || 1920) : 1920;
+            const cH = ctn ? (parseInt(ctn.style.height, 10) || ctn.offsetHeight || 1080) : 1080;
+            const frameScale = Math.max(0.75, Math.sqrt((cW / 1920) * (cH / 1080)));
+
+            const inset = Math.round(((this.config.inset !== undefined) ? parseInt(this.config.inset) : 36) * frameScale);
             el.style.left = inset + 'px';
             el.style.top = inset + 'px';
             el.style.right = inset + 'px';
             el.style.bottom = inset + 'px';
 
-            const width = (this.config.borderWidth !== undefined) ? parseFloat(this.config.borderWidth) : 2;
+            const width = Math.max(1, parseFloat((((this.config.borderWidth !== undefined) ? parseFloat(this.config.borderWidth) : 2) * frameScale).toFixed(1)));
             const color = this.config.color || '#38bdf8';
             el.style.border = `${width}px solid ${color}`;
 
-            const radius = (this.config.borderRadius !== undefined) ? parseInt(this.config.borderRadius) : 20;
+            const radius = Math.round(((this.config.borderRadius !== undefined) ? parseInt(this.config.borderRadius) : 20) * frameScale);
             el.style.borderRadius = `${radius}px`;
 
-            const glow = (this.config.glowSize !== undefined) ? parseInt(this.config.glowSize) : 20;
+            const glow = Math.round(((this.config.glowSize !== undefined) ? parseInt(this.config.glowSize) : 20) * frameScale);
             const glowDir = this.config.glowDirection || 'both';
             el.style.boxShadow = buildNeonGlow(color, glow, glowDir);
 
@@ -179,6 +200,10 @@
         },
 
         applyStandard: function(templateKey) {
+            if (this.config.userOverride && this.config.userOverrideTemplateId === templateKey) {
+                this.apply();
+                return;
+            }
             let tplFrame = null;
             if (window.TPL && window.TPL[templateKey] && window.TPL[templateKey].frame) {
                 tplFrame = window.TPL[templateKey].frame;
@@ -190,7 +215,9 @@
                 glowDirection: tplFrame.glowDirection || 'both',
                 borderWidth: (tplFrame.borderWidth !== undefined) ? tplFrame.borderWidth : 2,
                 borderRadius: (tplFrame.borderRadius !== undefined) ? tplFrame.borderRadius : 20,
-                inset: (tplFrame.inset !== undefined) ? tplFrame.inset : 36
+                inset: (tplFrame.inset !== undefined) ? tplFrame.inset : 36,
+                userOverride: false,
+                userOverrideTemplateId: null
             } : {
                 enabled: true,
                 color: '#38bdf8',
@@ -198,22 +225,36 @@
                 glowDirection: 'both',
                 borderWidth: 2,
                 borderRadius: 20,
-                inset: 36
+                inset: 36,
+                userOverride: false,
+                userOverrideTemplateId: null
             });
-            this.apply(preset);
+            this.apply(Object.assign({}, preset, { userOverride: false, userOverrideTemplateId: null }));
+        },
+
+        _syncLogoPosition: function() {
+            if (typeof window.applyAdaptiveLogoStyle !== 'function') return;
+            const elLogo = document.getElementById('elLogo');
+            if (!elLogo || elLogo.style.display === 'none' || elLogo.style.visibility === 'hidden') return;
+            if (elLogo.dataset.userDragged === '1') return;
+            window.applyAdaptiveLogoStyle(document.getElementById('canvas-container'));
         },
 
         applyForCanva: function(templateId) {
-            if (MINIMAL_TEMPLATE_FRAMES[templateId]) {
-                this.apply(MINIMAL_TEMPLATE_FRAMES[templateId]);
-            } else {
-                // Varsayılan olarak çerçeve açık değilse gizle, kullanıcı isterse açabilir
-                if (!this.config.enabled) {
-                    this.hide();
-                } else {
-                    this.apply();
-                }
+            if (this.config.userOverride && this.config.userOverrideTemplateId === templateId) {
+                this.apply();
+                this._syncLogoPosition();
+                return;
             }
+            if (MINIMAL_TEMPLATE_FRAMES[templateId]) {
+                this.apply(Object.assign({ glowDirection: 'both' }, MINIMAL_TEMPLATE_FRAMES[templateId], {
+                    userOverride: false,
+                    userOverrideTemplateId: null
+                }));
+            } else {
+                this.hide();
+            }
+            this._syncLogoPosition();
         },
 
         applyForMinimal: function(templateId) {
@@ -222,6 +263,12 @@
 
         onTemplateChanged: function(templateId, category) {
             if (!templateId) return;
+            if (this._activeTemplateId && this._activeTemplateId !== templateId) {
+                // Başka şablona geçildiğinde bir önceki şablondan kalan kullanıcı çerçeve zorlamasını sıfırla
+                this.config.userOverride = false;
+                this.config.userOverrideTemplateId = null;
+            }
+            this._activeTemplateId = templateId;
             if (category === 'standard' || (typeof templateId === 'string' && templateId.startsWith('t') && (STANDARD_TEMPLATE_FRAMES[templateId] || (window.TPL && window.TPL[templateId])))) {
                 this.applyStandard(templateId);
             } else {
@@ -231,16 +278,26 @@
 
         toggle: function(forceState) {
             const nextState = (forceState !== undefined) ? !!forceState : !this.config.enabled;
+            const curTplId = this._activeTemplateId || window.activeCanvaId || window.activeLayout || null;
             this.config.enabled = nextState;
+            this.config.userOverride = true;
+            this.config.userOverrideTemplateId = curTplId;
             this.apply();
+            this._syncLogoPosition();
             if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
         },
 
         hide: function() {
             this.config.enabled = false;
+            this.config.userOverride = false;
+            this.config.userOverrideTemplateId = null;
             const el = document.getElementById('tplOuterFrame');
             if (el) el.style.display = 'none';
+            document.querySelectorAll('#canva-render-layer [data-tpl-inline-outer="true"], #canva-render-layer .glowing-neon-border').forEach(n => {
+                n.style.display = 'none';
+            });
             this.syncUI();
+            this._syncLogoPosition();
         },
 
         clear: function() {
@@ -306,7 +363,10 @@
 
                 // Kullanıcı ayar değiştirdiğinde çerçeveyi otomatik aktif hale getir
                 this.config.enabled = true;
+                this.config.userOverride = true;
+                this.config.userOverrideTemplateId = this._activeTemplateId || window.activeCanvaId || window.activeLayout || null;
                 this.apply();
+                this._syncLogoPosition();
                 if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
                 this._rafId = null;
             });
@@ -375,7 +435,10 @@
             else if (type === 'radius') this.config.borderRadius = def.borderRadius;
             else if (type === 'inset') this.config.inset = def.inset;
 
+            this.config.enabled = true;
+            this.config.userOverride = true;
             this.apply();
+            this._syncLogoPosition();
             if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
         },
 

@@ -412,6 +412,7 @@
                 el.dataset.preWarpLetterSpacing = el.style.letterSpacing || compBefore.letterSpacing;
             }
             el.dataset.preWarpWidth = el.style.width || '';
+            el.dataset.preWarpHeight = el.style.height || '';
             el.dataset.preWarpPadding = el.style.padding || '';
         }
         el.dataset.textWarpActive = 'true';
@@ -431,10 +432,15 @@
         el.style.textShadow = 'none';
         el.style.webkitTextStroke = '0px transparent';
         el.style.filter = 'none';
+        if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image') || !isFinite(outW) || outW <= 0 || !isFinite(outH) || outH <= 0) {
+            return;
+        }
         el.style.minWidth = '0px';
         el.style.minHeight = '0px';
         el.style.width = Math.max(40, Math.round(outW)) + 'px';
-        el.style.height = 'auto';
+        el.style.height = (mode === 'freequad' && outH > 0) ? (Math.max(10, Math.round(outH)) + 'px') : 'auto';
+        el.style.visibility = 'visible';
+        el.style.opacity = el.style.opacity || '1';
 
         let img = el.querySelector('.warped-text-img');
         if (!img) {
@@ -442,14 +448,17 @@
             img = document.createElement('img');
             img.className = 'warped-text-img';
             img.style.display = 'block';
+            img.style.visibility = 'visible';
             img.style.pointerEvents = 'none';
             img.style.userSelect = 'none';
             el.appendChild(img);
             handles.forEach(h => el.appendChild(h));
         }
         img.src = dataUrl;
+        img.width = Math.max(40, Math.round(outW));
+        if (outH > 0) img.height = Math.max(10, Math.round(outH));
         img.style.width = '100%';
-        img.style.height = 'auto';
+        img.style.height = (mode === 'freequad' && outH > 0) ? '100%' : 'auto';
         img.style.maxWidth = 'none';
         if (typeof window.addTextHandles === 'function') window.addTextHandles(el);
     }
@@ -483,6 +492,10 @@
             el.style.width = el.dataset.preWarpWidth;
             delete el.dataset.preWarpWidth;
         }
+        if (el.dataset.preWarpHeight !== undefined) {
+            el.style.height = el.dataset.preWarpHeight;
+            delete el.dataset.preWarpHeight;
+        }
         if (el.dataset.preWarpPadding !== undefined) {
             el.style.padding = el.dataset.preWarpPadding;
             delete el.dataset.preWarpPadding;
@@ -502,6 +515,28 @@
         if (el.dataset.preWarpFilter) {
             el.style.filter = el.dataset.preWarpFilter;
             delete el.dataset.preWarpFilter;
+        }
+        if (el.dataset.preWarpTransformSaved === 'true') {
+            el.style.transform = el.dataset.preWarpTransform || '';
+            if (el.dataset.preWarpRotation !== undefined) el.dataset.rotation = el.dataset.preWarpRotation;
+            if (el.dataset.preWarpScale !== undefined) el.dataset.scale = el.dataset.preWarpScale;
+            if (el.dataset.preWarpScaleX !== undefined) {
+                el.dataset.scaleX = el.dataset.preWarpScaleX;
+                delete el.dataset.preWarpScaleX;
+            } else {
+                delete el.dataset.scaleX;
+            }
+            if (el.dataset.preWarpScaleY !== undefined) {
+                el.dataset.scaleY = el.dataset.preWarpScaleY;
+                delete el.dataset.preWarpScaleY;
+            } else {
+                delete el.dataset.scaleY;
+            }
+            delete el.dataset.preWarpTransformSaved;
+            delete el.dataset.preWarpTransform;
+            delete el.dataset.preWarpRotation;
+            delete el.dataset.preWarpScale;
+            if (typeof window.syncElementTransform === 'function') window.syncElementTransform(el);
         }
         if (el.dataset.typographyStyle && typeof window.applyTypographyStyle === 'function') {
             window.applyTypographyStyle(el.dataset.typographyStyle, el);
@@ -1558,8 +1593,21 @@
             const baseColor = (styleDef && styleDef.color && styleDef.color !== 'transparent')
                 ? styleDef.color
                 : (el.dataset.preWarpColor || (comp.color && comp.color !== 'rgba(0, 0, 0, 0)' ? comp.color : '#ffffff'));
-            const parsedShadows = _parseCssTextShadows((styleDef && styleDef.textShadow) || el.dataset.preWarpTextShadow || '');
-            const parsedStroke = _parseCssStroke((styleDef && styleDef.webkitTextStroke) || el.dataset.preWarpStroke || '');
+            const domShadowCss = (el.dataset.textWarpActive !== 'true')
+                ? ((el.style.textShadow && el.style.textShadow !== 'none') ? el.style.textShadow : (comp.textShadow && comp.textShadow !== 'none' ? comp.textShadow : ''))
+                : '';
+            if (domShadowCss && !el.dataset.preWarpTextShadow) {
+                el.dataset.preWarpTextShadow = domShadowCss;
+            }
+            const parsedShadows = _parseCssTextShadows((styleDef && styleDef.textShadow) || el.dataset.preWarpTextShadow || domShadowCss || '');
+            const domStrokeCss = (el.dataset.textWarpActive !== 'true')
+                ? (el.style.webkitTextStroke || comp.webkitTextStroke || '')
+                : '';
+            const cleanDomStroke = (domStrokeCss && domStrokeCss !== 'none' && !domStrokeCss.startsWith('0px')) ? domStrokeCss : '';
+            if (cleanDomStroke && !el.dataset.preWarpStroke) {
+                el.dataset.preWarpStroke = cleanDomStroke;
+            }
+            const parsedStroke = _parseCssStroke((styleDef && styleDef.webkitTextStroke) || el.dataset.preWarpStroke || cleanDomStroke || '');
 
             const meas = document.createElement('canvas').getContext('2d');
             const fontCss = `${fontStyle} ${fontWeight} ${fontSize}px ${fontFamily}`;
@@ -1702,10 +1750,10 @@
                 parsedShadows.forEach(sh => {
                     ctx.save();
                     ctx.shadowColor = sh.color;
-                    ctx.shadowBlur = sh.blur;
-                    ctx.shadowOffsetX = sh.ox;
-                    ctx.shadowOffsetY = sh.oy;
-                    ctx.fillStyle = sh.color;
+                    ctx.shadowBlur = (sh.blur || 0) * hiDpi;
+                    ctx.shadowOffsetX = (sh.ox || 0) * hiDpi;
+                    ctx.shadowOffsetY = (sh.oy || 0) * hiDpi;
+                    ctx.fillStyle = (baseColor && baseColor !== 'transparent') ? baseColor : (sh.color || '#000000');
                     ctx.fillText(line, w / 2, y);
                     ctx.restore();
                 });
@@ -1841,6 +1889,7 @@
                 el3d.warpTaper = 0;
                 el3d.warpSkew = 0;
                 el3d.warpShape = 'arch';
+                el3d.freeMeshWarp = null;
                 _schedule3DWarpRefresh(el3d);
                 if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
                 return;
@@ -2269,6 +2318,9 @@
 
         editWarpedText: async function(el) {
             if (!el) return;
+            el.contentEditable = 'false';
+            delete el.dataset.editingText;
+            el.style.cursor = '';
             const current = el.dataset.rawText || 'SERBEST YAZI';
             let nextText = null;
             if (typeof Swal !== 'undefined') {
@@ -2286,6 +2338,8 @@
             }
             if (nextText !== null && String(nextText).trim() !== '') {
                 el.dataset.rawText = String(nextText).trim();
+                el._preserveFreeMeshShapeOnce = true;
+                delete el._freeQuadSrc;
                 _rerenderByMode(el);
                 if (typeof window.recordHistory === 'function') window.recordHistory('Kavisli yazı güncellendi');
                 if (typeof window.requestAutoSave === 'function') window.requestAutoSave();

@@ -17,7 +17,8 @@ const TEMPLATE_CATEGORIES = [
 
 window.getFavoriteTemplates = function() {
     try {
-        return JSON.parse(localStorage.getItem('canvaFavorites')) || [];
+        const list = JSON.parse(localStorage.getItem('canvaFavorites')) || [];
+        return Array.isArray(list) ? list.filter(f => f && f.cat !== 'pro_json') : [];
     } catch(e) { return []; }
 };
 
@@ -256,9 +257,6 @@ initTemplateManager();
 // Global erişilebilir fonksiyon - draw.js de kullanır
 window.arrangeLayers = function(baseNode) {
     if (!baseNode) return;
-    if (window.activeJsonTemplateId || (baseNode.classList && baseNode.classList.contains('pro-json-el')) || baseNode.querySelector('.pro-json-el')) {
-        return;
-    }
     
     // Orijinal yapıyı bozmadan yazıları yerinde sürüklenebilir yap (In-place draggable)
     const editables = baseNode.querySelectorAll('.editable-text:not(.drag-bound)');
@@ -277,6 +275,8 @@ window.arrangeLayers = function(baseNode) {
         }
         
         el.style.zIndex = '20';
+        el.style.pointerEvents = 'auto';
+        el.style.setProperty('pointer-events', 'auto', 'important');
         el.style.cursor = 'move';
         el.dataset.label = 'Şablon Yazısı';
         
@@ -329,24 +329,444 @@ window.arrangeLayers = function(baseNode) {
             child.style.setProperty('z-index', '5', 'important');
         }
         else {
-            const currentPos = getComputedStyle(child).position;
+            const currentCS = getComputedStyle(child);
+            const currentPos = currentCS.position;
             if (currentPos === 'static') {
                 child.style.position = 'relative';
             }
-            // z:100 — draw canvas (z:5) altında kesinlikle kalır
-            child.style.zIndex = '100';
-            child.style.setProperty('z-index', '100', 'important');
-            
-            // Düzenlenebilir metin veya canvas objesi ise tıklamaya izin ver, diğer dekoratifleri kitle
-            if (child.classList.contains('editable-text') || child.classList.contains('canvas-el') || child.querySelector('.editable-text') || child.querySelector('.canvas-el')) {
+            const isSelfInteractive = child.classList.contains('editable-text') ||
+                                        child.classList.contains('canva-generated') ||
+                                        child.classList.contains('canvas-el');
+            const hasNestedEditable = !isSelfInteractive && !!(child.querySelector('.editable-text') || child.querySelector('.canvas-el'));
+
+            if (child.classList.contains('canva-panel')) {
+                const isExplicitNone = (child.dataset && child.dataset.decorative === '1') || currentCS.pointerEvents === 'none';
+                child.style.zIndex = '12';
+                child.style.setProperty('z-index', '12', 'important');
+                child.style.pointerEvents = isExplicitNone ? 'none' : 'auto';
+                child.style.setProperty('pointer-events', isExplicitNone ? 'none' : 'auto', 'important');
+            } else if (isSelfInteractive) {
+                child.style.zIndex = '100';
+                child.style.setProperty('z-index', '100', 'important');
                 child.style.pointerEvents = 'auto';
                 child.style.setProperty('pointer-events', 'auto', 'important');
+            } else if (hasNestedEditable) {
+                // Kapsayıcı layout div'i arka plan/dekoratif panellerin (z:6-18) üstünde kalsın, ama z-index:20+ alt/rozet katmanlarını örtmesin
+                if (child.dataset.origZ === undefined) {
+                    const parsedZ = parseInt(child.style.zIndex || currentCS.zIndex, 10);
+                    child.dataset.origZ = isNaN(parsedZ) ? '' : String(parsedZ);
+                }
+                const origZ = parseInt(child.dataset.origZ, 10);
+                const safeZ = (!isNaN(origZ) && origZ >= 1) ? String(Math.min(95, 20 + origZ)) : '20';
+                child.style.zIndex = safeZ;
+                child.style.setProperty('z-index', safeZ, 'important');
+                child.style.pointerEvents = 'none';
+                child.style.setProperty('pointer-events', 'none', 'important');
+                child.querySelectorAll('.editable-text, .canva-generated, .canvas-el, .photo-panel').forEach(subEl => {
+                    subEl.style.pointerEvents = 'auto';
+                    subEl.style.setProperty('pointer-events', 'auto', 'important');
+                });
             } else {
+                // Dekoratif/poligon katmanlar çizim katmanı (z:5) üstünde, panel/metin katmanları (z:20..95) altında kalsın ve kendi sıralarını korusun
+                if (child.dataset.origZ === undefined) {
+                    const parsedZ = parseInt(child.style.zIndex || currentCS.zIndex, 10);
+                    child.dataset.origZ = isNaN(parsedZ) ? '' : String(parsedZ);
+                }
+                const origZ = parseInt(child.dataset.origZ, 10);
+                const decorZ = (!isNaN(origZ) && origZ >= 0) ? String(6 + Math.min(origZ, 12)) : '12';
+                child.style.zIndex = decorZ;
+                child.style.setProperty('z-index', decorZ, 'important');
                 child.style.pointerEvents = 'none';
                 child.style.setProperty('pointer-events', 'none', 'important');
             }
         }
     }
+
+    if (typeof window.setupTemplatePhotoPanels === 'function') {
+        window.setupTemplatePhotoPanels(baseNode);
+    }
+};
+
+window.updatePanelImage = function(panel, dataUrl) {
+    if (!panel || !dataUrl) return;
+    panel.dataset.savedBg = "url('" + dataUrl + "')";
+    panel.dataset.hasCustomPhoto = '1';
+    panel.style.backgroundImage = "url('" + dataUrl + "')";
+    panel.style.backgroundSize = 'cover';
+    panel.style.backgroundPosition = 'center';
+
+    panel._nativeImg = null;
+    panel._nativeImgSrc = null;
+    delete panel.dataset.naturalW;
+    delete panel.dataset.naturalH;
+    delete panel._cachedGlCanvas;
+
+    const inner = panel.querySelector('.photo-inner-zoom');
+    if (inner) {
+        inner.style.backgroundImage = "url('" + dataUrl + "')";
+    }
+
+    panel.dataset.zpScale = '1';
+    panel.dataset.zpX = '0';
+    panel.dataset.zpY = '0';
+    delete panel.dataset.sX;
+    delete panel.dataset.sY;
+
+    if (typeof _preparePhoto === 'function') _preparePhoto(panel);
+    if (typeof _applyPhotoTransform === 'function') _applyPhotoTransform(panel);
+
+    if (window.PhotoStagingArchive && typeof window.PhotoStagingArchive.addItem === 'function') {
+        const exists = Array.isArray(window.PhotoStagingArchive.items) && window.PhotoStagingArchive.items.some(it => it && it.dataUrl === dataUrl);
+        if (!exists) {
+            window.PhotoStagingArchive.addItem({
+                id: 'slot_img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                dataUrl: dataUrl,
+                thumbUrl: dataUrl,
+                title: 'Şablon Fotoğrafı',
+                key: 'local_file'
+            }, false);
+        }
+    }
+
+    if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
+    if (typeof window.recordHistory === 'function') window.recordHistory('Şablon Fotoğrafı Değiştirildi');
+};
+
+window.openPhotoSlotPicker = function(panel) {
+    if (!panel) return;
+    let picker = document.getElementById('templateSlotPhotoInput');
+    if (!picker) {
+        picker = document.createElement('input');
+        picker.type = 'file';
+        picker.id = 'templateSlotPhotoInput';
+        picker.accept = 'image/*';
+        picker.multiple = true;
+        picker.style.display = 'none';
+        document.body.appendChild(picker);
+    }
+
+    picker.onchange = function(ev) {
+        const files = Array.from((ev.target && ev.target.files) || []);
+        if (files.length === 0) return;
+
+        const container = document.getElementById('canva-render-layer') || document;
+        const allPanels = Array.from(container.querySelectorAll('.photo-panel'));
+        const startIdx = Math.max(0, allPanels.indexOf(panel));
+        const targets = files.length > 1 ? allPanels.slice(startIdx) : [panel];
+        const count = Math.min(files.length, targets.length);
+
+        for (let i = 0; i < count; i++) {
+            const file = files[i];
+            const targetPanel = targets[i] || panel;
+            if (!file || (file.type && !file.type.startsWith('image/'))) continue;
+            const reader = new FileReader();
+            reader.onload = function(re) {
+                const rawUrl = re.target && re.target.result;
+                if (!rawUrl) return;
+                if (window.PhotoStagingArchive && typeof window.PhotoStagingArchive.downscaleImageIfNeeded === 'function') {
+                    window.PhotoStagingArchive.downscaleImageIfNeeded(file, rawUrl).then(opt => {
+                        window.updatePanelImage(targetPanel, (opt && opt.dataUrl) ? opt.dataUrl : rawUrl);
+                    }).catch(() => {
+                        window.updatePanelImage(targetPanel, rawUrl);
+                    });
+                } else {
+                    window.updatePanelImage(targetPanel, rawUrl);
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+        picker.value = '';
+    };
+
+    picker.click();
+};
+
+window.repositionSlotPhotoButtons = function(rootNode) {
+    const scope = rootNode || document.getElementById('canva-render-layer') || document;
+    const btns = scope.querySelectorAll('.photo-panel > .slot-photo-change-btn, .kolaj-foto > .slot-photo-change-btn');
+    if (!btns.length) return;
+
+    const logoEl = document.getElementById('elLogo');
+    let logoRect = null;
+    if (logoEl && logoEl.style.display !== 'none' && logoEl.style.visibility !== 'hidden') {
+        const lr = logoEl.getBoundingClientRect();
+        if (lr.width > 0 && lr.height > 0) logoRect = lr;
+    }
+
+    const layerRoot = document.getElementById('canva-render-layer');
+    const globalTextRects = [];
+    if (layerRoot) {
+        layerRoot.querySelectorAll('.editable-text').forEach(txt => {
+            const tr = txt.getBoundingClientRect();
+            if (tr.width > 0 && tr.height > 0) globalTextRects.push({ el: txt, rect: tr });
+        });
+    }
+
+    const cornerClasses = ['', 'slot-btn-left', 'slot-btn-bottom-right', 'slot-btn-bottom-left'];
+    const rectOverlap = (a, b, pad = 10) => {
+        const ix = Math.max(0, Math.min(a.right, b.right + pad) - Math.max(a.left, b.left - pad));
+        const iy = Math.max(0, Math.min(a.bottom, b.bottom + pad) - Math.max(a.top, b.top - pad));
+        return ix * iy;
+    };
+
+    btns.forEach(changeBtn => {
+        const panel = changeBtn.parentElement;
+        if (!panel || !changeBtn.isConnected) return;
+
+        const panelChildObstacles = [];
+        Array.from(panel.children).forEach(ch => {
+            if (!ch || ch === changeBtn) return;
+            if (ch.classList && (ch.classList.contains('photo-render-canvas') || ch.classList.contains('photo-inner-zoom'))) return;
+            const cr = ch.getBoundingClientRect();
+            if (cr.width > 0 && cr.height > 0) panelChildObstacles.push(cr);
+        });
+
+        const textObstacles = globalTextRects
+            .filter(item => !panel.contains(item.el))
+            .map(item => item.rect);
+
+        const clipStr = (panel.style.clipPath || '').toLowerCase();
+        const prefersLeft = clipStr.includes('polygon(') && clipStr.indexOf('100% 0') === -1 && /0\s+0\s*,/.test(clipStr);
+        const order = prefersLeft ? [1, 0, 3, 2] : [0, 1, 2, 3];
+
+        let bestIdx = order[0];
+        let bestScore = Infinity;
+
+        for (const idx of order) {
+            changeBtn.classList.remove('slot-btn-left', 'slot-btn-bottom-right', 'slot-btn-bottom-left');
+            if (cornerClasses[idx]) changeBtn.classList.add(cornerClasses[idx]);
+            const bRect = changeBtn.getBoundingClientRect();
+            if (bRect.width <= 0 || bRect.height <= 0) continue;
+
+            let score = 0;
+            if (logoRect) score += rectOverlap(bRect, logoRect, 14) * 100;
+            panelChildObstacles.forEach(o => { score += rectOverlap(bRect, o, 8) * 10; });
+            textObstacles.forEach(o => { score += rectOverlap(bRect, o, 6); });
+
+            if (score === 0) {
+                bestIdx = idx;
+                bestScore = 0;
+                break;
+            }
+            if (score < bestScore) {
+                bestScore = score;
+                bestIdx = idx;
+            }
+        }
+
+        changeBtn.classList.remove('slot-btn-left', 'slot-btn-bottom-right', 'slot-btn-bottom-left');
+        if (cornerClasses[bestIdx]) changeBtn.classList.add(cornerClasses[bestIdx]);
+    });
+};
+
+function _isPanelCoveredAtPoint(panel, clientX, clientY) {
+    if (!panel || typeof document.elementsFromPoint !== 'function') return false;
+    const stack = document.elementsFromPoint(clientX, clientY);
+    for (const node of stack) {
+        if (node === panel) return false;
+        if (!node || node.id === 'elLogo' || (node.closest && node.closest('#elLogo, .slot-photo-change-btn'))) continue;
+        if (panel.contains(node) && node.classList && (node.classList.contains('photo-render-canvas') || node.classList.contains('photo-inner-zoom'))) continue;
+        if (node.closest && node.closest('#canva-render-layer')) {
+            if (node.classList && node.classList.contains('cvr-base')) continue;
+            try {
+                const cs = window.getComputedStyle(node);
+                const bgCol = cs.backgroundColor || '';
+                const hasSolidOrTintedBg = bgCol !== '' && bgCol !== 'transparent' && bgCol !== 'rgba(0, 0, 0, 0)';
+                const hasBgImg = cs.backgroundImage && cs.backgroundImage !== 'none';
+                const hasBackdrop = cs.backdropFilter && cs.backdropFilter !== 'none';
+                if (hasSolidOrTintedBg || hasBgImg || hasBackdrop || node.classList.contains('canva-panel')) {
+                    return true;
+                }
+            } catch (e) {}
+        }
+    }
+    return false;
+}
+
+window.setupTemplatePhotoPanels = function(rootNode) {
+    const scope = rootNode || document.getElementById('canva-render-layer');
+    if (!scope || !scope.querySelectorAll) return;
+    const panels = scope.querySelectorAll('.photo-panel');
+    if (!panels.length) return;
+
+    panels.forEach((panel, pIdx) => {
+        if (panel.dataset.slotToolsReady === '1' && panel.querySelector(':scope > .slot-photo-change-btn')) {
+            return;
+        }
+        panel.dataset.slotToolsReady = '1';
+        panel.dataset.slotIndex = String(pIdx);
+
+        try {
+            if (window.getComputedStyle(panel).position === 'static') {
+                panel.style.position = 'relative';
+            }
+        } catch (e) {}
+
+        panel.style.cursor = 'grab';
+        panel.style.pointerEvents = 'auto';
+        panel.style.setProperty('pointer-events', 'auto', 'important');
+        if (!panel.title) {
+            panel.title = 'Fotoğraf seçmek için tıklayın veya Görsel Aç butonunu kullanın; sürükleyerek kaydırın, tekerlek ile yakınlaştırın, çift tık ile sıfırlayın.';
+        }
+
+        if (typeof _preparePhoto === 'function') {
+            _preparePhoto(panel);
+        }
+
+        if (!panel.querySelector(':scope > .slot-photo-change-btn')) {
+            const changeBtn = document.createElement('button');
+            changeBtn.type = 'button';
+            changeBtn.className = 'slot-photo-change-btn';
+            changeBtn.title = 'Bu alanın fotoğrafını aç';
+            changeBtn.innerHTML = '<i class="fa-solid fa-image"></i><span>Görsel Aç</span>';
+
+            // Sağ kenarı clip-path ile kesilen panellerde ilk tercih sol üst olsun
+            const clipStr = (panel.style.clipPath || '').toLowerCase();
+            if (clipStr.includes('polygon(') && clipStr.indexOf('100% 0') === -1 && /0\s+0\s*,/.test(clipStr)) {
+                changeBtn.classList.add('slot-btn-left');
+            }
+
+            const stopPropagation = (ev) => { ev.stopPropagation(); };
+            changeBtn.addEventListener('mousedown', stopPropagation);
+            changeBtn.addEventListener('touchstart', stopPropagation, { passive: true });
+            changeBtn.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                window.openPhotoSlotPicker(panel);
+            });
+            panel.appendChild(changeBtn);
+        }
+
+        if (panel.dataset.slotClickBound !== '1') {
+            panel.dataset.slotClickBound = '1';
+            let downX = 0, downY = 0, downTime = 0, hadSelectionAtDown = false;
+
+            panel.addEventListener('mousedown', (ev) => {
+                if (ev.button !== 0) return;
+                if (ev.target && ev.target.closest && ev.target.closest('.slot-photo-change-btn, .editable-text, .canvas-el, .draggable, .added-icon, .callout-wrap, .text-handle, button, input')) {
+                    hadSelectionAtDown = true;
+                    return;
+                }
+                downX = ev.clientX;
+                downY = ev.clientY;
+                downTime = Date.now();
+                hadSelectionAtDown = Boolean(
+                    document.querySelector('.el-selected, .callout-wrap.selected, .added-icon.selected, .tb-image-frame.tb-selected') ||
+                    (window.ThreeDEngine && typeof window.ThreeDEngine.isSelected === 'function' && window.ThreeDEngine.isSelected())
+                );
+            }, true);
+
+            panel.addEventListener('click', (ev) => {
+                if (ev.target && ev.target.closest && ev.target.closest('.slot-photo-change-btn, .editable-text, .canvas-el, .draggable, .added-icon, .callout-wrap, .text-handle, button, input')) {
+                    return;
+                }
+                const isEditingToolActive = (typeof drawMode !== 'undefined' && drawMode !== 'off' && drawMode !== null && drawMode !== '') ||
+                    (window.CloneStamp && window.CloneStamp.isActive) ||
+                    (window.PhotoMasksManager && window.PhotoMasksManager.isGuidesVisible) ||
+                    (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive());
+                if (isEditingToolActive || hadSelectionAtDown) return;
+                if (window._isPhotoDragging || window._photoPanRecentlyMoved) return;
+
+                const dist = Math.hypot(ev.clientX - downX, ev.clientY - downY);
+                const elapsed = downTime > 0 ? (Date.now() - downTime) : 0;
+                if (dist > 6 || elapsed > 500) return;
+
+                // Metin kartı, cam panel veya rozet bloğu üzerindeyken arkadaki fotoğrafı tıklanmış sayma
+                if (_isPanelCoveredAtPoint(panel, ev.clientX, ev.clientY)) return;
+
+                // Tam zemin kaplayan arka plan fotoğraflarında yalnız Görsel Aç butonu / sağ tık ile aç; pencereli slotlarda doğrudan aç
+                const isFramedSlot = typeof window._isInteractiveTemplateSlot === 'function' && window._isInteractiveTemplateSlot(panel);
+                if (!isFramedSlot) return;
+
+                if (panel._slotClickTimer) {
+                    clearTimeout(panel._slotClickTimer);
+                    panel._slotClickTimer = null;
+                    return;
+                }
+
+                const sc = parseFloat(panel.dataset.zpScale) || 1;
+                const px = parseFloat(panel.dataset.zpX) || 0;
+                const py = parseFloat(panel.dataset.zpY) || 0;
+                const isZoomedOrPanned = Math.abs(sc - 1) > 0.01 || Math.abs(px) > 2 || Math.abs(py) > 2;
+
+                if (!isZoomedOrPanned) {
+                    window.openPhotoSlotPicker(panel);
+                } else {
+                    panel._slotClickTimer = setTimeout(() => {
+                        panel._slotClickTimer = null;
+                        window.openPhotoSlotPicker(panel);
+                    }, 260);
+                }
+            });
+
+            panel.addEventListener('dblclick', (ev) => {
+                if (ev.target && ev.target.closest && ev.target.closest('.slot-photo-change-btn, .editable-text, .canvas-el, .draggable, .added-icon, .callout-wrap, .text-handle, button, input')) {
+                    return;
+                }
+                if (panel._slotClickTimer) {
+                    clearTimeout(panel._slotClickTimer);
+                    panel._slotClickTimer = null;
+                }
+                ev.preventDefault();
+                ev.stopPropagation();
+                panel.dataset.zpScale = '1';
+                panel.dataset.zpX = '0';
+                panel.dataset.zpY = '0';
+                delete panel.dataset.sX;
+                delete panel.dataset.sY;
+                if (typeof _applyPhotoTransform === 'function') _applyPhotoTransform(panel);
+                if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
+            });
+
+            panel.addEventListener('dragover', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+                panel.style.outline = '3px dashed #38bdf8';
+                panel.style.outlineOffset = '-3px';
+            });
+            panel.addEventListener('dragleave', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                panel.style.outline = '';
+                panel.style.outlineOffset = '';
+            });
+            panel.addEventListener('drop', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                panel.style.outline = '';
+                panel.style.outlineOffset = '';
+
+                const stagingId = ev.dataTransfer && (ev.dataTransfer.getData('application/x-staging-id') || ev.dataTransfer.getData('text/plain'));
+                if (stagingId && window.PhotoStagingArchive && Array.isArray(window.PhotoStagingArchive.items)) {
+                    const item = window.PhotoStagingArchive.items.find(it => it && it.id === stagingId);
+                    if (item && item.dataUrl) {
+                        window.updatePanelImage(panel, item.dataUrl);
+                        return;
+                    }
+                }
+
+                if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length > 0) {
+                    const file = ev.dataTransfer.files[0];
+                    if (file && file.type && file.type.startsWith('image/')) {
+                        const reader = new FileReader();
+                        reader.onload = (re) => {
+                            if (re.target && re.target.result) {
+                                window.updatePanelImage(panel, re.target.result);
+                            }
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                }
+            });
+        }
+    });
+
+    requestAnimationFrame(() => {
+        if (typeof window.repositionSlotPhotoButtons === 'function') {
+            window.repositionSlotPhotoButtons(scope);
+        }
+    });
 };
 
 (function initLayerObserver() {
@@ -358,7 +778,6 @@ window.arrangeLayers = function(baseNode) {
         }
         
         const observer = new MutationObserver(() => {
-            if (window.activeJsonTemplateId || targetNode.querySelector('.pro-json-el')) return;
             const base = targetNode.querySelector('.cvr-base') || targetNode;
             window.arrangeLayers(base);
         });

@@ -21,6 +21,46 @@
     const EXCLUDED_IDS = new Set(['elBadge', 'elPrice', 'elDetails', 'elLogo']);
     const EXCLUDED_CLASSES = ['normal-el', 'canva-generated', 'canva-panel', 'editable-draw'];
 
+    const _flaBaselines = new WeakMap();
+
+    function _getElTrackSig(el) {
+        return {
+            left: el.style.left || '',
+            top: el.style.top || '',
+            width: el.style.width || '',
+            height: el.style.height || '',
+            fontSize: el.style.fontSize || '',
+            scale: String(el.dataset.scale || '')
+        };
+    }
+
+    function resolveElementBaseline(el, isFrame, curCanvasW, curCanvasH) {
+        const cur = _getElTrackSig(el);
+        const entry = _flaBaselines.get(el);
+        if (entry && entry.last) {
+            const L = entry.last;
+            if (cur.left === L.left && cur.top === L.top && cur.width === L.width && cur.scale === L.scale && cur.fontSize === L.fontSize) {
+                return entry;
+            }
+        }
+        const rect = captureBaseItemRect(el, isFrame);
+        const fresh = {
+            canvasW: curCanvasW || 1920,
+            canvasH: curCanvasH || 1080,
+            item: rect,
+            last: cur
+        };
+        _flaBaselines.set(el, fresh);
+        return fresh;
+    }
+
+    function markElementApplied(el) {
+        const entry = _flaBaselines.get(el);
+        if (entry) {
+            entry.last = _getElTrackSig(el);
+        }
+    }
+
     function isExcludedCustomElement(el) {
         if (!el || EXCLUDED_IDS.has(el.id)) return true;
         if (el.classList.contains('tb-image-frame')) return true;
@@ -85,13 +125,24 @@
             width: frame.style.width,
             height: frame.style.height,
             borderRadius: frame.style.borderRadius,
+            clipPath: frame.style.clipPath,
+            webkitClipPath: frame.style.webkitClipPath,
+            transform: frame.style.transform,
             radius: frame.dataset.radius,
             origLeft: frame.dataset.origLeft,
             origTop: frame.dataset.origTop,
             origWidth: frame.dataset.origWidth,
             origHeight: frame.dataset.origHeight,
             imgPanX: frame.dataset.imgPanX,
-            imgPanY: frame.dataset.imgPanY
+            imgPanY: frame.dataset.imgPanY,
+            imgZoom: frame.dataset.imgZoom,
+            isCircle: frame.dataset.isCircle,
+            isPolygon: frame.dataset.isPolygon,
+            polygonPoints: frame.dataset.polygonPoints,
+            shape: frame.dataset.shape,
+            blendMode: frame.dataset.blendMode,
+            borderWidth: frame.dataset.borderWidth,
+            borderColor: frame.dataset.borderColor
         }));
 
         const customEls = collectCustomElements().map(el => ({
@@ -116,6 +167,19 @@
             ? cloneDrawPaths(drawPaths)
             : null;
 
+        const canvaLayerEl = document.getElementById('canva-render-layer');
+        const canvaSnapshot = (canvaLayerEl && canvaLayerEl.children.length > 0) ? {
+            html: canvaLayerEl.innerHTML,
+            activeTemplateId: canvaLayerEl.dataset.activeTemplateId || '',
+            panels: Array.from(canvaLayerEl.querySelectorAll('.photo-panel')).map(p => ({
+                zpScale: p.dataset.zpScale,
+                zpX: p.dataset.zpX,
+                zpY: p.dataset.zpY,
+                sX: p.dataset.sX,
+                sY: p.dataset.sY
+            }))
+        } : null;
+
         return {
             canvasW,
             canvasH,
@@ -123,7 +187,8 @@
             uploadedImgH: window.uploadedImgH,
             frames,
             customEls,
-            drawSnapshot
+            drawSnapshot,
+            canvaSnapshot
         };
     }
 
@@ -157,6 +222,9 @@
             f.style.width = item.width;
             f.style.height = item.height;
             f.style.borderRadius = item.borderRadius;
+            if (item.clipPath !== undefined) f.style.clipPath = item.clipPath;
+            if (item.webkitClipPath !== undefined) f.style.webkitClipPath = item.webkitClipPath;
+            if (item.transform !== undefined) f.style.transform = item.transform;
             if (item.radius !== undefined) f.dataset.radius = item.radius;
             if (item.origLeft !== undefined) f.dataset.origLeft = item.origLeft;
             if (item.origTop !== undefined) f.dataset.origTop = item.origTop;
@@ -164,6 +232,14 @@
             if (item.origHeight !== undefined) f.dataset.origHeight = item.origHeight;
             if (item.imgPanX !== undefined) f.dataset.imgPanX = item.imgPanX;
             if (item.imgPanY !== undefined) f.dataset.imgPanY = item.imgPanY;
+            if (item.imgZoom !== undefined) f.dataset.imgZoom = item.imgZoom; else delete f.dataset.imgZoom;
+            if (item.isCircle !== undefined) f.dataset.isCircle = item.isCircle; else delete f.dataset.isCircle;
+            if (item.isPolygon !== undefined) f.dataset.isPolygon = item.isPolygon; else delete f.dataset.isPolygon;
+            if (item.polygonPoints !== undefined) f.dataset.polygonPoints = item.polygonPoints; else delete f.dataset.polygonPoints;
+            if (item.shape !== undefined) f.dataset.shape = item.shape; else delete f.dataset.shape;
+            if (item.blendMode !== undefined) f.dataset.blendMode = item.blendMode; else delete f.dataset.blendMode;
+            if (item.borderWidth !== undefined) f.dataset.borderWidth = item.borderWidth; else delete f.dataset.borderWidth;
+            if (item.borderColor !== undefined) f.dataset.borderColor = item.borderColor; else delete f.dataset.borderColor;
             refreshFrameVisuals(f);
         });
 
@@ -189,6 +265,27 @@
         if (snapshot.drawSnapshot && typeof drawPaths !== 'undefined' && Array.isArray(drawPaths)) {
             const restored = cloneDrawPaths(snapshot.drawSnapshot);
             drawPaths.splice(0, drawPaths.length, ...restored);
+        }
+
+        if (snapshot.canvaSnapshot) {
+            const canvaLayerEl = document.getElementById('canva-render-layer');
+            if (canvaLayerEl) {
+                canvaLayerEl.innerHTML = snapshot.canvaSnapshot.html;
+                if (snapshot.canvaSnapshot.activeTemplateId) {
+                    canvaLayerEl.dataset.activeTemplateId = snapshot.canvaSnapshot.activeTemplateId;
+                }
+                const panels = canvaLayerEl.querySelectorAll('.photo-panel');
+                (snapshot.canvaSnapshot.panels || []).forEach((pData, idx) => {
+                    const p = panels[idx];
+                    if (!p) return;
+                    if (pData.zpScale !== undefined) p.dataset.zpScale = pData.zpScale;
+                    if (pData.zpX !== undefined) p.dataset.zpX = pData.zpX;
+                    if (pData.zpY !== undefined) p.dataset.zpY = pData.zpY;
+                    if (pData.sX !== undefined) p.dataset.sX = pData.sX;
+                    if (pData.sY !== undefined) p.dataset.sY = pData.sY;
+                    if (typeof window._applyPhotoTransform === 'function') window._applyPhotoTransform(p);
+                });
+            }
         }
 
         if (typeof window.hideVertexHandles === 'function') window.hideVertexHandles();
@@ -387,11 +484,13 @@
     }
 
     function adaptAnchorSpread(frames, customEls, oldW, oldH, newW, newH) {
-        const items = [
-            ...frames.map(f => captureBaseItemRect(f, true)),
-            ...customEls.map(el => captureBaseItemRect(el, false))
+        const entries = [
+            ...frames.map(f => resolveElementBaseline(f, true, oldW, oldH)),
+            ...customEls.map(el => resolveElementBaseline(el, false, oldW, oldH))
         ];
-        if (items.length === 0) return;
+        if (entries.length === 0) return;
+
+        const items = entries.map(e => Object.assign({}, e.item));
 
         // Hangi çiftler başlangıçta çakışmıyordu kaydet
         const nonOverlappingPairs = [];
@@ -403,24 +502,28 @@
             }
         }
 
-        // Tuval alan oranına göre doğal boyut ölçeği hesapla (şerit gibi küçülmesin)
-        const areaScale = Math.sqrt((newW * newH) / Math.max(1, oldW * oldH));
+        const refW = entries[0].canvasW || oldW;
+        const refH = entries[0].canvasH || oldH;
+        const minDimRatio = Math.min(newW, newH) / Math.max(1, Math.min(refW, refH));
+        const areaScale = Math.sqrt((newW * newH) / Math.max(1, refW * refH));
+        const balancedScale = (minDimRatio * 0.65) + (areaScale * 0.35);
         let maxFitScale = 1.25;
         items.forEach(item => {
             if (item.w > 0) maxFitScale = Math.min(maxFitScale, (newW * 0.88) / item.w);
             if (item.h > 0) maxFitScale = Math.min(maxFitScale, (newH * 0.88) / item.h);
         });
 
-        let candidateScale = Math.max(0.45, Math.min(areaScale, maxFitScale));
-        const minFallbackScale = Math.max(0.4, Math.min(newW / oldW, newH / oldH));
+        let candidateScale = Math.max(0.55, Math.min(balancedScale, maxFitScale));
+        const minFallbackScale = Math.max(0.50, Math.min(newW / refW, newH / refH));
 
         for (let step = 0; step < 6; step++) {
-            const placed = placeItemsByAnchorSpread(items, oldW, oldH, newW, newH, candidateScale);
+            const placed = placeItemsByAnchorSpread(items, refW, refH, newW, newH, candidateScale);
             const hasNewCollision = nonOverlappingPairs.some(([i, j]) => rectsOverlap(placed[i], placed[j]));
             if (!hasNewCollision || candidateScale <= minFallbackScale) break;
             candidateScale = Math.max(minFallbackScale, candidateScale * 0.9);
         }
 
+        entries.forEach(e => markElementApplied(e.item.el));
         if (typeof window.hideVertexHandles === 'function') window.hideVertexHandles();
     }
 
@@ -572,10 +675,10 @@
         });
     }
 
-    function adaptProportionalCentered(frames, customEls, oldW, oldH, newW, newH) {
-        const s = Math.min(newW / oldW, newH / oldH);
-        const dx = (newW - oldW * s) / 2;
-        const dy = (newH - oldH * s) / 2;
+    function adaptProportionalCentered(frames, customEls, oldW, oldH, newW, newH, hasDrawPaths) {
+        const sFrame = Math.min(newW / oldW, newH / oldH);
+        const dxFrame = (newW - oldW * sFrame) / 2;
+        const dyFrame = (newH - oldH * sFrame) / 2;
 
         frames.forEach(f => {
             const oldL = parseFloat(f.style.left) || 0;
@@ -583,60 +686,108 @@
             const oldFW = parseFloat(f.style.width) || f.offsetWidth || 300;
             const oldFH = parseFloat(f.style.height) || f.offsetHeight || 200;
 
-            f.style.left = Math.round(oldL * s + dx) + 'px';
-            f.style.top = Math.round(oldT * s + dy) + 'px';
-            f.style.width = Math.max(40, Math.round(oldFW * s)) + 'px';
-            f.style.height = Math.max(40, Math.round(oldFH * s)) + 'px';
+            f.style.left = Math.round(oldL * sFrame + dxFrame) + 'px';
+            f.style.top = Math.round(oldT * sFrame + dyFrame) + 'px';
+            f.style.width = Math.max(40, Math.round(oldFW * sFrame)) + 'px';
+            f.style.height = Math.max(40, Math.round(oldFH * sFrame)) + 'px';
 
             if (f.dataset.isCircle !== 'true' && f.dataset.radius) {
                 const rad = parseFloat(f.dataset.radius) || 0;
                 if (rad > 0 && rad < 300) {
-                    f.dataset.radius = String(Math.max(2, Math.round(rad * s)));
+                    f.dataset.radius = String(Math.max(2, Math.round(rad * sFrame)));
                 }
             }
             refreshFrameVisuals(f);
         });
 
         customEls.forEach(el => {
+            const entry = resolveElementBaseline(el, false, oldW, oldH);
+            const base = entry.item;
+            const bW = Math.max(1, entry.canvasW || oldW);
+            const bH = Math.max(1, entry.canvasH || oldH);
+
             const isWrap = el.classList.contains('callout-wrap') || el.classList.contains('co-neon-block') || el.classList.contains('svg-callout');
             el.style.maxWidth = 'none';
             if (isWrap) el.style.whiteSpace = 'nowrap';
 
-            const oldLeft = parseFloat(el.style.left);
-            const oldTop = parseFloat(el.style.top);
+            const oldLeft = base.x;
+            const oldTop = base.y;
             if (isNaN(oldLeft) || isNaN(oldTop)) return;
 
+            const minDimRatio = Math.min(newW, newH) / Math.max(1, Math.min(bW, bH));
+            const areaScale = Math.sqrt((newW * newH) / (bW * bH));
+            const sSize = hasDrawPaths
+                ? Math.max(0.55, Math.min(1.35, Math.min(newW / bW, newH / bH)))
+                : Math.max(0.55, Math.min(1.35, minDimRatio * 0.7 + areaScale * 0.3));
+
             if (isWrap) {
-                const w = parseFloat(el.style.width) || el.offsetWidth || 0;
-                const h = parseFloat(el.style.height) || el.offsetHeight || 0;
-                const cxNew = (oldLeft + w / 2) * s + dx;
-                const cyNew = (oldTop + h / 2) * s + dy;
-                el.style.left = Math.round(cxNew - w / 2) + 'px';
-                el.style.top = Math.round(cyNew - h / 2) + 'px';
-                const curScale = parseFloat(el.dataset.scale) || 1;
-                const nextScale = curScale * s;
+                const w = base.widthPx || base.w || 0;
+                const h = base.heightPx || base.h || 0;
+                const nextScale = Math.max(0.45, (base.scale || 1) * sSize);
                 el.dataset.scale = nextScale;
                 const rot = el.dataset.rotation || 0;
                 el.style.transform = `rotate(${rot}deg) scale(${nextScale})`;
+
+                let newLeft, newTop;
+                if (hasDrawPaths) {
+                    const sPos = Math.min(newW / bW, newH / bH);
+                    const dxPos = (newW - bW * sPos) / 2;
+                    const dyPos = (newH - bH * sPos) / 2;
+                    const cxNew = (oldLeft + w / 2) * sPos + dxPos;
+                    const cyNew = (oldTop + h / 2) * sPos + dyPos;
+                    newLeft = Math.round(cxNew - w / 2);
+                    newTop = Math.round(cyNew - h / 2);
+                } else {
+                    const u = Math.max(0, Math.min(1, (oldLeft + w / 2) / bW));
+                    const v = Math.max(0, Math.min(1, (oldTop + h / 2) / bH));
+                    newLeft = Math.round(u * newW - w / 2);
+                    newTop = Math.round(v * newH - h / 2);
+                }
+                const visW = w * nextScale;
+                const visH = h * nextScale;
+                const padEdge = 8;
+                newLeft = Math.max(padEdge, Math.min(Math.max(padEdge, Math.round(newW - visW - padEdge)), newLeft));
+                newTop = Math.max(padEdge, Math.min(Math.max(padEdge, Math.round(newH - visH - padEdge)), newTop));
+                el.style.left = newLeft + 'px';
+                el.style.top = newTop + 'px';
             } else {
-                el.style.left = Math.round(oldLeft * s + dx) + 'px';
-                el.style.top = Math.round(oldTop * s + dy) + 'px';
-                if (el.style.width && el.style.width.endsWith('px')) {
-                    el.style.width = Math.max(16, Math.round(parseFloat(el.style.width) * s)) + 'px';
+                if (base.widthPx > 0) {
+                    el.style.width = Math.max(24, Math.round(base.widthPx * sSize)) + 'px';
                 }
-                if (el.style.height && el.style.height.endsWith('px') && el.style.height !== 'auto') {
-                    el.style.height = Math.max(16, Math.round(parseFloat(el.style.height) * s)) + 'px';
+                if (base.heightPx > 0) {
+                    el.style.height = Math.max(24, Math.round(base.heightPx * sSize)) + 'px';
                 }
-                if (el.style.fontSize && el.style.fontSize.endsWith('px')) {
-                    el.style.fontSize = Math.max(8, Math.round(parseFloat(el.style.fontSize) * s)) + 'px';
+                if (base.fontSizePx > 0) {
+                    el.style.fontSize = Math.max(10, Math.round(base.fontSizePx * sSize)) + 'px';
                 }
-                if (el.style.padding && el.style.padding.includes('px')) {
-                    el.style.padding = scalePxString(el.style.padding, s);
+                if (base.paddingStr) {
+                    el.style.padding = scalePxString(base.paddingStr, sSize);
                 }
+                const effW = parseFloat(el.style.width) || base.w || 40;
+                const effH = parseFloat(el.style.height) || base.h || 40;
+                let newLeft, newTop;
+                if (hasDrawPaths) {
+                    const sPos = Math.min(newW / bW, newH / bH);
+                    const dxPos = (newW - bW * sPos) / 2;
+                    const dyPos = (newH - bH * sPos) / 2;
+                    newLeft = Math.round(oldLeft * sPos + dxPos);
+                    newTop = Math.round(oldTop * sPos + dyPos);
+                } else {
+                    const u = Math.max(0, Math.min(1, (oldLeft + (base.w || 0) / 2) / bW));
+                    const v = Math.max(0, Math.min(1, (oldTop + (base.h || 0) / 2) / bH));
+                    newLeft = Math.round(u * newW - effW / 2);
+                    newTop = Math.round(v * newH - effH / 2);
+                }
+                const padEdge = 8;
+                newLeft = Math.max(padEdge, Math.min(Math.max(padEdge, Math.round(newW - effW - padEdge)), newLeft));
+                newTop = Math.max(padEdge, Math.min(Math.max(padEdge, Math.round(newH - effH - padEdge)), newTop));
+                el.style.left = newLeft + 'px';
+                el.style.top = newTop + 'px';
             }
+            markElementApplied(el);
         });
 
-        scaleDrawPathsProportionally(s, dx, dy);
+        scaleDrawPathsProportionally(sFrame, dxFrame, dyFrame);
         if (typeof window.hideVertexHandles === 'function') window.hideVertexHandles();
     }
 
@@ -664,7 +815,7 @@
         }
 
         // 3. Serbest çizimler veya fotoğraf üstü ok/callout varsa piksel kilidi için orantılı merkezle
-        adaptProportionalCentered(frames, customEls, oldW, oldH, newW, newH);
+        adaptProportionalCentered(frames, customEls, oldW, oldH, newW, newH, hasDrawPaths);
     }
 
     window.FormatLayoutAdapter = {

@@ -133,7 +133,7 @@
                 requestRender
             } = ctx;
 
-            if (!state || !state.active || !renderer || !canvasEl || !scene || !camera || !elements || elements.length === 0) {
+            if (!state || !state.active || state.hasBaked || !renderer || !canvasEl || !scene || !camera || !elements || elements.length === 0) {
                 return null;
             }
 

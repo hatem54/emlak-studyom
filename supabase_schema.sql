@@ -451,3 +451,112 @@ BEGIN
         EXECUTE 'ALTER FUNCTION public.handle_new_user_profile() SET search_path = public';
     END IF;
 END $$;
+
+-- ========================================================
+-- 9. 🛡️ GÜVENLİK & PERFORMANS SERTLEŞTİRMESİ (10 Aralık 2026)
+-- Canlı Supabase veritabanında migration (`security_performance_hardening_v2`) ile uygulandı.
+-- ========================================================
+
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
+CREATE OR REPLACE FUNCTION private.is_admin()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.profiles
+        WHERE id = (select auth.uid()) AND role = 'admin'
+    );
+$$;
+
+REVOKE ALL ON FUNCTION private.is_admin() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.is_admin() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.protect_profile_roles()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, private, pg_temp
+AS $$
+BEGIN
+    IF NOT private.is_admin() THEN
+        NEW.role := OLD.role;
+        NEW.is_banned := OLD.is_banned;
+        NEW.banned_reason := OLD.banned_reason;
+        IF current_setting('app.redeeming_license', true) IS DISTINCT FROM 'on' THEN
+            NEW.subscription_plan := OLD.subscription_plan;
+            NEW.subscription_expires_at := OLD.subscription_expires_at;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.error_logs_guard() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.handle_new_user_profile() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.protect_profile_roles() FROM PUBLIC, anon, authenticated;
+
+ALTER FUNCTION public.redeem_license_code(text) SET search_path = public, pg_temp;
+REVOKE ALL ON FUNCTION public.redeem_license_code(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.redeem_license_code(text) TO authenticated;
+
+-- Mükerrer politikaları tekilleştirme & (select auth.uid()) optimizasyonu
+DROP POLICY IF EXISTS "Admins can view and update all profiles" ON public.profiles;
+DROP POLICY IF EXISTS "Kullanicilar kendi profilini olusturabilir" ON public.profiles;
+DROP POLICY IF EXISTS "Adminler tum profilleri gorebilir" ON public.profiles;
+DROP POLICY IF EXISTS "Kullanicilar kendi profilini gorebilir" ON public.profiles;
+DROP POLICY IF EXISTS "Users can view own profile" ON public.profiles;
+DROP POLICY IF EXISTS "Kullanicilar kendi profilini guncelleyebilir" ON public.profiles;
+DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
+
+CREATE POLICY "profiles_select_own_or_admin" ON public.profiles FOR SELECT TO authenticated USING ((select auth.uid()) = id OR private.is_admin());
+CREATE POLICY "profiles_insert_own_or_admin" ON public.profiles FOR INSERT TO authenticated WITH CHECK ((select auth.uid()) = id OR private.is_admin());
+CREATE POLICY "profiles_update_own_or_admin" ON public.profiles FOR UPDATE TO authenticated USING ((select auth.uid()) = id OR private.is_admin()) WITH CHECK ((select auth.uid()) = id OR private.is_admin());
+CREATE POLICY "profiles_delete_admin" ON public.profiles FOR DELETE TO authenticated USING (private.is_admin());
+
+DROP POLICY IF EXISTS "Admins can do all on license_codes" ON public.license_codes;
+DROP POLICY IF EXISTS "Users can view only their own redeemed codes" ON public.license_codes;
+CREATE POLICY "license_codes_select_own_or_admin" ON public.license_codes FOR SELECT TO authenticated USING (used_by = (select auth.uid()) OR private.is_admin());
+CREATE POLICY "license_codes_insert_admin" ON public.license_codes FOR INSERT TO authenticated WITH CHECK (private.is_admin());
+CREATE POLICY "license_codes_update_admin" ON public.license_codes FOR UPDATE TO authenticated USING (private.is_admin()) WITH CHECK (private.is_admin());
+CREATE POLICY "license_codes_delete_admin" ON public.license_codes FOR DELETE TO authenticated USING (private.is_admin());
+
+DROP POLICY IF EXISTS "Admins can manage feedback" ON public.feedback;
+DROP POLICY IF EXISTS "Anyone can insert feedback" ON public.feedback;
+DROP POLICY IF EXISTS "Herkes feedback gonderebilir" ON public.feedback;
+DROP POLICY IF EXISTS "Adminler tum feedbackleri gorebilir" ON public.feedback;
+DROP POLICY IF EXISTS "Admins can view feedback" ON public.feedback;
+DROP POLICY IF EXISTS "Admins can update feedback" ON public.feedback;
+CREATE POLICY "feedback_insert_public" ON public.feedback FOR INSERT TO anon, authenticated WITH CHECK (length(trim(message)) > 0);
+CREATE POLICY "feedback_select_admin" ON public.feedback FOR SELECT TO authenticated USING (private.is_admin());
+CREATE POLICY "feedback_update_admin" ON public.feedback FOR UPDATE TO authenticated USING (private.is_admin()) WITH CHECK (private.is_admin());
+CREATE POLICY "feedback_delete_admin" ON public.feedback FOR DELETE TO authenticated USING (private.is_admin());
+
+DROP POLICY IF EXISTS "Admins can view and manage error logs" ON public.error_logs;
+DROP POLICY IF EXISTS "Anyone can insert error logs" ON public.error_logs;
+CREATE POLICY "error_logs_insert_public" ON public.error_logs FOR INSERT TO anon, authenticated WITH CHECK (length(trim(message)) > 0);
+CREATE POLICY "error_logs_select_admin" ON public.error_logs FOR SELECT TO authenticated USING (private.is_admin());
+CREATE POLICY "error_logs_update_admin" ON public.error_logs FOR UPDATE TO authenticated USING (private.is_admin()) WITH CHECK (private.is_admin());
+CREATE POLICY "error_logs_delete_admin" ON public.error_logs FOR DELETE TO authenticated USING (private.is_admin());
+
+DROP POLICY IF EXISTS "Herkes waitlist'e kayit olabilir" ON public.waitlist;
+DROP POLICY IF EXISTS "Adminler waitlist gorebilir" ON public.waitlist;
+CREATE POLICY "waitlist_insert_public" ON public.waitlist FOR INSERT TO anon, authenticated WITH CHECK (length(trim(email)) > 0);
+CREATE POLICY "waitlist_select_admin" ON public.waitlist FOR SELECT TO authenticated USING (private.is_admin());
+CREATE POLICY "waitlist_update_admin" ON public.waitlist FOR UPDATE TO authenticated USING (private.is_admin()) WITH CHECK (private.is_admin());
+CREATE POLICY "waitlist_delete_admin" ON public.waitlist FOR DELETE TO authenticated USING (private.is_admin());
+
+DROP FUNCTION IF EXISTS public.is_admin();
+DROP FUNCTION IF EXISTS public.get_my_role();
+
+CREATE INDEX IF NOT EXISTS idx_error_logs_user_id ON public.error_logs(user_id);
+CREATE INDEX IF NOT EXISTS idx_feedback_user_id ON public.feedback(user_id);
+CREATE INDEX IF NOT EXISTS idx_license_codes_created_by ON public.license_codes(created_by);
+CREATE INDEX IF NOT EXISTS idx_license_codes_used_by ON public.license_codes(used_by);
+DROP INDEX IF EXISTS public.idx_license_codes_code;

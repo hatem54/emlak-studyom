@@ -150,9 +150,9 @@
 
                 // 2. Gerçek şablon kartı veya butonu tıklandı mı?
                 const isRealTemplateClick = target.closest(
-                    '.canva-tpl-card, .tb-layout-card, .pro-json-card, .pro-tpl-card, .kolaj-btn, .fav-card, ' +
+                    '.canva-tpl-card, .tb-layout-card, .pro-tpl-card, .kolaj-btn, .fav-card, ' +
                     '.template-btn:not(#tpl-empty), ' +
-                    '[data-id^="canva"], [data-id^="pj_"], [data-id^="kolaj"], ' +
+                    '[data-id^="canva"], [data-id^="kolaj"], ' +
                     '[onclick*="renderKTemplate"], [onclick*="renderKurumsalTemplate"], [onclick*="renderCanvaTemplate"], ' +
                     '[onclick*="_kolaj"], [onclick*="applyPreset"], [onclick*="applyLayout"]'
                 );

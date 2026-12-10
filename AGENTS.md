@@ -163,3 +163,32 @@ Büyük kod tabanlarının yönetilebilirliğini ve yapay zekanın işlem hızı
   2. Raporda; çakışmanın nedeni, etkilenecek bileşenler ve varsa güvenli alternatif çözüm senaryoları net olarak açıklanacaktır.
   3. Kullanıcı raporu inceleyip onay verdikten veya kararlaştırılan yönde talimat verdikten sonra uygulama aşamasına geçilecektir.
 
+---
+
+## 7. Proje Altyapısı, Modül Haritası & Verimli Çalışma Özeti (Yeni Sohbetler İçin Tek Kaynak)
+
+Yeni sohbet açıldığında geçmiş konuşma mesajları taşınmaz; aşağıdaki mimari özet doğrudan bu dosyadan devralınır:
+
+### 7.1. Teknoloji Yığını ve Çalışma Şekli
+- **Yapı:** Build/bundler (Vite/Webpack) yoktur; `app.html` üzerinden `<script src="...">` ve global `window.*` nesneleriyle çalışan saf HTML/CSS/Vanilla JS uygulamasıdır.
+- **Grafik & Harita Motorları:** HTML5 Canvas, PixiJS WebGL (`modules/saber.js` neon efektleri), Three.js (`modules/three-d-engine.js`), Leaflet + Google Photorealistic 3D Tiles (`modules/satellite-core.js`, `modules/satellite-cadastre.js`).
+- **Veri Gizliliği & Taslaklar:** Müşteri görselleri sunucuya yüklenmez, tarayıcıda işlenir. Otomatik taslaklar `js/autoSave.js` ile tarayıcı `IndexedDB` (`CanvaAutoSaveDB`) üzerinde tutulur.
+
+### 7.2. Dış Servisler & Güvenlik Durumu
+- **Supabase (`emlakstudyom`, ID: `tijbyiqwqnxksapacyan`, `eu-west-2`):** `profiles`, `license_codes`, `feedback`, `waitlist`, `error_logs` tabloları (tümünde RLS aktif). Özel SMTP (Resend) aktif.
+- **Cloudflare Worker (`small-lab-3110.emlakstudyomtr.workers.dev`):** Gemini (`gemini-3.5-flash-lite`) chat, ilan metni süzme ve OCR köprüsü. İstemciden (`modules/ai-assistant.js`, `modules/parser-core.js`) `X-Emlak-Client: emlak-studiom-v7` başlığıyla çağrılır.
+- **Google Maps & TTS:** `config.js` içindeki harita anahtarı HTTP Referrer (`emlakstudyom.com/*`, `localhost:5500/*`, `127.0.0.1:*/*`) ile kısıtlıdır. `modules/voiceover-studio.js` harita anahtarını kullanmaz; kişisel/admin TTS anahtarı yoksa otomatik Standart TTS'e düşer.
+- **Güvenlik Kalkanı, Barındırma & SRI:** Canlı site **Vercel** üzerinde yayınlanır (`vercel.json` güvenlik başlıkları ve teknik dosya yönlendirmelerini yönetir; `_headers`/`_redirects` ise Cloudflare/Netlify uyumluluğu için tutulur). `modules/security-guard.js` (`DOMPurify`, XXE, piksel bombası koruması), `supabase_schema.sql`. Tüm CDN kütüphanelerinde `integrity` (SRI) mevcuttur (`pixi-filters.min.js` yerel `assets/vendor/` altındadır); CDN sürümü güncellenirse SHA-384 hash yenilenmelidir.
+
+### 7.3. Kritik Dosya & Şablon Haritası
+- **Sayfalar & Çekirdek:** `app.html` (ana stüdyo), `index.html` (vitrin/giriş), `admin.html` (yönetim & `error_logs`), `main.js`, `styles.css`, `sw.js`, `js/mode-manager.js`, `js/presence.js`.
+- **Şablon Sistemi:** `js/templateManager.js`, `modules/templates-core.js`, `modules/template-builder.js`, `modules/template-responsive-engine.js`, `tpl_kolaj/kolaj.js` (`.kolaj-foto` slotları) ve diğer `tpl_*/*.js` paketleri (`.photo-panel` slotları).
+- **Bilerek Eager Bırakılanlar:** `docs/ACILIS_PERFORMANS_YOL_HARITASI.md` (Bölüm 3.1) gereği `lucide`, `DOMPurify`, `SweetAlert2`, `Supabase`, `ThreeDEngine`, `TemplateBuilder`, `PhotoStaging` senkron/eager kalır; `heic2any` ise `core/utils.js` üzerinden idle/on-demand yüklenir.
+
+### 7.4. MCP ve Araç Kullanım Standardı
+- **`codebase-memory` MCP:** Repo indekslidir. Büyük dosyalarda (`app.html`, `styles.css`, `main.js`, `three-d-engine.js`) tüm dosyayı okumak yerine önce `search_graph`, `trace_path`, `get_code_snippet` veya `search_code` kullan.
+- **`context7` MCP:** Three.js, PixiJS, Leaflet ve Supabase güncel API dokümantasyonu için kullan.
+- **`supabase_mcp` & `cloudflare_cloudflare` MCP:** Veritabanı/RLS/Auth kontrolleri için Supabase, Worker/Pages/DNS kontrolleri için Cloudflare MCP'lerini kullan.
+- **Dosya Silme Kuralı:** Kullanıcı açık onay vermeden hiçbir dosya/klasör silinmez.
+
+

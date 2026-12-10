@@ -3,7 +3,21 @@
    css/dock-contextual.css
    ========================================================================== */
 
-/* 1. Tuval Altı Dock Kapsayıcısı: İki Katmanlı & Sıfır Tuval Kayması Garantisi */
+/* 1. Tuval Altı Dock Kapsayıcısı: Daima Tek Satır & Sıfır Alt Satır Taşması Garantisi */
+#canvasBottomDockShell,
+.canvas-bottom-dock-shell {
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    max-width: calc(100% - 16px) !important;
+    margin: 0 auto !important;
+    overflow: visible !important;
+    flex-shrink: 0 !important;
+    z-index: 100 !important;
+}
+
 #canvasBottomDock,
 .canvas-bottom-dock {
     display: flex !important;
@@ -13,16 +27,17 @@
     flex-wrap: nowrap !important;
     align-items: center !important;
     justify-content: safe center !important;
-    gap: 2.5px !important;
+    gap: 2px !important;
+    row-gap: 0 !important;
     white-space: nowrap !important;
-    max-width: calc(100% - 16px) !important;
+    max-width: 100% !important;
     width: fit-content !important;
     box-sizing: border-box !important;
-    scrollbar-width: none !important; /* Firefox */
-    -ms-overflow-style: none !important; /* IE/Edge */
-    padding: 2.5px 6px !important;
+    padding: 2.5px 5px !important;
     margin-left: auto !important;
     margin-right: auto !important;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
     z-index: 100 !important;
 }
 
@@ -243,8 +258,8 @@ body[data-theme="light"] .dock-contextual-slot .dock-btn.btn-red:hover {
     flex-shrink: 0 !important;
 }
 
-/* 6. Responsive Güvenlik & Dar Ekran Desteği (Asla Taşmama ve Sığma Garantisi) */
-@media (max-width: 1540px) {
+/* 6. Responsive Sıkılaştırma (Tek Satırı Koruyarak Sığdırma) */
+@media (max-width: 1780px) {
     #canvasBottomDock,
     .canvas-bottom-dock {
         gap: 2px !important;
@@ -265,15 +280,21 @@ body[data-theme="light"] .dock-contextual-slot .dock-btn.btn-red:hover {
     }
     #canvasBottomDock .dock-icon-btn,
     .canvas-bottom-dock .dock-icon-btn {
-        min-width: 20px !important;
-        width: 20px !important;
-        height: 20px !important;
+        min-width: 21px !important;
+        width: 21px !important;
+        height: 21px !important;
         font-size: 10px !important;
+    }
+    #canvasBottomDock .dock-divider,
+    .canvas-bottom-dock .dock-divider {
+        margin: 0 !important;
     }
 }
 
 /* 7. Mobilde Tuval Altı Dock ve Butonlarını Tamamen Gizle */
 @media (max-width: 768px), (max-height: 500px), (pointer: coarse) and (max-width: 1024px) {
+    #canvasBottomDockShell,
+    .canvas-bottom-dock-shell,
     #canvasBottomDock,
     .canvas-bottom-dock,
     .dock-contextual-slot,

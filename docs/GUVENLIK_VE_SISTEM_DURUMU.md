@@ -1,6 +1,6 @@
 # Emlak Stüdyom - Güvenlik ve Sistem Durumu Envanteri
 
-> **Son Güncelleme:** 11 Kasım 2026 (Yayın öncesi denetim ve düzeltmeler: Bölüm 4)  
+> **Son Güncelleme:** 10 Aralık 2026 (Güvenlik, performans ve dosya düzeni iyileştirmeleri: Bölüm 5)  
 > **Amaç:** Bu belge, geçmiş sohbetlerde **zaten yapılmış olan güvenlik önlemlerini** ve **hâlâ yapılması gereken eksikleri** net olarak ayırır. Her yeni yapay zeka ajanı veya geliştirici, daha önce yapılmış işleri tekrar sormamak ve sıfırdan incelememek için **önce bu belgeye bakmalıdır.**
 
 ---
@@ -74,7 +74,7 @@ Bu maddeler daha önce çözülmüştür, kodda veya harici panellerde aktiftir;
 
 > **Kapsam:** Güvenlik, çok kullanıcılı kullanımda donma/kasma, dış servis limitleri, veri kaybı, KVKK.
 > **Yöntem:** Kod okuma ve statik analiz. Önceki raporların (`PRODUCTION_AUDIT_REPORT.md`, `REKLAM_ONCESI_SON_KONTROL.md`) iddiaları kodla tek tek karşılaştırıldı.
-> **Düzeltme ilerlemesi:** [YAYIN_ONCESI_DUZELTMELER.md](YAYIN_ONCESI_DUZELTMELER.md) (hangi madde yapıldı, hangisi bekliyor).
+> **Düzeltme ilerlemesi:** [arsiv/YAYIN_ONCESI_DUZELTMELER.md](arsiv/YAYIN_ONCESI_DUZELTMELER.md) (hangi madde yapıldı, hangisi bekliyor).
 > **Son durum (12 Kasım 2026, 07:49):** Kod gerektiren tüm maddeler, Supabase SQL sertleştirmesi (4.6), Resend SMTP e-posta entegrasyonu (Ready to send) ve 12 adet test görselinin temizlenmesi (4.8) başarıyla tamamlandı.
 
 ### 4.1. Bu Denetimde Bakılan Alanlar (sonraki taramada tekrar bakılmasına gerek yok, sadece değişen dosyalar)
@@ -98,15 +98,36 @@ Bu maddeler daha önce çözülmüştür, kodda veya harici panellerde aktiftir;
 - [x] Supabase özel SMTP (Resend entegrasyonu tamamlandı, emlakstudyom.com DKIM/SPF/DMARC aktif, Ready to send)
 - [x] Google Cloud: Ödeme yöntemi tanımlı değil (tamamen ücretsiz katmanda); uygulama içi otomatik fallback sayesinde kota dolunca kesintisiz ücretsiz Standart ses motoruna geçiş aktif
 - [ ] Gemini anahtarı ücretli katmanda mı (ücretsizde dakikada ~10-15 istek)
-- [ ] Cloudflare Worker: IP rate limit + Origin kontrolü
-- [ ] GitHub deposu private mi
+- [x] Cloudflare Worker: IP rate limit (`AI_RATE_LIMITER`: 30 istek / 60 sn) + Origin allowlist + `GEMINI_API_KEY` Secret aktif (10 Aralık 2026)
+- [ ] Supabase Auth Dashboard: Leaked Password Protection (Pro plan gerektirir — ücretsiz planda `auth.js` ve `mode-manager.js` içinde 8+ karakter & yaygın şifre engeli aktif)
+- [x] Barındırma & Güvenlik Başlıkları (10 Aralık 2026): Canlı site **Vercel** üzerinde barındırılıyor (`guzelhosting.com` DNS → `216.198.79.1`). Vercel için kök dizine `vercel.json` eklendi (`X-Frame-Options`, `nosniff`, `Referrer-Policy`, `HSTS`, `admin.html` için `DENY`/`noindex`/`no-store` ve teknik dosyalar `supabase_schema.sql`, `AGENTS.md`, `docs/`, `archive/` için `/` yönlendirmesi). GitHub'a push edildiğinde Vercel otomatik yayınlar.
 
 ### 4.3. Bilinçli Olarak Ertelenen / Geri Çekilen Öneriler
 - **Uydu modüllerini ve `heic2any`'yi gecikmeli yükleme:** 3 Ekim rollback geçmişi nedeniyle (bkz. `ACILIS_PERFORMANS_YOL_HARITASI.md` 3.1) acil listeden çıkarıldı.
 - **Pro/filigran kontrolünü sunucuya taşıma, lisans kodu güçlendirme, Esri lisansı, mesafeli satış/ETBİS, çerez bandı:** Ücretli plana geçmeden önce yapılacak.
 
-### 4.4. Sonraki Taramada Bakılacaklar
-- `YAYIN_ONCESI_DUZELTMELER.md` içindeki `✅` maddelerin canlıda doğrulanması (kullanıcı testi).
+## 4.4. Sonraki Taramada Bakılacaklar
+- `docs/arsiv/YAYIN_ONCESI_DUZELTMELER.md` içindeki `✅` maddelerin canlıda doğrulanması (kullanıcı testi).
 - 4.2'deki panel maddelerinin sonucu.
 - Yeni eklenen modüllerde: global `mousemove` dinleyicisi, ham dataURL saklama, `innerHTML` ile temizlenmemiş veri.
+
+---
+
+## 5. 🛡️ 10 ARALIK 2026 GÜVENLİK, PERFORMANS VE TEMİZLİK GÜNCELLEMESİ
+
+- **Supabase Canlı Sertleştirme (`security_performance_hardening_v2`):**
+  - `is_admin()` özel `private` şemasına taşındı; tetikleyici fonksiyonların (`error_logs_guard`, `handle_new_user`, `handle_new_user_profile`, `protect_profile_roles`) `anon`/`authenticated` RPC çalıştırma izinleri kapatıldı; `redeem_license_code` yalnızca `authenticated` role sınırlandı.
+  - `profiles`, `license_codes`, `feedback`, `error_logs`, `waitlist` üzerindeki mükerrer RLS politikaları tekilleştirildi, `(select auth.uid())` optimizasyonu ve yabancı anahtar indeksleri eklendi. (`supabase_schema.sql` Bölüm 9 ile eşitlendi.)
+- **Cloudflare Worker (`small-lab-3110` V3.4):**
+  - `GEMINI_API_KEY` kod içinden çıkarılıp Cloudflare Worker Secret (`env.GEMINI_API_KEY`) olarak saklandı.
+  - IP başına dakikada 30 POST sınırı (`AI_RATE_LIMITER`), Origin izin listesi ve trace izleme aktif edildi.
+- **Ön Yüz & Yayım Güvenliği:**
+  - `js/searchManager.js` içindeki `eval()` çağrıları kaldırılıp güvenli doğrudan fonksiyon eşleşmesine geçirildi.
+  - `js/auth.js` ve `js/mode-manager.js` yeni kayıt / şifre yenilemede en az 8 karakter, harf+rakam ve yaygın zayıf şifre engeline geçirildi.
+  - `pixi-filters.min.js` yerelleştirilerek `assets/vendor/pixi-filters.min.js` altına alındı ve `sw.js` (`v533`) önbelleğine eklendi.
+  - Canlı sunucu (Vercel) için `vercel.json` eklendi; tüm güvenlik başlıkları ve teknik dosya yönlendirmeleri aktif edilecek şekilde hazırlandı.
+- **Klasör, Görsel & Ajan Düzeni:**
+  - Kural dosyası `AGENTS.md` içinde tekilleştirildi (`GEMINI.md` kaldırıldı), eski raporlar `docs/arsiv/` altına taşındı, `scratch/`, `update.ps1`, `preview_ajans.html` ve kullanılmayan `assets/logo/eski_logo_yedek/` temizlendi, `archive/` `.gitignore`'a eklendi.
+  - Büyük açılış görselleri (`header-skyline-gemini-matched.webp/png`, `splash_background.jpg`, `bodrum_luxury_villa.jpg`) kalite korunarak ~3,6 MB küçültüldü.
+  - Proje `codebase-memory` MCP'sinde indekslendi (`3.200` düğüm, `13.655` kenar).
 

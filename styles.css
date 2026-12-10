@@ -391,9 +391,9 @@ body[data-theme="light"] .cat-item:hover {
     transform: translateY(-1.5px) !important;
     box-shadow: 0 3px 10px rgba(56, 189, 248, 0.25) !important;
 }
-.info-text{font-size:10px;color:var(--text-muted);text-align:center;margin-bottom:5px;font-style:italic}
+.info-text{font-size:10px;color:var(--text-muted);text-align:center;margin-bottom:5px;font-style:italic;pointer-events:none}
 .preview-area{flex:2;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;min-height:0;padding:6px 10px 10px 10px;}
-.canvas-wrapper { margin: 0 auto !important; position: relative !important; }
+.canvas-wrapper { margin: 0 auto !important; position: relative !important; overflow: visible; }
 #canvas-container{position:absolute;top:0;left:0;width:1920px;height:1080px;background-color:#ffffff;overflow:hidden;transform-origin:top left;box-shadow:0 4px 30px rgba(0,0,0,0.18)}
 #photo-layer{position:absolute;width:100%;height:100%;top:0;left:0;z-index:1;background-color:transparent;background-size:cover;background-position:50% 50%;background-repeat:no-repeat;pointer-events:auto}
 #photo-layer.grabbing{cursor:grabbing}
@@ -402,13 +402,14 @@ body[data-theme="light"] .cat-item:hover {
 #vignette-layer{position:absolute;width:100%;height:100%;top:0;left:0;z-index:4;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center, transparent 35%, rgba(0,0,0,1) 95%)}
 #mask-layer{position:absolute;width:100%;height:100%;top:0;left:0;z-index:5;pointer-events:none;background-size:cover;background-repeat:no-repeat;background-position:center}
 #canva-render-layer{position:absolute;width:100%;height:100%;top:0;left:0;z-index:2;pointer-events:auto;display:none}
+.cvr-base .photo-panel{isolation:isolate;z-index:0}
 #ui-layer{position:absolute;width:100%;height:100%;top:0;left:0;z-index:auto;}
 #draw-layer{position:absolute;top:0;left:0;width:1920px;height:1080px;z-index:5;pointer-events:none}
 /* Logo her zaman en üstte - hiçbir katman logoyu örtmemelidir */
 #elLogo{position:absolute;z-index:99999 !important;pointer-events:auto !important;cursor:move !important;}
 #elLogo img, #elLogo #elLogoImg{display:block !important;width:100% !important;height:auto !important;object-fit:contain !important;pointer-events:none !important;}
 .draggable{position:absolute;cursor:move;touch-action:none;user-select:none}
-.draggable.dragging{opacity:.85;z-index:9999!important}
+.draggable.dragging{opacity:.85;z-index:9999!important;will-change:left,top}
 .draggable[contenteditable="true"]{cursor:text!important;user-select:text!important;outline:3px dashed var(--primary)!important;box-shadow:0 0 15px rgba(0,206,201,0.4)!important}
 .sh-badge{padding:14px 32px;font-weight:800;border-radius:8px;font-size:32px;text-transform:uppercase;letter-spacing:2px;box-shadow:0 10px 25px rgba(0,0,0,.3);white-space:nowrap!important;width:max-content!important;max-width:90%!important}
 .sh-price{font-weight:900;font-size:64px;text-shadow:0 4px 15px rgba(0,0,0,.6);padding:10px 20px;white-space:nowrap!important;width:max-content!important;cursor:move!important;pointer-events:auto!important;}
@@ -725,7 +726,8 @@ svg, .callout-svg-container svg, .is-svg-icon svg, .draw-svg-item, #drawCanvas {
     z-index: 35; 
     min-width: min-content;
     min-height: min-content;
-    word-break: break-word;
+    word-break: normal;
+    overflow-wrap: break-word;
 }
 #ui-layer .draggable{
     z-index: 35;
@@ -1420,8 +1422,8 @@ svg, .callout-svg-container svg, .is-svg-icon svg, .draw-svg-item, #drawCanvas {
         padding: 0 !important;
         z-index: 2;
     }
-    .app-header .logo { display: flex !important; align-items: center !important; height: 48px !important; }
-    .app-header .logo img { height: 48px !important; max-height: 48px !important; width: auto !important; object-fit: contain !important; }
+    .app-header .logo { display: flex !important; align-items: center !important; height: 42px !important; background: rgba(255, 255, 255, 0.94) !important; padding: 3px 10px !important; border-radius: 10px !important; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important; }
+    .app-header .logo img { height: 36px !important; max-height: 36px !important; width: auto !important; object-fit: contain !important; }
     .header-center-link { display: none !important; }
     .mobile-undo-redo { display: flex !important; gap: 5px !important; }
     .mobile-undo-redo .icon-btn {
@@ -1523,10 +1525,11 @@ svg, .callout-svg-container svg, .is-svg-icon svg, .draw-svg-item, #drawCanvas {
         padding: 0 !important; margin: 0 !important; border: none !important; position: relative !important; z-index: 100;
     }
     #mainTabs {
-        display: flex !important; flex-wrap: nowrap !important; overflow-x: auto !important; height: 95px !important; margin: 0 !important; padding: 0 40px 35px 10px !important;
-        background: #16162a !important; scrollbar-width: none; align-items: center; position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+        display: flex !important; flex-wrap: nowrap !important; overflow-x: auto !important; height: 82px !important; margin: 0 !important; padding: 6px 24px 18px 10px !important;
+        background: #16162a !important; scrollbar-width: thin !important; scrollbar-color: rgba(148,163,184,0.4) transparent !important; align-items: center; position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
     }
-    #mainTabs::-webkit-scrollbar { display: none; }
+    #mainTabs::-webkit-scrollbar { height: 3px; }
+    #mainTabs::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.4); border-radius: 3px; }
     .tab-btn {
         flex-shrink: 0 !important; 
         min-width: max-content !important; 
@@ -1540,7 +1543,7 @@ svg, .callout-svg-container svg, .is-svg-icon svg, .draw-svg-item, #drawCanvas {
         justify-content: center !important;
     }
     .panel::after {
-        content: ''; position: fixed; right: 0; bottom: 0; height: 90px; width: 30px; background: linear-gradient(to right, transparent, #16162a); pointer-events: none; z-index: 101 !important;
+        content: ''; position: fixed; right: 0; bottom: 0; height: 82px; width: 18px; background: linear-gradient(to right, transparent, #16162a); pointer-events: none; z-index: 101 !important;
     }
     /* Hide desktop Undo/Redo in tab bar */
     #mainTabs .tab-btn[onclick="undoGlobal()"], #mainTabs .tab-btn[onclick="redoGlobal()"] { display: none !important; }
@@ -1811,7 +1814,7 @@ body[data-theme="dark"] .fav-star.active {
 .text-rotate-handle {
     top: 0;
     left: 50%;
-    transform: translate(-50%, -50%) translateY(calc(-24px * var(--handle-scale, 1) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(-50%, -50%) translateY(calc(var(--el-rot-y, calc(-24px * var(--handle-scale, 1))) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
     background: #1e2238 !important;
     border-color: #00d2ff !important;
 }
@@ -1819,7 +1822,7 @@ body[data-theme="dark"] .fav-star.active {
 .text-delete-handle {
     bottom: 0px !important;
     left: 0px !important;
-    transform: translate(-50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(-50%, 50%) translate(calc(-1 * var(--el-hx-out, 0px) * var(--inv-sx, 1)), calc(var(--el-hy-out, 0px) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
     background: #1e2238 !important;
     border-color: #f43f5e !important;
     box-shadow: 0 2px 8px rgba(0,0,0,0.7), 0 0 6px rgba(244, 63, 94, 0.4) !important;
@@ -1833,14 +1836,14 @@ body[data-theme="dark"] .fav-star.active {
     bottom: 0px !important;
     right: 0px !important;
     cursor: nwse-resize;
-    transform: translate(50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(50%, 50%) translate(calc(var(--el-hx-out, 0px) * var(--inv-sx, 1)), calc(var(--el-hy-out, 0px) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
     background: #1e2238 !important;
     border-color: #00d2ff !important;
 }
 .text-lock-handle {
     top: 0px;
     right: 0px;
-    transform: translate(50%, -50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(50%, -50%) translate(calc(var(--el-hx-out, 0px) * var(--inv-sx, 1)), calc(-1 * var(--el-hy-out, 0px) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
     background: #1e2238 !important;
     border-color: #f59e0b !important;
     box-shadow: 0 2px 8px rgba(0,0,0,0.7), 0 0 6px rgba(245, 158, 11, 0.4) !important;
@@ -1883,22 +1886,42 @@ body[data-theme="dark"] .fav-star.active {
 .added-icon .text-rotate-handle {
     top: 0% !important;
     left: 50% !important;
-    transform: translate(-50%, -50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(-50%, -50%) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 .added-icon .text-lock-handle {
     top: 14.64% !important;
     right: 14.64% !important;
-    transform: translate(50%, -50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(50%, -50%) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 .added-icon .text-delete-handle {
     bottom: 14.64% !important;
     left: 14.64% !important;
-    transform: translate(-50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(-50%, 50%) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 .added-icon .text-resize-handle {
     bottom: 14.64% !important;
     right: 14.64% !important;
-    transform: translate(50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(50%, 50%) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
+}
+.added-icon.el-compact-handles .text-rotate-handle {
+    top: 0 !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) translateY(calc(var(--el-rot-y, calc(-24px * var(--handle-scale, 1))) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
+}
+.added-icon.el-compact-handles .text-lock-handle {
+    top: 0px !important;
+    right: 0px !important;
+    transform: translate(50%, -50%) translate(calc(var(--el-hx-out, 0px) * var(--inv-sx, 1)), calc(-1 * var(--el-hy-out, 0px) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
+}
+.added-icon.el-compact-handles .text-delete-handle {
+    bottom: 0px !important;
+    left: 0px !important;
+    transform: translate(-50%, 50%) translate(calc(-1 * var(--el-hx-out, 0px) * var(--inv-sx, 1)), calc(var(--el-hy-out, 0px) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
+}
+.added-icon.el-compact-handles .text-resize-handle {
+    bottom: 0px !important;
+    right: 0px !important;
+    transform: translate(50%, 50%) translate(calc(var(--el-hx-out, 0px) * var(--inv-sx, 1)), calc(var(--el-hy-out, 0px) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 
 .added-icon.el-selected::after { display: none; }
@@ -2171,35 +2194,35 @@ body.floating-panels-active .floating-expand-btn {
 }
 
 /* Dinamik Handle Boyutları (--handle-scale ile Görsel/Tuval Zoom Telafisi) */
-.callout-rotator { 
-    transform: translateX(-50%) scale(var(--handle-scale, 1)) !important; 
+.callout-rotator {
+    transform: translateX(-50%) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1))) !important;
     transform-origin: center center !important;
 }
 .text-rotate-handle {
     top: 0;
-    transform: translate(-50%, -50%) translateY(calc(-24px * var(--handle-scale, 1) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(-50%, -50%) translateY(calc(var(--el-rot-y, calc(-24px * var(--handle-scale, 1))) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
     transform-origin: center center !important;
 }
-.callout-resizer { 
-    transform: scale(var(--handle-scale, 1)) !important; 
+.callout-resizer {
+    transform: scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1))) !important;
     transform-origin: bottom right !important;
 }
-.callout-lock-btn { 
-    transform: scale(var(--handle-scale, 1)) !important; 
-    transform-origin: top right !important; 
+.callout-lock-btn {
+    transform: scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1))) !important;
+    transform-origin: top right !important;
 }
-.callout-controls, .cbtn-del { 
-    transform: scale(var(--handle-scale, 1)) !important; 
-    transform-origin: bottom left !important; 
+.callout-controls, .cbtn-del {
+    transform: scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1))) !important;
+    transform-origin: bottom left !important;
 }
 .text-resize-handle {
-    transform: translate(50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(50%, 50%) translate(calc(var(--el-hx-out, 0px) * var(--inv-sx, 1)), calc(var(--el-hy-out, 0px) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 .text-delete-handle {
-    transform: translate(-50%, 50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(-50%, 50%) translate(calc(-1 * var(--el-hx-out, 0px) * var(--inv-sx, 1)), calc(var(--el-hy-out, 0px) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 .text-lock-handle {
-    transform: translate(50%, -50%) scale(calc(var(--handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--inv-sy, 1))) !important;
+    transform: translate(50%, -50%) translate(calc(var(--el-hx-out, 0px) * var(--inv-sx, 1)), calc(-1 * var(--el-hy-out, 0px) * var(--inv-sy, 1))) scale(calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sx, 1)), calc(var(--handle-scale, 1) * var(--el-handle-scale, 1) * var(--inv-sy, 1))) !important;
 }
 .draw-handle { 
     transform: scale(var(--handle-scale, 1)) !important; 
@@ -3599,8 +3622,8 @@ body[data-theme="light"] .app-header {
 }
 
 body[data-theme="light"] #modeBanner {
-    top: 24px !important;
-    left: 36px !important;
+    top: 10px !important;
+    left: 28px !important;
 }
 
 body[data-theme="light"],
@@ -5430,6 +5453,21 @@ body[data-theme="light"] .theme-toggle-btn:hover {
     visibility: visible !important;
 }
 
+/* 2b. Çoklu seçimde (Marquee / Tümünü Seç / Shift+Click) kilitli olmayan bireysel tutamaç ve kilit dilleri gizlenir */
+body.multi-select-active .el-selected:not([data-locked="true"]):not(.locked-el) > .text-handle:not(.is-locked),
+body.multi-select-active .el-selected:not([data-locked="true"]):not(.locked-el) .text-handle:not(.is-locked),
+body.multi-select-active .el-selected:not([data-locked="true"]):not(.locked-el) .callout-rotator,
+body.multi-select-active .el-selected:not([data-locked="true"]):not(.locked-el) .callout-resizer,
+body.multi-select-active .el-selected:not([data-locked="true"]):not(.locked-el) .callout-lock-btn:not(.is-locked),
+body.multi-select-active .el-selected:not([data-locked="true"]):not(.locked-el) .cbtn-del,
+body.multi-select-active .el-selected:not([data-locked="true"]):not(.locked-el) .callout-controls {
+    display: none !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+    transition: none !important;
+}
+
 /* 3. Boşa tıklayınca sadece kilit görünsün (If it's locked, show the lock icon even when NOT selected) */
 .text-lock-handle.is-locked,
 .callout-lock-btn.is-locked,
@@ -5455,15 +5493,7 @@ body[data-theme="light"] .theme-toggle-btn:hover {
     display: none !important;
 }
 
-/* Şablon içi metinlerde tutamaçlar kesinlikle gizli olmalı, metin ve butonların üzerini kapatmamalı */
-.editable-text .text-handle,
-#canva-render-layer .text-handle,
-.cvr-base .text-handle {
-    opacity: 0 !important;
-    pointer-events: none !important;
-    visibility: hidden !important;
-    display: none !important;
-}
+/* Şablon içi metinlerde dışa aktarım dışında yalnızca seçiliyken (.el-selected) tutamaçlar görünür */
 
 /* Şablon içi metin seçildiğinde veya düzenlenirken metni kapatmayan temiz odak çerçevesi */
 .editable-text:focus,
@@ -7253,7 +7283,7 @@ body[data-theme="light"] .photo-layer-tab.active {
 
 
 /* Override editable-text hiding handles for brand elements */
-.brand-element.editable-text.selected .text-handle, .brand-element.editable-text.el-selected .text-handle { opacity: 1 !important; pointer-events: auto !important; visibility: visible !important; display: flex !important; }
+body:not(.multi-select-active) .brand-element.editable-text.selected .text-handle, body:not(.multi-select-active) .brand-element.editable-text.el-selected .text-handle { opacity: 1 !important; pointer-events: auto !important; visibility: visible !important; display: flex !important; }
 
 
 
@@ -7523,4 +7553,115 @@ html body[data-theme="dark"] .panel i.fa-regular:not(.fa-circle-check) {
 
 html body[data-theme="dark"] .panel input[type="checkbox"] {
     accent-color: #94a3b8;
+}
+
+/* Mobil ve Dar Ekranlar (<=768px): Panel zemini koyu kaldığı için masaüstü açık-tema koyu metin kurallarını güvenli açık renge çek */
+@media (max-width: 768px) {
+    html body .panel .section-title,
+    html body .panel .saber-section-title,
+    html body .panel .smart-section-header,
+    html body .panel .smart-section-header.blue,
+    html body .panel .hsl-accordion summary,
+    html body .panel #photoMasksAccordion summary,
+    html body .panel #tab-canva .hsl-accordion summary,
+    html body .panel .tb-accordion-summary,
+    html body .panel #template-accordion-container .accordion-header,
+    html body .panel #calloutAccordion .accordion-header,
+    html body .panel #iconCategoryList .cat-btn,
+    html body .panel .saber-accordion-header,
+    html body .panel .saber-accordion-title,
+    html body .panel .cat-header,
+    html body .panel .smart-suggestions-header,
+    html body .panel .advanced-font-summary {
+        color: #f1f5f9 !important;
+        border-color: #334155 !important;
+    }
+    html body .panel .input-group label,
+    html body .panel .slider-group label,
+    html body .panel .slider-group label span:first-child,
+    html body .panel .color-row label,
+    html body .panel .select-row label,
+    html body .panel .snap-toggle-label,
+    html body .panel .staging-quality-label,
+    html body .panel .staging-select-all-row,
+    html body .panel .mask-checkbox-label,
+    html body .panel .saber-toggle-label,
+    html body .panel .saber-toggle-label-text {
+        color: #e2e8f0 !important;
+    }
+    html body .panel i.fa-solid:not(.fa-trash-can):not(.fa-trash-alt):not(.fa-trash-arrow-up):not(.fa-check):not(.fa-circle-check):not(.fa-minus),
+    html body .panel i.fas:not(.fa-trash-can):not(.fa-trash-alt):not(.fa-trash-arrow-up):not(.fa-check):not(.fa-circle-check):not(.fa-minus),
+    html body .panel i.fa-regular:not(.fa-circle-check) {
+        color: #cbd5e1 !important;
+    }
+}
+
+/* Şablon ve Kolaj Fotoğraf Penceresi Üzerindeki Görsel Aç Butonu (--handle-scale ile okunaklı sabit ekran boyutu) */
+#canvas-container .photo-panel > .slot-photo-change-btn,
+#canvas-container .kolaj-foto > .slot-photo-change-btn {
+    position: absolute !important;
+    top: calc(10px * var(--handle-scale, 1)) !important;
+    right: calc(10px * var(--handle-scale, 1)) !important;
+    left: auto !important;
+    z-index: 25 !important;
+    background: rgba(15, 23, 42, 0.84) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.35) !important;
+    border-radius: calc(7px * var(--handle-scale, 1)) !important;
+    padding: calc(5px * var(--handle-scale, 1)) calc(10px * var(--handle-scale, 1)) !important;
+    font-size: calc(11.5px * var(--handle-scale, 1)) !important;
+    font-weight: 700 !important;
+    font-family: 'ClassicAmpersand', 'Space Grotesk', sans-serif !important;
+    cursor: pointer !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: calc(5px * var(--handle-scale, 1)) !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.38) !important;
+    backdrop-filter: blur(4px) !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    max-width: calc(100% - 12px) !important;
+    pointer-events: auto !important;
+    opacity: 0.9 !important;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease !important;
+}
+#canvas-container .photo-panel > .slot-photo-change-btn.slot-btn-left,
+#canvas-container .kolaj-foto > .slot-photo-change-btn.slot-btn-left {
+    right: auto !important;
+    left: calc(10px * var(--handle-scale, 1)) !important;
+}
+#canvas-container .photo-panel > .slot-photo-change-btn.slot-btn-bottom-right,
+#canvas-container .kolaj-foto > .slot-photo-change-btn.slot-btn-bottom-right {
+    top: auto !important;
+    bottom: calc(10px * var(--handle-scale, 1)) !important;
+    right: calc(10px * var(--handle-scale, 1)) !important;
+    left: auto !important;
+}
+#canvas-container .photo-panel > .slot-photo-change-btn.slot-btn-bottom-left,
+#canvas-container .kolaj-foto > .slot-photo-change-btn.slot-btn-bottom-left {
+    top: auto !important;
+    bottom: calc(10px * var(--handle-scale, 1)) !important;
+    right: auto !important;
+    left: calc(10px * var(--handle-scale, 1)) !important;
+}
+#canvas-container .photo-panel > .slot-photo-change-btn:hover,
+#canvas-container .kolaj-foto > .slot-photo-change-btn:hover {
+    background: #0284c7 !important;
+    border-color: #38bdf8 !important;
+    opacity: 1 !important;
+}
+#canvas-container .photo-panel > .slot-photo-change-btn i,
+#canvas-container .kolaj-foto > .slot-photo-change-btn i {
+    color: #38bdf8 !important;
+    font-size: calc(11px * var(--handle-scale, 1)) !important;
+    pointer-events: none !important;
+}
+#canvas-container .photo-panel > .slot-photo-change-btn:hover i,
+#canvas-container .kolaj-foto > .slot-photo-change-btn:hover i {
+    color: #ffffff !important;
+}
+.is-exporting .slot-photo-change-btn {
+    display: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
 }

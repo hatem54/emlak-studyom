@@ -101,7 +101,7 @@
     left: 0 !important;
     right: 0 !important;
     height: 42% !important;
-    background: linear-gradient(180deg, rgba(15, 23, 42, 0.25) 0%, rgba(15, 23, 42, 0.95) 100%) !important;
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.25) 0%, rgba(15, 23, 42, 0.95) 100%);
     backdrop-filter: blur(2px) !important;
     -webkit-backdrop-filter: blur(2px) !important;
     padding: 3px 6px !important;
@@ -118,8 +118,8 @@
     position: absolute !important;
     top: -15px !important;
     right: 6px !important;
-    background: #0284c7 !important;
-    color: #ffffff !important;
+    background: #0284c7;
+    color: #ffffff;
     font-size: 6.5px !important;
     font-weight: 800 !important;
     padding: 1.5px 5px !important;
@@ -137,11 +137,11 @@
 .m-bottom-banner .m-price-pill {
     font-size: 7.5px !important;
     font-weight: 800 !important;
-    color: #38bdf8 !important;
-    background: rgba(56, 189, 248, 0.18) !important;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.18);
     padding: 1px 4px !important;
     border-radius: 2px !important;
-    border: 0.5px solid rgba(56, 189, 248, 0.4) !important;
+    border: 0.5px solid rgba(56, 189, 248, 0.4);
 }
 
 .m-bottom-banner .m-spec-row {
@@ -152,7 +152,7 @@
 .m-bottom-banner .m-spec-dot {
     height: 2.5px !important;
     border-radius: 1.5px !important;
-    background: rgba(255, 255, 255, 0.75) !important;
+    background: rgba(255, 255, 255, 0.75);
 }
 
 /* 4.2. Sol Sütun & Vitrin */
@@ -162,10 +162,10 @@
     left: 0 !important;
     bottom: 0 !important;
     width: 38% !important;
-    background: rgba(15, 23, 42, 0.9) !important;
+    background: rgba(15, 23, 42, 0.9);
     backdrop-filter: blur(3px) !important;
     -webkit-backdrop-filter: blur(3px) !important;
-    border-right: 1.5px solid #38bdf8 !important;
+    border-right: 1.5px solid #38bdf8;
     padding: 4px !important;
     display: flex !important;
     flex-direction: column !important;
@@ -179,13 +179,13 @@
     height: 4px !important;
     width: 75% !important;
     border-radius: 2px !important;
-    background: #38bdf8 !important;
+    background: #38bdf8;
 }
 
 .m-left-panel .m-line {
     height: 2.5px !important;
     border-radius: 1.5px !important;
-    background: rgba(255, 255, 255, 0.75) !important;
+    background: rgba(255, 255, 255, 0.75);
 }
 
 /* 4.3. Sağ Panel */
@@ -195,10 +195,10 @@
     right: 0 !important;
     bottom: 0 !important;
     width: 38% !important;
-    background: rgba(15, 23, 42, 0.9) !important;
+    background: rgba(15, 23, 42, 0.9);
     backdrop-filter: blur(3px) !important;
     -webkit-backdrop-filter: blur(3px) !important;
-    border-left: 1.5px solid #38bdf8 !important;
+    border-left: 1.5px solid #38bdf8;
     padding: 4px !important;
     display: flex !important;
     flex-direction: column !important;
@@ -212,21 +212,21 @@
     height: 4px !important;
     width: 75% !important;
     border-radius: 2px !important;
-    background: #38bdf8 !important;
+    background: #38bdf8;
 }
 
 .m-right-panel .m-line {
     height: 2.5px !important;
     border-radius: 1.5px !important;
-    background: rgba(255, 255, 255, 0.75) !important;
+    background: rgba(255, 255, 255, 0.75);
 }
 
 /* 4.4. Çift Altın / Prestij Çerçeve */
 .m-gold-frame {
     position: absolute !important;
     inset: 3px !important;
-    border: 1.5px solid #d4af37 !important;
-    outline: 1px solid rgba(212, 175, 55, 0.4) !important;
+    border: 1.5px solid #d4af37;
+    outline: 1px solid rgba(212, 175, 55, 0.4);
     outline-offset: -3px !important;
     border-radius: 3px !important;
     pointer-events: none !important;
@@ -239,8 +239,8 @@
 
 .m-gold-frame .m-gold-badge {
     align-self: flex-start !important;
-    background: #d4af37 !important;
-    color: #0f172a !important;
+    background: #d4af37;
+    color: #0f172a;
     font-size: 6px !important;
     font-weight: 900 !important;
     padding: 1px 3px !important;
@@ -250,9 +250,9 @@
 
 .m-gold-frame .m-gold-price {
     align-self: flex-end !important;
-    background: rgba(15, 23, 42, 0.88) !important;
-    border: 1px solid #d4af37 !important;
-    color: #d4af37 !important;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid #d4af37;
+    color: #d4af37;
     font-size: 6.5px !important;
     font-weight: 800 !important;
     padding: 1px 4px !important;
@@ -267,10 +267,10 @@
     transform: translate(-50%, -50%) !important;
     width: 78% !important;
     height: 56% !important;
-    background: rgba(15, 23, 42, 0.82) !important;
+    background: rgba(15, 23, 42, 0.82);
     backdrop-filter: blur(6px) !important;
     -webkit-backdrop-filter: blur(6px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.25) !important;
+    border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: 6px !important;
     padding: 4px 6px !important;
     display: flex !important;
@@ -309,8 +309,8 @@
     width: 38px !important;
     height: 38px !important;
     border-radius: 50% !important;
-    border: 2px solid #fbbf24 !important;
-    background: rgba(15, 23, 42, 0.65) !important;
+    border: 2px solid #fbbf24;
+    background: rgba(15, 23, 42, 0.65);
     backdrop-filter: blur(2px) !important;
     -webkit-backdrop-filter: blur(2px) !important;
     box-shadow: 0 0 8px rgba(251, 191, 36, 0.3) !important;
@@ -332,12 +332,12 @@
 
 .m-afis-top {
     height: 12px !important;
-    background: #0284c7 !important;
+    background: #0284c7;
     border-radius: 2px !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    color: #ffffff !important;
+    color: #ffffff;
     font-size: 6px !important;
     font-weight: 800 !important;
     letter-spacing: 0.5px !important;
@@ -358,7 +358,7 @@
 
 .m-afis-bottom {
     height: 14px !important;
-    background: rgba(15, 23, 42, 0.92) !important;
+    background: rgba(15, 23, 42, 0.92);
     border-radius: 2px !important;
     display: flex !important;
     align-items: center !important;
@@ -732,27 +732,85 @@
 }
 .mk-k10-right {
     position: absolute !important;
-    top: 6px !important;
-    right: 6px !important;
+    top: 5px !important;
+    right: 5px !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 3px !important;
-    width: 22px !important;
+    gap: 2.5px !important;
+    width: 21px !important;
     z-index: 2 !important;
 }
 .mk-k10-right .mk-k-thumb {
+    height: 12px !important;
+    border: 1px solid #c0c0c0 !important;
+}
+.mk-k10-leftgrid {
+    position: absolute !important;
+    bottom: 18px !important;
+    left: 5px !important;
+    right: 30px !important;
+    display: flex !important;
+    gap: 2.5px !important;
+    height: 14px !important;
+    z-index: 2 !important;
+}
+.mk-k10-leftgrid .mk-k-thumb {
     height: 14px !important;
     border: 1px solid #c0c0c0 !important;
 }
 .mk-k10-bottom {
     position: absolute !important;
     bottom: 4px !important;
-    left: 6px !important;
-    right: 6px !important;
-    height: 12px !important;
-    background: rgba(0, 0, 0, 0.6) !important;
+    left: 5px !important;
+    right: 5px !important;
+    height: 11px !important;
+    background: rgba(0, 0, 0, 0.65) !important;
     border-radius: 2px !important;
     z-index: 2 !important;
+}
+
+/* Standart Şablon Mini Görsel Kart Önizlemesi */
+.template-btn.has-std-preview {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+    padding: 5px !important;
+    text-align: left !important;
+}
+.m-std-mini {
+    position: relative;
+    width: 100%;
+    height: 44px;
+    border-radius: 4px;
+    background: url('../assets/bodrum_luxury_villa.jpg') center/cover no-repeat;
+    overflow: hidden;
+    box-sizing: border-box;
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.25);
+}
+.m-std-mini-frame {
+    position: absolute;
+    inset: 3px;
+    pointer-events: none;
+}
+.m-std-mini-badge,
+.m-std-mini-price,
+.m-std-mini-details {
+    position: absolute;
+    font-size: 5px;
+    font-weight: 800;
+    line-height: 1;
+    padding: 1.5px 3px;
+    border-radius: 2px;
+    white-space: nowrap;
+}
+.m-std-mini-title {
+    font-size: 9.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-right: 16px;
 }
 
 /* 5. Kart Alt Bilgisi (Başlık & Açıklama) */

@@ -11,6 +11,7 @@ scratch/
 
 # Yayına gitmemesi gerekenler (11 Kasım 2026 denetimi)
 assets_backup/
+archive/
 *_debug.png
 quad_*.png
 frame_crop.png

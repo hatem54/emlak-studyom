@@ -50,22 +50,17 @@ async function checkUserMode() {
       // 🛡️ KAYITSIZ KULLANICI GİRİŞ KONTROLÜ:
       // Kullanıcı sisteme kayıtlı değilken "Google ile Giriş Yap" diyerek geldiyse içeri alma!
       const authIntent = localStorage.getItem('emlak_auth_intent');
-      if (authIntent) {
+      const oauthNewFlag = localStorage.getItem('emlak_oauth_new_user');
+      if (authIntent || oauthNewFlag) {
           localStorage.removeItem('emlak_auth_intent');
+          localStorage.removeItem('emlak_oauth_new_user');
           const userCreatedAt = new Date(session.user.created_at).getTime();
-          const isNewlyCreated = (Date.now() - userCreatedAt) < 180000; // Son 3 dakikada mı oluştu?
-          
-          if (authIntent === 'login' && isNewlyCreated) {
-              console.warn('⛔ Kayıtsız kullanıcı Google Giriş Yap ile geldi. Giriş engelleniyor...');
-              await window.supabaseClient.auth.signOut();
-              localStorage.removeItem('emlak_remember_me');
-              sessionStorage.removeItem('emlak_tab_session');
-              window.location.href = 'index.html?auth_error=not_registered';
-              return 'not_registered';
-          }
+          const isNewlyCreated = (Date.now() - userCreatedAt) < 180000;
+          const provider = (session.user.app_metadata && session.user.app_metadata.provider) || 'email';
+          const isOAuthUser = provider !== 'email' || (authIntent === 'login' || authIntent === 'register' || oauthNewFlag === 'true');
 
-          // 🎉 Google ile HIZLI KAYIT olan kullanıcıya şifre belirleme imkanı sun (İki türlü de girebilmesi için):
-          if (authIntent === 'register' && isNewlyCreated) {
+          // 🎉 Google/OAuth ile ilk kez giriş veya kayıt olan kullanıcıya opsiyonel şifre belirleme sun
+          if (isOAuthUser && isNewlyCreated && provider !== 'email') {
               setTimeout(() => {
                   if (typeof Swal !== 'undefined') {
                       Swal.fire({
@@ -73,7 +68,7 @@ async function checkUserMode() {
                           html: `<div style="font-size:14px; line-height:1.6; color:#cbd5e1; text-align:left; margin-top:8px;">
                               Google ile hesabınız başarıyla oluşturuldu!<br><br>
                               Sonraki girişlerinizde <b>e-posta ve şifrenizle de</b> giriş yapabilmek için dilerseniz hemen bir şifre belirleyebilirsiniz:
-                              <input id="swalGooglePass" type="password" placeholder="Şifreniz (En az 6 karakter)" class="swal2-input" style="background:#0f172a; color:#fff; border:1px solid #334155; margin-top:12px; width:80%;">
+                              <input id="swalGooglePass" type="password" placeholder="En az 8 karakter, harf ve rakam" class="swal2-input" style="background:#0f172a; color:#fff; border:1px solid #334155; margin-top:12px; width:80%;">
                           </div>`,
                           background: '#1e293b',
                           color: '#fff',
@@ -84,8 +79,20 @@ async function checkUserMode() {
                           cancelButtonColor: '#475569',
                           preConfirm: () => {
                               const pass = document.getElementById('swalGooglePass') ? document.getElementById('swalGooglePass').value : '';
-                              if (!pass || pass.length < 6) {
-                                  Swal.showValidationMessage('Şifre en az 6 karakter olmalıdır');
+                              if (!pass || pass.length < 8) {
+                                  Swal.showValidationMessage('Şifre en az 8 karakter olmalıdır');
+                                  return false;
+                              }
+                              const lower = pass.toLowerCase();
+                              const weakList = ['12345678', '123456789', '1234567890', '87654321', '00000000', '11111111', 'password', 'password1', 'password123', 'qwerty123', 'qwertyui', 'abc12345', 'emlak123', 'emlak1234', 'emlakstudyom', 'admin123', 'parola123', 'sifre123', 'şifre123'];
+                              const sameChar = /^(.)\1+$/.test(pass);
+                              const seqDigits = /^\d+$/.test(pass) && ('01234567890123456789'.includes(pass) || '98765432109876543210'.includes(pass));
+                              if (weakList.includes(lower) || sameChar || seqDigits) {
+                                  Swal.showValidationMessage('Bu şifre çok yaygın veya tahmin edilebilir. Lütfen daha güçlü bir şifre seçin');
+                                  return false;
+                              }
+                              if (!/[a-zA-ZçğıöşüÇĞİÖŞÜ]/.test(pass) || !/\d/.test(pass)) {
+                                  Swal.showValidationMessage('Şifre en az 1 harf ve 1 rakam içermelidir');
                                   return false;
                               }
                               return pass;
@@ -418,7 +425,7 @@ const DEMO_TEMPLATE_PREFIXES = ['C', 'D', 'M'];
 function observeTemplateGrid() {
   const lockAllTemplates = () => {
     // 1. canva-tpl-card olanlar (Klasik, Dinamik, Minimal, Kurumsal, Özel, Portföy, Sosyal, Elit)
-    const cards = document.querySelectorAll('.canva-tpl-card:not(.pro-tpl-card):not(.pro-json-card)');
+    const cards = document.querySelectorAll('.canva-tpl-card:not(.pro-tpl-card)');
     
     // Debug: Bulunan tüm kartların data-id'sini yaz (İLK KEZ)
     if (!window._templatesLogged) {
@@ -428,7 +435,7 @@ function observeTemplateGrid() {
     }
     
     cards.forEach(card => {
-      if (card.classList.contains('pro-tpl-card') || card.classList.contains('pro-json-card')) return;
+      if (card.classList.contains('pro-tpl-card')) return;
       const dataId = card.dataset.id || '';
       // Prefix'i bul (canvaC1 -> C, canvaK5 -> K, canva1 -> "NUM")
       const match = dataId.match(/^canva([A-Z]|[0-9])/);

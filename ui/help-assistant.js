@@ -52,7 +52,8 @@ const HelpAssistant = {
             });
 
             this.createUI();
-            this.addSystemMessage("Merhaba! EmlakStüdyom Akıllı Yardımcısına hoş geldiniz. Tasarım adımları, 3D stüdyo, TKGM parsel, neon çerçeve ve tüm sorularınız için bana danışabilirsiniz:", [
+            this.addSystemMessage("Merhaba! EmlakStüdyom Akıllı Yardımcısına hoş geldiniz. Tasarım adımları, klavye kısayolları, 3D stüdyo, TKGM parsel ve tüm sorularınız için bana danışabilirsiniz:", [
+                "Klavye & Fare Kısayolları",
                 "İşlem Sırası Nasıl Olmalı?", 
                 "3D Stüdyo & Katı Silüet",
                 "Uydu & TKGM Parsel",
@@ -71,7 +72,7 @@ const HelpAssistant = {
         this.fabEl = document.createElement('div');
         this.fabEl.className = 'help-assistant-fab';
         this.fabEl.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles" style="font-size:16px;"></i>';
-        this.fabEl.title = "Akıllı Yardımcı & SSS";
+        this.fabEl.title = "Akıllı Yardımcı & Kısayollar";
         this.fabEl.onclick = () => this.togglePanel();
         document.body.appendChild(this.fabEl);
 
@@ -82,10 +83,16 @@ const HelpAssistant = {
         let html = `
             <div class="ha-header">
                 <h4 class="ha-header-title"><i class="fa-solid fa-wand-magic-sparkles" style="color:#00e5ff; margin-right:6px;"></i>Akıllı Yardımcı & SSS</h4>
-                <button class="ha-close-btn" onclick="HelpAssistant.togglePanel()">✕</button>
+                <div class="ha-header-actions">
+                    <button type="button" class="ha-mode-btn" id="haShortcutsToggleBtn" title="Klavye ve Fare Kısayolları" onclick="HelpAssistant.toggleShortcutsView()">
+                        <i class="fa-solid fa-keyboard"></i> Kısayollar
+                    </button>
+                    <button type="button" class="ha-close-btn" onclick="HelpAssistant.togglePanel()" title="Kapat">✕</button>
+                </div>
             </div>
             <div class="ha-body" id="ha-chat-body"></div>
-            <div class="ha-footer">
+            <div class="ha-shortcuts-view" id="ha-shortcuts-view" style="display:none;">${this.buildShortcutsMarkup()}</div>
+            <div class="ha-footer" id="ha-footer">
                 <input type="text" class="ha-input" id="ha-input" placeholder="Bir soru sorun veya işlem sırası yazın..." onkeypress="if(event.key==='Enter') HelpAssistant.handleUserInput()">
                 <button type="button" class="ha-voice-btn" id="haVoiceBtn" title="Sesli Komut Ver" onclick="HelpAssistant.toggleVoiceRecognition()">
                     <i class="fa-solid fa-microphone"></i>
@@ -100,8 +107,74 @@ const HelpAssistant = {
         document.body.appendChild(this.panelEl);
 
         this.chatBodyEl = document.getElementById('ha-chat-body');
+        this.shortcutsViewEl = document.getElementById('ha-shortcuts-view');
+        this.footerEl = document.getElementById('ha-footer');
+        this.shortcutsToggleBtnEl = document.getElementById('haShortcutsToggleBtn');
         this.inputEl = document.getElementById('ha-input');
         this.voiceBtnEl = document.getElementById('haVoiceBtn');
+    },
+
+    buildShortcutsMarkup: function() {
+        const groups = [
+            {
+                title: 'Görünüm ve Yakınlaştırma',
+                items: [
+                    ['Boş Alanda Çift Tık', ['Çift Tık'], '2x yakınlaştır / 1x sıfırla'],
+                    ['Her Noktada Çift Tık', ['Alt', 'Çift Tık'], 'Fotoğraf/şablon üstünde 2x zoom'],
+                    ['Zoom Sıfırla', ['0'], 'veya Ctrl+0'],
+                    ['Yakınlaştır / Uzaklaştır', ['=', '-'], 'veya Ctrl + / -'],
+                    ['Tuvali Kaydır', ['Boşluk', 'Sürükle'], ''],
+                    ['Tam Ekran Aç / Kapat', ['F'], ''],
+                    ['Izgara Aç / Kapat', ['G'], ''],
+                    ['Öncesi / Sonrası', ['\\', 'O'], '']
+                ]
+            },
+            {
+                title: 'Fotoğraf ve Hızlı Format',
+                items: [
+                    ['Fotoğraf Sabit / Serbest', ['L'], ''],
+                    ['16:9 / 9:16 / 4:5 / 1:1', ['1', '2', '3', '4'], 'Anlık tuval formatı'],
+                    ['Format & Kadraj Sıfırla', ['Formatla Çift Tık'], '']
+                ]
+            },
+            {
+                title: 'Öge, Metin ve Proje',
+                items: [
+                    ['Açıyı 0° Yap', ['Döndürme Çift Tık'], '2D / 3D / Kolaj'],
+                    ['Arkaya / Öne Al', ['[', ']'], ''],
+                    ['Seçili Ögeyi Kilitle', ['K'], ''],
+                    ['Grupla / Grubu Çöz', ['Ctrl+G', 'Ctrl+Shift+G'], ''],
+                    ['Çoğalt / Kopyala / Yapıştır', ['Ctrl+D', 'Ctrl+C', 'Ctrl+V'], ''],
+                    ['Geri Al / İleri Al', ['Ctrl+Z', 'Ctrl+Y'], ''],
+                    ['Projeyi Kaydet', ['Ctrl+S'], ''],
+                    ['Sil / İnce Taşı', ['Del', 'Ok Tuşları'], '']
+                ]
+            }
+        ];
+
+        return groups.map(g => {
+            const rows = g.items.map(([label, keys, note]) => {
+                const kHtml = keys.map(k => `<kbd>${k}</kbd>`).join('');
+                const titleAttr = note ? ` title="${note}"` : '';
+                return `<div class="ha-sc-row"${titleAttr}><span class="ha-sc-desc">${label}</span><span class="ha-sc-keys">${kHtml}</span></div>`;
+            }).join('');
+            return `<div class="ha-sc-group"><div class="ha-sc-group-title">${g.title}</div>${rows}</div>`;
+        }).join('');
+    },
+
+    toggleShortcutsView: function(forceOpen) {
+        const showShortcuts = typeof forceOpen === 'boolean'
+            ? forceOpen
+            : (this.shortcutsViewEl && this.shortcutsViewEl.style.display === 'none');
+        if (this.shortcutsViewEl) this.shortcutsViewEl.style.display = showShortcuts ? 'flex' : 'none';
+        if (this.chatBodyEl) this.chatBodyEl.style.display = showShortcuts ? 'none' : 'flex';
+        if (this.footerEl) this.footerEl.style.display = showShortcuts ? 'none' : 'flex';
+        if (this.shortcutsToggleBtnEl) {
+            this.shortcutsToggleBtnEl.classList.toggle('active', showShortcuts);
+            this.shortcutsToggleBtnEl.innerHTML = showShortcuts
+                ? '<i class="fa-solid fa-comments"></i> Sohbet'
+                : '<i class="fa-solid fa-keyboard"></i> Kısayollar';
+        }
     },
 
     togglePanel: function() {
@@ -310,7 +383,9 @@ const HelpAssistant = {
             const workerUrl = 'https://small-lab-3110.emlakstudyomtr.workers.dev';
             
             // Belirli kritik teknik konular yerel zengin motorla anında karşılanır
-            const isLocalPriority = q.includes("3d") || q.includes("katı") || q.includes("silüet") || 
+            const isLocalPriority = q.includes("kısayol") || q.includes("tuş") || q.includes("klavye") ||
+                                    q.includes("zoom") || q.includes("yakınlaş") || q.includes("çift tık") ||
+                                    q.includes("3d") || q.includes("katı") || q.includes("silüet") || 
                                     q.includes("çerçeve") || q.includes("tkgm") || q.includes("uydu") || 
                                     q.includes("netleştir") || q.includes("silgi") || q.includes("ekstra") || 
                                     q.includes("sıra") || q.includes("adım") || q.includes("kurtar") || q.includes("geri yükle");
@@ -361,6 +436,22 @@ const HelpAssistant = {
                     ]);
                     return;
                 }
+            }
+
+            // 0.5 KLAVYE VE FARE KISAYOLLARI
+            if (q.includes("kısayol") || q.includes("tuş") || q.includes("klavye") || q.includes("zoom") || q.includes("yakınlaş") || q.includes("çift tık")) {
+                const answer = `<b>⌨️ Hızlı Klavye ve Fare Kısayolları:</b><br><br>
+                • <b>Boş Alan Çift Tık:</b> Tuvali <code>2x</code> yakınlaştırır, ikinci çift tıkta <code>1x</code> sıfırlar.<br>
+                • <b>Alt + Çift Tık:</b> Fotoğraf veya şablon üstünde dahi odaklanarak yakınlaştırır.<br>
+                • <b>0 / = / -:</b> Zoom sıfırlar (<code>0</code>) veya kademeli yakınlaştırır/uzaklaştırır.<br>
+                • <b>F / G / L:</b> Tam ekran (<code>F</code>), Izgara (<code>G</code>), Fotoğraf Sabit/Serbest (<code>L</code>).<br>
+                • <b>1 – 4:</b> <code>16:9</code>, <code>9:16</code>, <code>4:5</code>, <code>1:1</code> format geçişi.<br>
+                • <b>\\ veya O:</b> Öncesi / Sonrası karşılaştırma · <b>Ctrl+S:</b> Kaydet.`;
+                const actionBtns = [
+                    { label: "Tüm Kısayol Listesini Aç", onClick: () => HelpAssistant.toggleShortcutsView(true) }
+                ];
+                this.addSystemMessage(answer, ["İşlem Sırası Nasıl Olmalı?", "3D Stüdyo & Katı Silüet"], actionBtns);
+                return;
             }
 
             // 1. 3D STÜDYO & KATI SİLÜET

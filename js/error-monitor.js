@@ -50,6 +50,8 @@
         if (m.includes('Failed to update a ServiceWorker')) return true;
         if (m.includes('[ErrorMonitor]')) return true;
         if (m === 'AbortError' || m.startsWith('AbortError:')) return true;
+        if (m.includes('Created TensorFlow Lite') || m.includes('XNNPACK delegate') || /^INFO:\s*Created\s+/i.test(m)) return true;
+        if (m.includes('DB not initialized')) return true;
         return false;
     }
 

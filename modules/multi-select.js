@@ -152,6 +152,7 @@
             ? window.selectedElements.filter(el => el && el.parentNode)
             : [];
         const count2D = list2D.length;
+        document.body.classList.toggle('multi-select-active', count2D > 1);
         const sel3D = (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function')
             ? window.ThreeDGrouping.getSelected3DElements()
             : [];
@@ -844,6 +845,7 @@
                 window.ThreeDGrouping.duplicateSelectedElements();
             }
             if (!window.selectedElements || window.selectedElements.length === 0) {
+                if (typeof window.renderLayers === 'function') window.renderLayers();
                 return;
             }
         }
@@ -1035,6 +1037,9 @@
         if (typeof window.recordHistory === 'function') window.recordHistory('Toplu Silme');
         if (typeof window.renderLayers === 'function') window.renderLayers();
         window.updateMultiSelectUI();
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
     };
 
     window.multiSelectChangeColor = function(color) {
@@ -1290,7 +1295,13 @@
         }
 
         const targets = getValidMultiSelectElements(window.selectedElements);
-        if (!targets || targets.length === 0) return;
+        if (!targets || targets.length === 0) {
+            if (sel3D && sel3D.length > 0) {
+                if (typeof window.renderLayers === 'function') window.renderLayers();
+                if (typeof window.recordHistory === 'function') window.recordHistory('Toplu 3D Döndürme');
+            }
+            return;
+        }
         targets.forEach(el => {
             const curRot = parseFloat(el.dataset.rotation) || 0;
             let newRot = (curRot + deltaDeg) % 360;
@@ -1609,6 +1620,9 @@
         // 2. Seçili 2D ögeleri boyutlandır
         if (window.selectedElements && window.selectedElements.length > 0) {
             window.multiSelectScale2DElements(factor, null, options);
+        } else if (sel3D.length > 0 && !options.skipHistory) {
+            if (typeof window.renderLayers === 'function') window.renderLayers();
+            if (typeof window.recordHistory === 'function') window.recordHistory('Toplu 3D Boyutlandırma');
         }
     };
 

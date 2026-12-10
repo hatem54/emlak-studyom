@@ -33,7 +33,7 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js" integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2" crossorigin="anonymous"></script>
     <script src="js/supabase-client.js?v=20260819-2" defer></script>
     <script src="js/error-monitor.js?v=20261013-1" defer></script>
-    <script src="js/auth.js?v=20261119-1" defer></script>
+    <script src="js/auth.js?v=20261210-1" defer></script>
     <script>
         (function() {
             const savedTheme = localStorage.getItem('emlakstudiom_theme') || localStorage.getItem('emlak_app_theme') || 'light';
@@ -1051,7 +1051,7 @@
                     <div class="form-group">
                         <label>Şifre</label>
                         <div style="position:relative;">
-                            <input type="password" id="registerPassword" placeholder="Min. 6 karakter" style="padding-right: 46px;" required autocomplete="new-password">
+                            <input type="password" id="registerPassword" placeholder="En az 8 karakter, harf ve rakam" style="padding-right: 46px;" required autocomplete="new-password">
                             <button type="button" 
                                     class="password-toggle-btn" 
                                     onclick="togglePasswordVisibility(this, event)"
@@ -1106,7 +1106,7 @@
                     <div class="form-group">
                         <label>Yeni Şifre</label>
                         <div style="position:relative;">
-                            <input type="password" id="newPassword" placeholder="Min. 6 karakter" style="padding-right: 46px;" required autocomplete="new-password">
+                            <input type="password" id="newPassword" placeholder="En az 8 karakter, harf ve rakam" style="padding-right: 46px;" required autocomplete="new-password">
                             <button type="button" 
                                     class="password-toggle-btn" 
                                     onclick="togglePasswordVisibility(this, event)"
@@ -1120,7 +1120,7 @@
                     <div class="form-group">
                         <label>Yeni Şifre (Tekrar)</label>
                         <div style="position:relative;">
-                            <input type="password" id="newPasswordConfirm" placeholder="Min. 6 karakter" style="padding-right: 46px;" required autocomplete="new-password">
+                            <input type="password" id="newPasswordConfirm" placeholder="En az 8 karakter, harf ve rakam" style="padding-right: 46px;" required autocomplete="new-password">
                             <button type="button" 
                                     class="password-toggle-btn" 
                                     onclick="togglePasswordVisibility(this, event)"

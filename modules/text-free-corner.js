@@ -23,6 +23,7 @@
     let _resizeObs = null;
     let _classObs = null;
     let _internalSync = false;
+    let _suppressResizeUntil = 0;
     let _expectedBox = null;
 
     function _stopObserving() {
@@ -51,7 +52,7 @@
         if (typeof ResizeObserver !== 'function') return;
         if (!_resizeObs) {
             _resizeObs = new ResizeObserver(() => {
-                if (_internalSync || !_active || !_activeEl || !_activeEl.isConnected) return;
+                if (_internalSync || Date.now() < _suppressResizeUntil || !_active || !_activeEl || !_activeEl.isConnected) return;
                 const act = _activeEl;
                 const w = act.offsetWidth || parseFloat(act.style.width) || 0;
                 const h = act.offsetHeight || parseFloat(act.style.height) || 0;
@@ -63,7 +64,10 @@
                 if (_expectedBox && _expectedBox.w > 10 && _expectedBox.h > 10) {
                     const rx = w / _expectedBox.w;
                     const ry = h / _expectedBox.h;
-                    if (Math.abs(rx - 1) > 0.015 || Math.abs(ry - 1) > 0.015) {
+                    // freequad modunda yalnizca genislik disaridan degistiginde olcekle; PNG yukseklik reflow'unda asla kucultme
+                    const widthChanged = Math.abs(rx - 1) > 0.025;
+                    const heightChanged = act.dataset.textWarpMode !== 'freequad' && Math.abs(ry - 1) > 0.025;
+                    if (widthChanged || heightChanged) {
                         TextFreeCorner.syncScale(act, _expectedBox.w, w, null, null, null, null, _expectedBox.h, h);
                     }
                 }
@@ -248,7 +252,7 @@
 
         const dpi = isLiveDrag
             ? 2.0
-            : Math.min(4.0, Math.max(2.5, Math.min(3600 / Math.max(1, outW), 3600 / Math.max(1, outH))));
+            : Math.min(3.0, Math.max(2.0, Math.min(2400 / Math.max(1, outW), 2400 / Math.max(1, outH))));
 
         const outCvs = document.createElement('canvas');
         outCvs.width = Math.round(outW * dpi);
@@ -293,6 +297,28 @@
             }
         }
 
+        // CSS rotate/scale daha önce canvasa işlendiyse, çift dönüşümü önlemek için inline transform'u ve scaleX/scaleY'yi temizle
+        if (el.dataset.textWarpActive !== 'true' && !el.dataset.preWarpTransformSaved) {
+            el.dataset.preWarpTransformSaved = 'true';
+            el.dataset.preWarpTransform = el.style.transform || '';
+            el.dataset.preWarpRotation = el.dataset.rotation || '0';
+            el.dataset.preWarpScale = el.dataset.scale || '1';
+            if (el.dataset.scaleX !== undefined) el.dataset.preWarpScaleX = el.dataset.scaleX;
+            if (el.dataset.scaleY !== undefined) el.dataset.preWarpScaleY = el.dataset.scaleY;
+        }
+        const curTransform2D = _getElTransform2D(el);
+        if (_hasNonTrivialTransform2D(curTransform2D)) {
+            el.style.transform = 'none';
+            el.dataset.rotation = '0';
+            el.dataset.scale = '1';
+            delete el.dataset.scaleX;
+            delete el.dataset.scaleY;
+            if (el.style && el.style.removeProperty) {
+                el.style.removeProperty('--inv-sx');
+                el.style.removeProperty('--inv-sy');
+            }
+        }
+
         el.style.left = Math.round(minX) + 'px';
         el.style.top = Math.round(minY) + 'px';
 
@@ -313,15 +339,15 @@
             });
         }
 
+        const boxW = Math.max(40, Math.round(outW));
+        const boxH = Math.max(10, Math.round(outH));
         _internalSync = true;
-        _expectedBox = { w: Math.max(40, Math.round(outW)), h: Math.max(10, Math.round(outH)) };
+        _suppressResizeUntil = Date.now() + 450;
+        _expectedBox = { w: boxW, h: boxH };
         if (typeof window.TextProTools.applyWarpedImage === 'function') {
             window.TextProTools.applyWarpedImage(el, outCvs.toDataURL('image/png'), outW, outH, 'freequad');
         }
-        _expectedBox = {
-            w: el.offsetWidth || Math.max(40, Math.round(outW)),
-            h: el.offsetHeight || Math.max(10, Math.round(outH))
-        };
+        _expectedBox = { w: boxW, h: boxH };
         requestAnimationFrame(() => { _internalSync = false; });
     }
 
@@ -340,7 +366,7 @@
                 if (isCorner) {
                     dot.title = idx === 0 ? `Sol-${labelPrefix} Köşe` : `Sağ-${labelPrefix} Köşe`;
                 } else {
-                    dot.title = `${labelPrefix} Ara Nokta ${idx} (Sürükleyerek esnetin)`;
+                    dot.title = `${labelPrefix} Ara Nokta ${idx} — Düzlem boyunca kaydırıp istediğiniz yeri esnetin`;
                 }
                 _dotsLayerEl.appendChild(dot);
             });
@@ -351,11 +377,53 @@
         _renderOverlayDOM();
     }
 
-    function _renderOverlayDOM() {
+    let _cachedVisBounds = null;
+
+    function _computeVisBounds(cc, cw) {
+        let minVisX = -Infinity, maxVisX = Infinity, minVisY = -Infinity, maxVisY = Infinity;
+        const previewArea = cc ? cc.closest('.preview-area') : null;
+        if (cc && previewArea) {
+            const ccRect = cc.getBoundingClientRect();
+            const paRect = previewArea.getBoundingClientRect();
+            if (ccRect.width > 10 && paRect.width > 10) {
+                const visScale = ccRect.width / Math.max(1, cw);
+                const padPx = 12 / Math.max(0.2, visScale);
+                minVisX = (paRect.left - ccRect.left) / visScale + padPx;
+                maxVisX = (paRect.right - ccRect.left) / visScale - padPx;
+                minVisY = (paRect.top - ccRect.top) / visScale + padPx;
+                maxVisY = (paRect.bottom - ccRect.top) / visScale - padPx;
+            }
+        }
+        return { minVisX, maxVisX, minVisY, maxVisY };
+    }
+
+    function _renderOverlayDOM(opts) {
         if (!_overlayEl) return;
+        const fastTranslate = !!(opts && opts.fastTranslate);
         const sf = _getScale();
         const dotScale = Math.max(1.0, 0.72 / Math.max(0.25, sf));
-        _overlayEl.style.setProperty('--fc-dot-scale', dotScale.toFixed(2));
+        if (!fastTranslate) {
+            _overlayEl.style.setProperty('--fc-dot-scale', dotScale.toFixed(2));
+        }
+
+        const cc = document.getElementById('canvas-container');
+        if (cc && !fastTranslate) {
+            const cw = parseFloat(cc.style.width) || cc.offsetWidth || 1920;
+            const ch = parseFloat(cc.style.height) || cc.offsetHeight || 1080;
+            if (_overlayEl.parentElement && _overlayEl.parentElement.classList.contains('canvas-wrapper')) {
+                _overlayEl.style.left = '0px';
+                _overlayEl.style.top = '0px';
+                _overlayEl.style.right = 'auto';
+                _overlayEl.style.bottom = 'auto';
+                _overlayEl.style.width = cw + 'px';
+                _overlayEl.style.height = ch + 'px';
+                _overlayEl.style.transformOrigin = 'top left';
+                _overlayEl.style.transform = cc.style.transform || `scale(${sf})`;
+            }
+            _cachedVisBounds = _computeVisBounds(cc, cw);
+        }
+        const vis = (opts && opts.visBounds) || _cachedVisBounds || (cc ? _computeVisBounds(cc, parseFloat(cc.style.width) || 1920) : { minVisX: -Infinity, maxVisX: Infinity, minVisY: -Infinity, maxVisY: Infinity });
+        const { minVisX, maxVisX, minVisY, maxVisY } = vis;
 
         if (_dotsLayerEl) {
             _dotsLayerEl.querySelectorAll('.free-corner-dot').forEach(dot => {
@@ -364,15 +432,26 @@
                 const arr = rail === 'bot' ? _botPts : _topPts;
                 const p = arr[idx];
                 if (!p) return;
-                dot.style.left = p.x + 'px';
-                dot.style.top = p.y + 'px';
-                const isSel = _selectedPt && _selectedPt.rail === rail && _selectedPt.idx === idx;
-                dot.classList.toggle('is-selected', Boolean(isSel));
+                const drawX = (isFinite(minVisX) && isFinite(maxVisX) && minVisX < maxVisX)
+                    ? Math.min(maxVisX, Math.max(minVisX, p.x))
+                    : p.x;
+                const drawY = (isFinite(minVisY) && isFinite(maxVisY) && minVisY < maxVisY)
+                    ? Math.min(maxVisY, Math.max(minVisY, p.y))
+                    : p.y;
+                dot.style.left = drawX + 'px';
+                dot.style.top = drawY + 'px';
+                if (!fastTranslate) {
+                    const isSel = _selectedPt && _selectedPt.rail === rail && _selectedPt.idx === idx;
+                    dot.classList.toggle('is-selected', Boolean(isSel));
+                }
             });
         }
 
         const poly = _overlayEl.querySelector('#freeCornerQuadPoly');
-        if (poly && _topPts.length >= 2 && _botPts.length >= 2) {
+        if (poly && fastTranslate && typeof opts.tx === 'number' && typeof opts.ty === 'number') {
+            poly.setAttribute('transform', `translate(${opts.tx.toFixed(1)}, ${opts.ty.toFixed(1)})`);
+        } else if (poly && _topPts.length >= 2 && _botPts.length >= 2) {
+            if (typeof poly.removeAttribute === 'function') poly.removeAttribute('transform');
             const evalTop = _buildRailEvaluator(_topPts);
             const evalBot = _buildRailEvaluator(_botPts);
             const samples = 24;
@@ -389,10 +468,76 @@
         }
     }
 
+    function _reparameterizeAndSortRail(arr, draggedIdx) {
+        if (!Array.isArray(arr) || arr.length < 3) return draggedIdx;
+        const n = arr.length;
+        if (draggedIdx <= 0 || draggedIdx >= n - 1) return draggedIdx;
+
+        const draggedObj = arr[draggedIdx];
+        const ax = arr[0].x, ay = arr[0].y;
+        const bx = arr[n - 1].x, by = arr[n - 1].y;
+        const abx = bx - ax, aby = by - ay;
+        const abLen2 = abx * abx + aby * aby;
+
+        if (abLen2 > 1) {
+            const mid = arr.slice(1, n - 1).map(p => ({
+                p,
+                t: ((p.x - ax) * abx + (p.y - ay) * aby) / abLen2
+            }));
+            mid.sort((a, b) => a.t - b.t);
+            for (let i = 0; i < mid.length; i++) {
+                arr[i + 1] = mid[i].p;
+            }
+        }
+
+        const newIdx = arr.indexOf(draggedObj);
+        let totalLen = 0;
+        const cum = [0];
+        for (let i = 1; i < n; i++) {
+            totalLen += Math.hypot(arr[i].x - arr[i - 1].x, arr[i].y - arr[i - 1].y);
+            cum.push(totalLen);
+        }
+        arr[0].u = 0;
+        arr[n - 1].u = 1;
+        if (totalLen > 1e-3) {
+            const minGap = 0.015;
+            for (let i = 1; i < n - 1; i++) {
+                let uVal = cum[i] / totalLen;
+                const minAllowed = arr[i - 1].u + minGap;
+                const maxAllowed = 1 - (n - 1 - i) * minGap;
+                uVal = maxAllowed > minAllowed
+                    ? Math.max(minAllowed, Math.min(maxAllowed, uVal))
+                    : (i / (n - 1));
+                arr[i].u = Number(uVal.toFixed(4));
+            }
+        }
+        return newIdx >= 0 ? newIdx : draggedIdx;
+    }
+
+    function _syncRailDotIndices(rail, prevIdx, newIdx, len) {
+        if (!_dotsLayerEl || prevIdx === newIdx) return;
+        const railDots = Array.from(_dotsLayerEl.querySelectorAll(`.free-corner-dot[data-rail="${rail}"]`))
+            .sort((a, b) => parseInt(a.dataset.idx, 10) - parseInt(b.dataset.idx, 10));
+        if (railDots.length !== len) return;
+        const [movedDot] = railDots.splice(prevIdx, 1);
+        railDots.splice(newIdx, 0, movedDot);
+        const labelPrefix = rail === 'bot' ? 'Alt' : 'Üst';
+        railDots.forEach((d, i) => {
+            d.dataset.idx = String(i);
+            if (i > 0 && i < len - 1) {
+                d.title = `${labelPrefix} Ara Nokta ${i} — Düzlem boyunca kaydırıp istediğiniz yeri esnetin`;
+            }
+        });
+    }
+
     function _ensureOverlay() {
         const cc = document.getElementById('canvas-container');
         if (!cc) return null;
-        if (_overlayEl && _overlayEl.isConnected) return _overlayEl;
+        const host = cc.closest('.canvas-wrapper') || cc;
+        if (_overlayEl && _overlayEl.isConnected) {
+            if (_overlayEl.parentElement !== host) host.appendChild(_overlayEl);
+            return _overlayEl;
+        }
 
         const ov = document.createElement('div');
         ov.id = 'freeCornerWarpOverlay';
@@ -402,11 +547,16 @@
             <svg class="free-corner-svg"><polygon id="freeCornerQuadPoly" class="free-corner-poly" points=""></polygon></svg>
             <div id="freeCornerDotsLayer"></div>
         `;
-        cc.appendChild(ov);
+        host.appendChild(ov);
 
         _dotsLayerEl = ov.querySelector('#freeCornerDotsLayer');
 
         ov.addEventListener('mousedown', (e) => {
+            if (e.target.closest('.free-corner-dot') || (_active && _activeEl && e.target.closest('#freeCornerWarpOverlay'))) {
+                e.stopPropagation();
+            }
+        });
+        ov.addEventListener('click', (e) => {
             if (e.target.closest('.free-corner-dot') || (_active && _activeEl && e.target.closest('#freeCornerWarpOverlay'))) {
                 e.stopPropagation();
             }
@@ -416,7 +566,7 @@
             const dot = e.target.closest('.free-corner-dot');
             if (!dot || !_activeEl) return;
             const rail = dot.dataset.rail === 'bot' ? 'bot' : 'top';
-            const idx = parseInt(dot.dataset.idx, 10);
+            let idx = parseInt(dot.dataset.idx, 10);
             const arr = rail === 'bot' ? _botPts : _topPts;
             if (!arr[idx]) return;
 
@@ -425,6 +575,7 @@
             _renderOverlayDOM();
 
             let isDown = true;
+            window._suppressOutsideDeselectUntil = Date.now() + 60000;
             const startClientX = e.clientX;
             const startClientY = e.clientY;
             const startPx = arr[idx].x;
@@ -432,6 +583,7 @@
 
             const onMove = (mv) => {
                 if (!isDown || !_activeEl || !arr[idx]) return;
+                window._suppressOutsideDeselectUntil = Date.now() + 60000;
                 if (mv.pointerType === 'mouse' && (mv.buttons & 1) === 0) {
                     onUp(mv);
                     return;
@@ -441,6 +593,15 @@
                 const dy = (mv.clientY - startClientY) / sf;
                 arr[idx].x = Math.round(startPx + dx);
                 arr[idx].y = Math.round(startPy + dy);
+                if (idx > 0 && idx < arr.length - 1) {
+                    const prevIdx = idx;
+                    const nextIdx = _reparameterizeAndSortRail(arr, prevIdx);
+                    if (nextIdx !== prevIdx) {
+                        _syncRailDotIndices(rail, prevIdx, nextIdx, arr.length);
+                        idx = nextIdx;
+                    }
+                    _selectedPt = { rail, idx };
+                }
                 _renderOverlayDOM();
                 if (!_rafPending) {
                     _rafPending = true;
@@ -454,6 +615,7 @@
             const onUp = (upEv) => {
                 if (!isDown) return;
                 isDown = false;
+                window._suppressOutsideDeselectUntil = Date.now() + 700;
                 if (upEv && upEv.pointerId !== undefined) {
                     try { dot.releasePointerCapture(upEv.pointerId); } catch (ex) {}
                 }
@@ -479,18 +641,127 @@
         return ov;
     }
 
+    function _getElTransform2D(el) {
+        let deg = 0;
+        let sx = 1;
+        let sy = 1;
+        if (!el) return { deg, sx, sy };
+
+        const inlineT = (el.style && el.style.transform) ? el.style.transform : '';
+        if (el.dataset && nodeHasRotation(el)) {
+            const dr = parseFloat(el.dataset.rotation);
+            if (isFinite(dr)) deg = dr;
+        }
+        if (Math.abs(deg) < 0.01 && inlineT) {
+            const rotMatch = inlineT.match(/rotate\(\s*([+-]?\d*\.?\d+)\s*(deg|rad|turn)?\s*\)/i);
+            if (rotMatch) {
+                const v = parseFloat(rotMatch[1]);
+                const unit = (rotMatch[2] || 'deg').toLowerCase();
+                if (isFinite(v)) {
+                    deg = unit === 'rad' ? (v * 180 / Math.PI) : (unit === 'turn' ? v * 360 : v);
+                }
+            }
+        }
+        if (el.dataset) {
+            const baseS = parseFloat(el.dataset.scale);
+            const rawSx = parseFloat(el.dataset.scaleX);
+            const rawSy = parseFloat(el.dataset.scaleY);
+            if (isFinite(rawSx) && Math.abs(rawSx) > 0.01) sx = rawSx;
+            else if (isFinite(baseS) && Math.abs(baseS) > 0.01) sx = baseS;
+            if (isFinite(rawSy) && Math.abs(rawSy) > 0.01) sy = rawSy;
+            else if (isFinite(baseS) && Math.abs(baseS) > 0.01) sy = baseS;
+        }
+        if (inlineT) {
+            const scMatch = inlineT.match(/scale\(\s*([+-]?\d*\.?\d+)(?:\s*,\s*([+-]?\d*\.?\d+))?\s*\)/i);
+            if (scMatch && sx === 1 && sy === 1) {
+                const s1 = parseFloat(scMatch[1]);
+                const s2 = scMatch[2] !== undefined ? parseFloat(scMatch[2]) : s1;
+                if (isFinite(s1) && Math.abs(s1) > 0.01) sx = s1;
+                if (isFinite(s2) && Math.abs(s2) > 0.01) sy = s2;
+            }
+        }
+        if (Math.abs(deg) < 0.01 && !nodeHasRotation(el) && typeof window.getComputedStyle === 'function') {
+            try {
+                const ct = window.getComputedStyle(el).transform;
+                if (ct && ct !== 'none') {
+                    const mMatch = ct.match(/^matrix\(([^)]+)\)/);
+                    if (mMatch) {
+                        const parts = mMatch[1].split(',').map(v => parseFloat(v.trim()));
+                        if (parts.length >= 4 && parts.every(isFinite)) {
+                            deg = Math.atan2(parts[1], parts[0]) * 180 / Math.PI;
+                            if (sx === 1 && sy === 1) {
+                                const mx = Math.hypot(parts[0], parts[1]);
+                                const my = Math.hypot(parts[2], parts[3]);
+                                if (mx > 0.01) sx = mx;
+                                if (my > 0.01) sy = my;
+                            }
+                        }
+                    }
+                }
+            } catch (ex) {}
+        }
+        return { deg, sx, sy };
+    }
+
+    function nodeHasRotation(el) {
+        return !!(el && el.dataset && el.dataset.rotation !== undefined && el.dataset.rotation !== '');
+    }
+
+    function _hasNonTrivialTransform2D(t) {
+        return !!(t && (Math.abs(t.deg) > 0.05 || Math.abs(t.sx - 1) > 0.005 || Math.abs(t.sy - 1) > 0.005));
+    }
+
+    function _applyTransform2DToPoints(pts, cx, cy, t) {
+        if (!_hasNonTrivialTransform2D(t)) return pts;
+        const rad = t.deg * Math.PI / 180;
+        const cosA = Math.cos(rad);
+        const sinA = Math.sin(rad);
+        return pts.map(p => {
+            const dx = (p.x - cx) * t.sx;
+            const dy = (p.y - cy) * t.sy;
+            return {
+                x: Math.round(cx + dx * cosA - dy * sinA),
+                y: Math.round(cy + dx * sinA + dy * cosA),
+                u: p.u
+            };
+        });
+    }
+
+    function _initRotatedDefaultCorners(el, left, top, w, h) {
+        const rawTop = [
+            { x: left, y: top, u: 0 },
+            { x: left + w / 2, y: top, u: 0.5 },
+            { x: left + w, y: top, u: 1 }
+        ];
+        const rawBot = [
+            { x: left, y: top + h, u: 0 },
+            { x: left + w / 2, y: top + h, u: 0.5 },
+            { x: left + w, y: top + h, u: 1 }
+        ];
+        const t = _getElTransform2D(el);
+        const cx = left + w / 2;
+        const cy = top + h / 2;
+        _topPts = _applyTransform2DToPoints(rawTop, cx, cy, t);
+        _botPts = _applyTransform2DToPoints(rawBot, cx, cy, t);
+    }
+
     function _initCornersFromElement(el) {
         const left = parseFloat(el.style.left) || el.offsetLeft || 0;
         const top = parseFloat(el.style.top) || el.offsetTop || 0;
         const w = el.offsetWidth || 240;
         const h = el.offsetHeight || 70;
+        const t = _getElTransform2D(el);
+        const cx = left + w / 2;
+        const cy = top + h / 2;
 
         if (el.dataset.freeMeshRel) {
             try {
                 const rel = JSON.parse(el.dataset.freeMeshRel);
                 if (rel && Array.isArray(rel.top) && rel.top.length >= 2 && Array.isArray(rel.bot) && rel.bot.length >= 2) {
-                    _topPts = rel.top.map(p => ({ x: Math.round(left + p.x), y: Math.round(top + p.y), u: Number(p.u) }));
-                    _botPts = rel.bot.map(p => ({ x: Math.round(left + p.x), y: Math.round(top + p.y), u: Number(p.u) }));
+                    const loadedTop = rel.top.map(p => ({ x: Math.round(left + p.x), y: Math.round(top + p.y), u: Number(p.u) }));
+                    const loadedBot = rel.bot.map(p => ({ x: Math.round(left + p.x), y: Math.round(top + p.y), u: Number(p.u) }));
+                    _topPts = _applyTransform2DToPoints(loadedTop, cx, cy, t);
+                    _botPts = _applyTransform2DToPoints(loadedBot, cx, cy, t);
                     return;
                 }
             } catch (e) {}
@@ -504,34 +775,38 @@
                     const p1 = { x: Math.round(left + rel[1].x), y: Math.round(top + rel[1].y), u: 1 };
                     const p2 = { x: Math.round(left + rel[2].x), y: Math.round(top + rel[2].y), u: 1 };
                     const p3 = { x: Math.round(left + rel[3].x), y: Math.round(top + rel[3].y), u: 0 };
-                    _topPts = [p0, { x: Math.round((p0.x + p1.x) / 2), y: Math.round((p0.y + p1.y) / 2), u: 0.5 }, p1];
-                    _botPts = [p3, { x: Math.round((p3.x + p2.x) / 2), y: Math.round((p3.y + p2.y) / 2), u: 0.5 }, p2];
+                    const loadedTop = [p0, { x: Math.round((p0.x + p1.x) / 2), y: Math.round((p0.y + p1.y) / 2), u: 0.5 }, p1];
+                    const loadedBot = [p3, { x: Math.round((p3.x + p2.x) / 2), y: Math.round((p3.y + p2.y) / 2), u: 0.5 }, p2];
+                    _topPts = _applyTransform2DToPoints(loadedTop, cx, cy, t);
+                    _botPts = _applyTransform2DToPoints(loadedBot, cx, cy, t);
                     return;
                 }
             } catch (e) {}
         }
 
-        // Varsayılan 6 nokta: 4 köşe + üst ve alt orta noktalar
-        _topPts = [
-            { x: Math.round(left), y: Math.round(top), u: 0 },
-            { x: Math.round(left + w / 2), y: Math.round(top), u: 0.5 },
-            { x: Math.round(left + w), y: Math.round(top), u: 1 }
-        ];
-        _botPts = [
-            { x: Math.round(left), y: Math.round(top + h), u: 0 },
-            { x: Math.round(left + w / 2), y: Math.round(top + h), u: 0.5 },
-            { x: Math.round(left + w), y: Math.round(top + h), u: 1 }
-        ];
+        // Varsayılan 6 nokta: 4 köşe + üst ve alt orta noktalar (CSS dönüş açısı uygulanmış)
+        _initRotatedDefaultCorners(el, left, top, w, h);
     }
 
     const TextFreeCorner = {
         toggle: function() {
             const el = _getActive2DText();
             if (!el) {
-                const is3DActive = window.ThreeDEngine && typeof window.ThreeDEngine.isActive === 'function' && window.ThreeDEngine.isActive();
-                _toast(is3DActive
-                    ? 'Serbest Köşe 2D yazılar içindir; önce tuvalden bir 2D yazı seçin.'
-                    : 'Önce noktalarından esnetmek istediğiniz yazıyı seçin.', 'warning');
+                const eng = window.ThreeDEngine;
+                const is3DActive = eng && typeof eng.isActive === 'function' && eng.isActive();
+                const has3DEl = is3DActive && (
+                    (typeof eng.getActiveElement === 'function' && !!eng.getActiveElement()) ||
+                    (typeof eng.getElements === 'function' && eng.getElements().length > 0)
+                );
+                if (has3DEl && typeof eng.toggleCornerPin === 'function') {
+                    this.hide();
+                    if (typeof eng.isSelected === 'function' && !eng.isSelected() && typeof eng.setSelected === 'function') {
+                        eng.setSelected(true, { silent: true, openPanel: false });
+                    }
+                    eng.toggleCornerPin();
+                    return;
+                }
+                _toast('Önce noktalarından esnetmek istediğiniz yazıyı seçin.', 'warning');
                 return;
             }
             if (_active && _activeEl === el) {
@@ -614,16 +889,7 @@
             const top = parseFloat(el.style.top) || el.offsetTop || 0;
             const w = el.offsetWidth || 240;
             const h = el.offsetHeight || 70;
-            _topPts = [
-                { x: Math.round(left), y: Math.round(top), u: 0 },
-                { x: Math.round(left + w / 2), y: Math.round(top), u: 0.5 },
-                { x: Math.round(left + w), y: Math.round(top), u: 1 }
-            ];
-            _botPts = [
-                { x: Math.round(left), y: Math.round(top + h), u: 0 },
-                { x: Math.round(left + w / 2), y: Math.round(top + h), u: 0.5 },
-                { x: Math.round(left + w), y: Math.round(top + h), u: 1 }
-            ];
+            _initRotatedDefaultCorners(el, left, top, w, h);
             _expectedBox = { w, h };
             if (window.TextProTools && typeof window.TextProTools.renderPlainTextCanvas === 'function') {
                 el._freeQuadSrc = window.TextProTools.renderPlainTextCanvas(el);
@@ -687,6 +953,9 @@
             _userPickedRail = null; // Sonraki tıklamada üst/alt kenarı dengeli dağıt
 
             _rebuildDotsDOM();
+            if (_activeEl && _activeEl.dataset.textWarpActive !== 'true' && window.TextProTools && typeof window.TextProTools.renderPlainTextCanvas === 'function') {
+                _activeEl._freeQuadSrc = window.TextProTools.renderPlainTextCanvas(_activeEl);
+            }
             _renderMeshWarped(_activeEl);
             if (typeof window.recordHistory === 'function') window.recordHistory('Yazıya serbest nokta eklendi');
             if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
@@ -745,6 +1014,9 @@
             _lastAddedPt = null;
 
             _rebuildDotsDOM();
+            if (_activeEl && _activeEl.dataset.textWarpActive !== 'true' && window.TextProTools && typeof window.TextProTools.renderPlainTextCanvas === 'function') {
+                _activeEl._freeQuadSrc = window.TextProTools.renderPlainTextCanvas(_activeEl);
+            }
             _renderMeshWarped(_activeEl);
             if (typeof window.recordHistory === 'function') window.recordHistory('Yazıdan serbest nokta kaldırıldı');
             if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
@@ -811,6 +1083,8 @@
                 if (!el.dataset.freeMeshRel && !el.dataset.freeQuadRel) return;
                 _initCornersFromElement(el);
             }
+            const preserveShape = !!el._preserveFreeMeshShapeOnce;
+            if (el._preserveFreeMeshShapeOnce) delete el._preserveFreeMeshShapeOnce;
             let prevRef = null;
             if (el.dataset.freeRefSize) {
                 try { prevRef = JSON.parse(el.dataset.freeRefSize); } catch (e) {}
@@ -819,7 +1093,7 @@
                 el._freeQuadSrc = window.TextProTools.renderPlainTextCanvas(el);
             }
             const src = el._freeQuadSrc;
-            if (src && prevRef && prevRef.w > 1 && prevRef.h > 1 && _topPts.length >= 2 && _botPts.length >= 2) {
+            if (!preserveShape && src && prevRef && prevRef.w > 1 && prevRef.h > 1 && _topPts.length >= 2 && _botPts.length >= 2) {
                 const sx = src.width / prevRef.w;
                 const sy = src.height / prevRef.h;
                 if (Math.abs(sx - 1) > 0.015 || Math.abs(sy - 1) > 0.015) {
@@ -854,6 +1128,33 @@
             if (_activeEl === el) this.hide();
         },
 
+        _onHostDragTranslate: function(el, dx, dy) {
+            if (!_active || !_activeEl || _activeEl !== el || !_overlayEl) return;
+            if (_dotsLayerEl) {
+                _dotsLayerEl.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`;
+            }
+            const poly = _overlayEl.querySelector('#freeCornerQuadPoly');
+            if (poly) {
+                poly.setAttribute('transform', `translate(${dx.toFixed(2)}, ${dy.toFixed(2)})`);
+            }
+        },
+
+        _onHostDragCommit: function(el, dx, dy) {
+            if (!_active || !_activeEl || _activeEl !== el) return;
+            if (_dotsLayerEl) _dotsLayerEl.style.transform = '';
+            const poly = _overlayEl ? _overlayEl.querySelector('#freeCornerQuadPoly') : null;
+            if (poly && typeof poly.removeAttribute === 'function') poly.removeAttribute('transform');
+            if (dx || dy) {
+                _topPts = _topPts.map(p => ({ x: p.x + dx, y: p.y + dy, u: p.u }));
+                _botPts = _botPts.map(p => ({ x: p.x + dx, y: p.y + dy, u: p.u }));
+            }
+            _expectedBox = {
+                w: parseFloat(el.style.width) || el.offsetWidth || 40,
+                h: parseFloat(el.style.height) || el.offsetHeight || 40
+            };
+            _renderOverlayDOM();
+        },
+
         resetActive: function() {
             const el = _activeEl || _getActive2DText();
             if (!el) {
@@ -881,6 +1182,7 @@
             if (e.target.closest('#freeCornerWarpOverlay, .free-corner-dot')) return;
             const hitEl = e.target.closest('.canvas-el');
             if (hitEl && hitEl === _activeEl) {
+                if (_activeEl._gpuTranslateActive || _activeEl.classList.contains('dragging')) return;
                 const startL = parseFloat(_activeEl.style.left) || _activeEl.offsetLeft || 0;
                 const startT = parseFloat(_activeEl.style.top) || _activeEl.offsetTop || 0;
                 const startW = Math.max(1, _activeEl.offsetWidth || 1);
@@ -891,19 +1193,25 @@
                 if (_activeEl.dataset.freeRefSize) {
                     try { snapRef = JSON.parse(_activeEl.dataset.freeRefSize); } catch (ex) {}
                 }
+                const dragVisBounds = _computeVisBounds(cc, parseFloat(cc.style.width) || cc.offsetWidth || 1920);
+                _cachedVisBounds = dragVisBounds;
+                const isAlreadyWarped = _activeEl.dataset.textWarpActive === 'true';
+                let dragSyncRaf = null;
 
-                const syncMove = (mv) => {
-                    if (mv && mv.type === 'pointermove' && mv.pointerType === 'mouse' && (mv.buttons & 1) === 0) {
-                        syncEnd();
-                        return;
-                    }
+                const applyDragSync = (isFinal) => {
                     if (!_activeEl) return;
-                    const curL = parseFloat(_activeEl.style.left) || _activeEl.offsetLeft || 0;
-                    const curT = parseFloat(_activeEl.style.top) || _activeEl.offsetTop || 0;
-                    const curW = Math.max(1, _activeEl.offsetWidth || startW);
-                    const curH = Math.max(1, _activeEl.offsetHeight || startH);
+                    const curL = parseFloat(_activeEl.style.left) || startL;
+                    const curT = parseFloat(_activeEl.style.top) || startT;
+                    const curW = isAlreadyWarped ? startW : Math.max(1, _activeEl.offsetWidth || startW);
+                    const curH = isAlreadyWarped ? startH : Math.max(1, _activeEl.offsetHeight || startH);
                     const sx = curW / startW;
                     const sy = curH / startH;
+                    if (!isAlreadyWarped && (Math.abs(sx - 1) > 0.01 || Math.abs(sy - 1) > 0.01)) {
+                        _initRotatedDefaultCorners(_activeEl, curL, curT, curW, curH);
+                        _expectedBox = { w: curW, h: curH };
+                        _renderOverlayDOM({ visBounds: dragVisBounds });
+                        return;
+                    }
                     _topPts = snapTop.map(p => ({
                         x: curL + (p.x - startL) * sx,
                         y: curT + (p.y - startT) * sy,
@@ -915,15 +1223,43 @@
                         u: p.u
                     }));
                     _expectedBox = { w: curW, h: curH };
-                    _renderOverlayDOM();
+                    if (isFinal) {
+                        _renderOverlayDOM({ visBounds: dragVisBounds });
+                    } else {
+                        _renderOverlayDOM({
+                            fastTranslate: true,
+                            visBounds: dragVisBounds,
+                            tx: curL - startL,
+                            ty: curT - startT
+                        });
+                    }
+                };
+
+                const syncMove = (mv) => {
+                    window._suppressOutsideDeselectUntil = Date.now() + 60000;
+                    if (mv && mv.type === 'pointermove' && mv.pointerType === 'mouse' && (mv.buttons & 1) === 0) {
+                        syncEnd();
+                        return;
+                    }
+                    if (!dragSyncRaf) {
+                        dragSyncRaf = requestAnimationFrame(() => {
+                            dragSyncRaf = null;
+                            applyDragSync(false);
+                        });
+                    }
                 };
                 const syncEnd = () => {
-                    syncMove();
+                    if (dragSyncRaf) {
+                        cancelAnimationFrame(dragSyncRaf);
+                        dragSyncRaf = null;
+                    }
+                    applyDragSync(true);
+                    window._suppressOutsideDeselectUntil = Date.now() + 700;
                     if (_activeEl) {
-                        const curL = parseFloat(_activeEl.style.left) || _activeEl.offsetLeft || 0;
-                        const curT = parseFloat(_activeEl.style.top) || _activeEl.offsetTop || 0;
-                        const curW = Math.max(1, _activeEl.offsetWidth || startW);
-                        const curH = Math.max(1, _activeEl.offsetHeight || startH);
+                        const curL = parseFloat(_activeEl.style.left) || startL;
+                        const curT = parseFloat(_activeEl.style.top) || startT;
+                        const curW = isAlreadyWarped ? startW : Math.max(1, _activeEl.offsetWidth || startW);
+                        const curH = isAlreadyWarped ? startH : Math.max(1, _activeEl.offsetHeight || startH);
                         const sx = curW / startW;
                         const sy = curH / startH;
                         if (Math.abs(sx - 1) > 0.01 || Math.abs(sy - 1) > 0.01) {
@@ -979,6 +1315,9 @@
             if (_active && e.key === 'Escape') {
                 TextFreeCorner.hide();
             }
+        });
+        window.addEventListener('resize', () => {
+            if (_active) _renderOverlayDOM();
         });
     });
 })(window);

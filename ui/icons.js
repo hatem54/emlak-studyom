@@ -48,44 +48,56 @@ window.makeSvgIdsUnique = function(svgString, prefix = 'cnv_') {
     });
 
     let result = svgString;
+    const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     oldIds.forEach(oldId => {
-        const newId = `${oldId}_${uid}`;
-        result = result.replace(new RegExp(`\\bid=(["'])${oldId}\\1`, 'g'), `id=$1${newId}$1`);
-        result = result.replace(new RegExp(`url\\((['"]?)#${oldId}\\1\\)`, 'g'), `url($1#${newId}$1)`);
-        result = result.replace(new RegExp(`href=(["'])#${oldId}\\1`, 'g'), `href=$1#${newId}$1`);
+        const cleanBase = oldId.replace(/(?:_(?:cnv|co|oc|pool)_[a-z0-9]{4,}_[a-z0-9]{4,})+$/i, '');
+        const newId = `${cleanBase || oldId}_${uid}`;
+        const safeOld = escRe(oldId);
+        result = result.replace(new RegExp(`\\bid=(["'])${safeOld}\\1`, 'g'), `id=$1${newId}$1`);
+        result = result.replace(new RegExp(`url\\((['"]?)#${safeOld}\\1\\)`, 'g'), `url($1#${newId}$1)`);
+        result = result.replace(new RegExp(`(xlink:)?href=(["'])#${safeOld}\\2`, 'g'), `$1href=$2#${newId}$2`);
     });
     return result;
 };
 
 window.healSvgElementIds = function(container) {
-    const target = container || document.getElementById('ui-layer') || document.getElementById('canvas-container');
+    const target = container || document.getElementById('canvas-container') || document.getElementById('ui-layer');
     if (!target) return;
+    const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const seenIds = new Set();
     const svgs = target.querySelectorAll('svg');
     svgs.forEach(svg => {
-        const defEls = svg.querySelectorAll('linearGradient[id], radialGradient[id], filter[id], clipPath[id], mask[id]');
+        if (svg.id === 'threeDGizmoSvg' || svg.closest('#threeDGizmoOverlay, #maskInteractiveSvg, #canvasGridOverlay, #smart-guides-layer')) return;
+        const defEls = svg.querySelectorAll('linearGradient[id], radialGradient[id], filter[id], clipPath[id], mask[id], pattern[id], marker[id], path[id]');
         if (defEls.length === 0) return;
         
         let needsHeal = false;
         defEls.forEach(el => {
-            if (!el.id.includes('_cnv_') && !el.id.includes('_uid_') && !el.id.includes('_svg_')) {
+            const id = el.id;
+            if (!id) return;
+            if (seenIds.has(id) || (!id.includes('_cnv_') && !id.includes('_uid_') && !id.includes('_svg_') && !id.includes('evc'))) {
                 needsHeal = true;
             }
+            seenIds.add(id);
         });
         
         if (needsHeal) {
             const uid = 'cnv_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 5);
+            const refAttrs = ['fill', 'stroke', 'filter', 'clip-path', 'mask', 'marker-start', 'marker-mid', 'marker-end', 'href', 'xlink:href', 'style'];
             defEls.forEach(el => {
                 const oldId = el.id;
-                if (oldId.includes('_cnv_') || oldId.includes('_uid_')) return;
+                if (!oldId) return;
                 const newId = `${oldId}_${uid}`;
                 el.id = newId;
-                
-                const allReferencing = svg.querySelectorAll(`[fill*="#${oldId}"], [stroke*="#${oldId}"], [filter*="#${oldId}"], [clip-path*="#${oldId}"]`);
-                allReferencing.forEach(r => {
-                    ['fill', 'stroke', 'filter', 'clip-path'].forEach(attr => {
+                const safeOld = escRe(oldId);
+                const urlRe = new RegExp(`url\\((['"]?)#${safeOld}\\1\\)`, 'g');
+                const hashRe = new RegExp(`#${safeOld}\\b`, 'g');
+
+                svg.querySelectorAll('*').forEach(r => {
+                    refAttrs.forEach(attr => {
                         const val = r.getAttribute(attr);
                         if (val && val.includes(`#${oldId}`)) {
-                            r.setAttribute(attr, val.replace(new RegExp(`#${oldId}\\b`, 'g'), `#${newId}`));
+                            r.setAttribute(attr, attr === 'style' ? val.replace(urlRe, `url($1#${newId}$1)`) : val.replace(hashRe, `#${newId}`));
                         }
                     });
                 });
@@ -448,6 +460,7 @@ function addIcon(ch){
     const cH = (cContainer && parseFloat(cContainer.style.height)) || (cContainer && cContainer.offsetHeight) || (typeof uploadedImgH !== 'undefined' && uploadedImgH > 0 ? uploadedImgH : 1080);
     const cx = cW / 2;
     const cy = cH / 2;
+    icon.style.position = 'absolute';
     icon.style.left = (cx - (fSize/2) + (Math.random()*40 - 20)) + 'px';
     icon.style.top = (cy - (fSize/2) + (Math.random()*40 - 20)) + 'px';
     icon.style.fontSize= fSize + 'px';
@@ -464,6 +477,9 @@ function addIcon(ch){
     }
     const countEl = document.getElementById('iconCount');
     if (countEl) countEl.textContent=allIcons.length;
+    if (typeof window.selectElement === 'function') {
+        window.selectElement(icon, false, true);
+    }
     if (typeof window.recordHistory === 'function') window.recordHistory('İkon eklendi');
     if (typeof requestAutoSave === 'function') requestAutoSave();
 }

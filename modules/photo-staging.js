@@ -1275,6 +1275,12 @@
                 this.carouselTrayOpen = false;
             }
             this.renderPanel();
+            if (this.watermarkTrayOpen) {
+                requestAnimationFrame(() => {
+                    const tray = document.getElementById('stagingWatermarkTray');
+                    if (tray) tray.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
+            }
         },
 
         openWatermarkModal: function() {
@@ -1293,6 +1299,12 @@
                 this.carouselTrayOpen = false;
             }
             this.renderPanel();
+            if (this.formatTrayOpen) {
+                requestAnimationFrame(() => {
+                    const tray = document.getElementById('stagingFormatTray');
+                    if (tray) tray.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
+            }
         },
 
         openFormatModal: function() {
@@ -1322,6 +1334,12 @@
             const dockCompareBtn = document.getElementById('dockStagingCompareBtn');
             if (dockCompareBtn) {
                 dockCompareBtn.classList.toggle('active', this.isCompareOpen);
+            }
+            if (this.aiTrayOpen) {
+                requestAnimationFrame(() => {
+                    const tray = document.getElementById('stagingAiTray');
+                    if (tray) tray.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
             }
         },
 
@@ -1502,6 +1520,18 @@
          * Varsayılan Emlak Stüdyom Logosunu Tuvale Ekler
          */
         addDefaultLogoToCanvas: function() {
+            const existingLogo = document.getElementById('elLogo');
+            const existingImg = existingLogo ? (existingLogo.querySelector('img') || existingLogo.querySelector('#elLogoImg')) : null;
+            const existingSrc = (existingImg && (existingImg.getAttribute('src') || existingImg.src)) || (existingLogo && (existingLogo.getAttribute('src') || existingLogo.src)) || '';
+            const isExistingVisible = !!(existingLogo && existingLogo.style.display !== 'none' && existingLogo.style.visibility !== 'hidden' && existingSrc && existingSrc !== window.location.href && existingSrc.length > 5);
+            if (isExistingVisible && typeof window.addExtraLogoToCanvas === 'function') {
+                const added = window.addExtraLogoToCanvas('assets/logo/logo.png', 'Stüdyo Logosu');
+                if (added && typeof window.showAppToast === 'function') {
+                    window.showAppToast('Yeni Emlak Stüdyom logosu tuvale eklendi.', 'success', 2200);
+                }
+                return added;
+            }
+
             const defaultLogoUrl = 'assets/logo/logo.png';
             this.watermarkOptions.customLogoUrl = defaultLogoUrl;
             window.companyLogo = defaultLogoUrl;
@@ -1518,12 +1548,17 @@
 
             const logoEl = document.getElementById('elLogo');
             if (logoEl) {
+                logoEl.dataset.userDragged = '';
                 if (typeof window.selectElement === 'function') {
                     window.selectElement(logoEl, false, true);
                 }
                 if (typeof window.renderLayers === 'function') {
                     window.renderLayers();
                 }
+            }
+
+            if (typeof window.applyAdaptiveLogoStyle === 'function') {
+                window.applyAdaptiveLogoStyle();
             }
 
             if (typeof window.syncLogoUI === 'function') {
@@ -1923,6 +1958,18 @@
                 window.companyLogo = logoUrl;
             }
 
+            const existingLogo = document.getElementById('elLogo');
+            const existingImg = existingLogo ? (existingLogo.querySelector('img') || existingLogo.querySelector('#elLogoImg')) : null;
+            const existingSrc = (existingImg && (existingImg.getAttribute('src') || existingImg.src)) || (existingLogo && (existingLogo.getAttribute('src') || existingLogo.src)) || '';
+            const isExistingVisible = !!(existingLogo && existingLogo.style.display !== 'none' && existingLogo.style.visibility !== 'hidden' && existingSrc && existingSrc !== window.location.href && existingSrc.length > 5);
+            if (isExistingVisible && typeof window.addExtraLogoToCanvas === 'function') {
+                const added = window.addExtraLogoToCanvas(logoUrl, logoUrl.includes('assets/logo/logo.png') ? 'Stüdyo Logosu' : 'Firma Logosu');
+                if (added && typeof window.showAppToast === 'function') {
+                    window.showAppToast('Yeni logo tuvale eklendi.', 'success', 2200);
+                }
+                return added;
+            }
+
             if (window.CanvasEmptyState && typeof window.CanvasEmptyState.dismiss === 'function') {
                 window.CanvasEmptyState.dismiss();
             }
@@ -1935,12 +1982,17 @@
 
             const logoEl = document.getElementById('elLogo');
             if (logoEl) {
+                logoEl.dataset.userDragged = '';
                 if (typeof window.selectElement === 'function') {
                     window.selectElement(logoEl, false, true);
                 }
                 if (typeof window.renderLayers === 'function') {
                     window.renderLayers();
                 }
+            }
+
+            if (typeof window.applyAdaptiveLogoStyle === 'function') {
+                window.applyAdaptiveLogoStyle();
             }
 
             if (typeof window.syncLogoUI === 'function') {
@@ -2354,6 +2406,12 @@
             logoEl.src = logoUrl;
             const img = logoEl.querySelector('img') || logoEl.querySelector('#elLogoImg');
             if (img) {
+                if (logoUrl.includes('assets/logo/logo.png')) {
+                    img.dataset.origLogoSrc = 'assets/logo/logo.png';
+                } else {
+                    delete img.dataset.origLogoSrc;
+                    img.style.filter = '';
+                }
                 img.src = logoUrl;
                 img.style.display = 'block';
                 img.style.visibility = 'visible';
@@ -4317,6 +4375,10 @@
                             originalDataUrl: dataUrl,
                             rawOriginalDataUrl: dataUrl,
                             rawOriginalThumbUrl: thumbUrl,
+                            naturalW: img.naturalWidth || finalW,
+                            naturalH: img.naturalHeight || finalH,
+                            width: finalW,
+                            height: finalH,
                             timestamp: Date.now()
                         });
                     } catch(err) {

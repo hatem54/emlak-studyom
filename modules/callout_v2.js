@@ -581,19 +581,24 @@ function addSVGCalloutToCanvas(item) {
         height: 100%;
     `;
     let svgHtml = item.svg;
-    const uniqueSuffix = '_' + Math.random().toString(36).substr(2, 6);
-    
-    // Benzersiz ID'ler oluşturarak sekmedeki orijinal SVG ile Canvas'a eklenen kopyanın ID çakışmasını engelle (Filtre/Gradyan kaybolma sorunu çözümü)
-    const idMatches = svgHtml.match(/id="([^"]+)"/g);
-    if (idMatches) {
-        idMatches.forEach(match => {
-            const originalId = match.match(/id="([^"]+)"/)[1];
-            const newId = originalId + uniqueSuffix;
-            // ID tanımını değiştir
-            svgHtml = svgHtml.replace(new RegExp(`id="${originalId}"`, 'g'), `id="${newId}"`);
-            // ID referansını (url(#id)) değiştir
-            svgHtml = svgHtml.replace(new RegExp(`url\\(#${originalId}\\)`, 'g'), `url(#${newId})`);
-        });
+    if (typeof window.makeSvgIdsUnique === 'function') {
+        svgHtml = window.makeSvgIdsUnique(svgHtml, 'co_');
+    } else {
+        const uniqueSuffix = '_' + Math.random().toString(36).substr(2, 6);
+        const idMatches = svgHtml.match(/id=["']([^"']+)["']/g);
+        if (idMatches) {
+            idMatches.forEach(match => {
+                const m = match.match(/id=["']([^"']+)["']/);
+                if (!m) return;
+                const originalId = m[1];
+                const escapedId = originalId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const newId = originalId + uniqueSuffix;
+                svgHtml = svgHtml.replace(new RegExp(`id=(["'])${escapedId}\\1`, 'g'), `id="${newId}"`);
+                svgHtml = svgHtml.replace(new RegExp(`url\\(#${escapedId}\\)`, 'g'), `url(#${newId})`);
+                svgHtml = svgHtml.replace(new RegExp(`href=(["'])#${escapedId}\\1`, 'g'), `href="#${newId}"`);
+                svgHtml = svgHtml.replace(new RegExp(`xlink:href=(["'])#${escapedId}\\1`, 'g'), `xlink:href="#${newId}"`);
+            });
+        }
     }
     
     const wMatch = item.svg ? item.svg.match(/width="([\d.]+)"/) : null;
@@ -831,6 +836,7 @@ function addSVGCalloutToCanvas(item) {
         document.querySelectorAll('.callout-select-border').forEach(function(c){ c.style.display = 'none'; });
         document.querySelectorAll('.callout-handle-width').forEach(function(c){ c.style.display = 'none'; });
         document.querySelectorAll('.callout-handle-length').forEach(function(c){ c.style.display = 'none'; });
+        wrap.classList.add('el-selected');
         controls.style.display = 'flex';
         resizer.style.display = 'flex';
         rotator.style.display = 'flex';
@@ -901,77 +907,61 @@ function addSVGCalloutToCanvas(item) {
         window.bindSvgCalloutInlineEditing(wrap, el);
     }
     
-    let isDragging = false, dsx, dsy, dix, diy;
-      let isInnerDragging = false, innerTarget = null, innerStartX, innerStartY, innerStartTx = 0, innerStartTy = 0;
-
-      let didMoveCallout = false;
-      const wrapMove = function(e){
-          if (isLocked()) return;
-          const globalScale = typeof window.getGlobalScale === 'function' ? window.getGlobalScale() : ((typeof scaleFactor !== 'undefined' ? scaleFactor : 1) * (window.pinchScale || 1));
-          if (isInnerDragging && innerTarget) {
-              let scale = parseFloat(el.dataset.scale) || 1;
-              let dx = (e.clientX - innerStartX) / (globalScale * scale);
-              let dy = (e.clientY - innerStartY) / (globalScale * scale);
-              let newTx = innerStartTx + dx;
-              let newTy = innerStartTy + dy;
-              innerTarget.dataset.tx = newTx;
-              innerTarget.dataset.ty = newTy;
-              innerTarget.style.transform = `translate(${newTx}px, ${newTy}px)`;
-              didMoveCallout = true;
-              return;
-          }
-          if(!isDragging) return;
-          wrap.style.left = (dix + (e.clientX - dsx) / globalScale) + 'px';
-          wrap.style.top = (diy + (e.clientY - dsy) / globalScale) + 'px';
-          didMoveCallout = true;
-      };
-      const wrapUp = function(){
-          const wasMoving = isDragging || isInnerDragging;
-          isDragging = false;
-          if (isInnerDragging) {
-              isInnerDragging = false;
-              innerTarget = null;
-          }
-          document.removeEventListener('mousemove', wrapMove);
-          document.removeEventListener('mouseup', wrapUp);
-          if (wasMoving && didMoveCallout) {
-              didMoveCallout = false;
-              if (typeof window.recordHistory === 'function') window.recordHistory('Callout Taşındı');
-          }
-      };
-      
-      wrap.addEventListener('mousedown', function(e){
-          if(e.button !== 0 || isLocked()) return;
-          didMoveCallout = false;
-          if(e.target.closest('.callout-controls')) return;
-          if(e.target.closest('.callout-resizer')) return;
-          if(e.target.closest('.callout-rotator')) return;
-          if(e.target.closest('.callout-handle-width')) return;
-          if(e.target.closest('.callout-handle-length')) return;
-          if(e.target.closest('.dco-tip-handle')) return;
-          
-          if (e.altKey && e.target !== wrap && e.target !== el && e.target.tagName !== 'svg' && !e.target.classList.contains('callout-svg-container')) {
-              isInnerDragging = true;
-              innerTarget = e.target;
-              innerStartX = e.clientX;
-              innerStartY = e.clientY;
-              innerStartTx = parseFloat(innerTarget.dataset.tx) || 0;
-              innerStartTy = parseFloat(innerTarget.dataset.ty) || 0;
-              e.stopPropagation();
-              e.preventDefault();
-              document.addEventListener('mousemove', wrapMove);
-              document.addEventListener('mouseup', wrapUp);
-              return;
-          }
-          isDragging = true;
-          dsx = e.clientX;
-          dsy = e.clientY;
-          dix = parseFloat(wrap.style.left) || 0;
-          diy = parseFloat(wrap.style.top) || 0;
-          e.stopPropagation();
-          document.addEventListener('mousemove', wrapMove);
-          document.addEventListener('mouseup', wrapUp);
-      });
+    let isInnerDragging = false, innerTarget = null, innerStartX, innerStartY, innerStartTx = 0, innerStartTy = 0;
+    let didMoveCallout = false;
+    const wrapMove = function(e){
+        if (isLocked() || !isInnerDragging || !innerTarget) return;
+        const globalScale = typeof window.getGlobalScale === 'function' ? window.getGlobalScale() : ((typeof scaleFactor !== 'undefined' ? scaleFactor : 1) * (window.pinchScale || 1));
+        const scale = parseFloat(el.dataset.scale) || 1;
+        const dx = (e.clientX - innerStartX) / (globalScale * scale);
+        const dy = (e.clientY - innerStartY) / (globalScale * scale);
+        const newTx = innerStartTx + dx;
+        const newTy = innerStartTy + dy;
+        const tag = (innerTarget.tagName || '').toLowerCase();
+        if ((tag === 'text' || tag === 'tspan') && window.CalloutLineStyles && typeof window.CalloutLineStyles.setSvgNodeOffset === 'function') {
+            window.CalloutLineStyles.setSvgNodeOffset(innerTarget, Math.round(newTx * 10) / 10, Math.round(newTy * 10) / 10);
+            if (typeof window.CalloutLineStyles.syncPanel === 'function') {
+                window.CalloutLineStyles.syncPanel(wrap);
+            }
+        } else {
+            innerTarget.dataset.tx = newTx;
+            innerTarget.dataset.ty = newTy;
+            innerTarget.style.transform = `translate(${newTx}px, ${newTy}px)`;
+        }
+        didMoveCallout = true;
+    };
+    const wrapUp = function(){
+        const wasMoving = isInnerDragging;
+        if (isInnerDragging) {
+            isInnerDragging = false;
+            innerTarget = null;
+        }
+        document.removeEventListener('mousemove', wrapMove);
+        document.removeEventListener('mouseup', wrapUp);
+        if (wasMoving && didMoveCallout) {
+            didMoveCallout = false;
+            if (typeof window.recordHistory === 'function') window.recordHistory('Callout Taşındı');
+        }
+    };
+    
+    wrap.addEventListener('mousedown', function(e){
+        if(e.button !== 0 || isLocked()) return;
+        didMoveCallout = false;
+        if(e.target.closest('.callout-controls, .callout-resizer, .callout-rotator, .callout-handle-width, .callout-handle-length, .dco-tip-handle')) return;
+        
+        if (e.altKey && e.target !== wrap && e.target !== el && e.target.tagName !== 'svg' && !e.target.classList.contains('callout-svg-container')) {
+            isInnerDragging = true;
+            innerTarget = e.target;
+            innerStartX = e.clientX;
+            innerStartY = e.clientY;
+            innerStartTx = parseFloat(innerTarget.dataset.tx) || 0;
+            innerStartTy = parseFloat(innerTarget.dataset.ty) || 0;
+            e.stopPropagation();
+            e.preventDefault();
+            document.addEventListener('mousemove', wrapMove);
+            document.addEventListener('mouseup', wrapUp);
+        }
+    });
     
     // BOYUTLANDIRMA (Köşeden çekme)
     let isResizing = false, rsx, rsy, startWidth, startScale;
@@ -1721,6 +1711,26 @@ window.updateParcelBadgeFont = function(targetBadgeOrAll, fontOpts = {}) {
     }
 };
 
+function _toSvgHexColor(col) {
+    if (!col || typeof col !== 'string') return null;
+    const s = col.trim().toLowerCase();
+    if (!s || s === 'none' || s.includes('url(#')) return null;
+    if (/^#[0-9a-f]{6}$/i.test(s)) return s;
+    if (/^#[0-9a-f]{3}$/i.test(s)) return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+    if (/^#[0-9a-f]{8}$/i.test(s)) return s.substring(0, 7);
+    const rgb = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (rgb) {
+        return '#' + [rgb[1], rgb[2], rgb[3]].map(v => Math.max(0, Math.min(255, parseInt(v, 10) || 0)).toString(16).padStart(2, '0')).join('');
+    }
+    const named = {
+        white: '#ffffff', black: '#000000', red: '#ff0000', green: '#008000',
+        blue: '#0000ff', yellow: '#ffff00', gold: '#ffd700', silver: '#c0c0c0',
+        gray: '#808080', grey: '#808080', orange: '#ffa500', cyan: '#00ffff',
+        navy: '#000080', purple: '#800080', pink: '#ffc0cb', teal: '#008080'
+    };
+    return named[s] || null;
+}
+
 function getEditableSvgTextNodes(svg) {
     if (!svg) return [];
     const nodes = [];
@@ -1728,17 +1738,81 @@ function getEditableSvgTextNodes(svg) {
         !t.closest('.callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-handle-width, .callout-handle-length')
     );
     textEls.forEach(t => {
-        const tspans = Array.from(t.querySelectorAll('tspan'));
-        const nonEmptyTspans = tspans.filter(ts => (ts.textContent || '').trim().length > 0);
-        if (nonEmptyTspans.length > 0) {
-            nodes.push(...nonEmptyTspans);
-        } else if (tspans.length > 0 && !(t.textContent || '').trim()) {
-            nodes.push(tspans[0]);
+        const tspans = Array.from(t.querySelectorAll('tspan')).filter(ts => ts.dataset.coControlIgnore !== '1');
+        if (tspans.length > 0) {
+            nodes.push(...tspans);
         } else {
             nodes.push(t);
         }
     });
     return nodes;
+}
+
+function _ensureSvgTextOriginalMetrics(svg) {
+    const nodes = getEditableSvgTextNodes(svg);
+    let origBaseFs = parseFloat(svg && svg.dataset ? svg.dataset.coOrigBaseFs : '');
+    if (!origBaseFs || isNaN(origBaseFs)) origBaseFs = 0;
+    nodes.forEach(n => {
+        if (!n.dataset.origFs) {
+            const fs = parseFloat(n.getAttribute('font-size') || (n.style && n.style.fontSize)) || 14;
+            n.dataset.origFs = String(fs);
+        }
+        if (n.dataset.origY === undefined) {
+            const yAttr = n.getAttribute('y');
+            if (yAttr !== null && yAttr !== '') n.dataset.origY = String(yAttr);
+        }
+        if (n.dataset.origLs === undefined) {
+            const lsAttr = n.getAttribute('letter-spacing');
+            if (lsAttr !== null && lsAttr !== '') {
+                const lsNum = parseFloat(lsAttr);
+                if (!isNaN(lsNum)) n.dataset.origLs = String(lsNum);
+            }
+        }
+        const nfs = parseFloat(n.dataset.origFs) || 14;
+        if (nfs > origBaseFs) origBaseFs = nfs;
+    });
+    if (!origBaseFs) origBaseFs = 14;
+    if (svg && svg.dataset && !svg.dataset.coOrigBaseFs) {
+        svg.dataset.coOrigBaseFs = String(origBaseFs);
+    }
+    return { nodes, origBaseFs };
+}
+
+function _applySvgTextScale(svg, targetBaseFs, forceAll = false) {
+    if (!svg || isNaN(targetBaseFs) || targetBaseFs <= 0) return;
+    const { nodes, origBaseFs } = _ensureSvgTextOriginalMetrics(svg);
+    if (!nodes.length) return;
+    const ratio = Math.max(0.25, Math.min(6, targetBaseFs / Math.max(1, origBaseFs)));
+    svg.dataset.coTextScale = ratio.toFixed(4);
+    svg.style.overflow = 'visible';
+
+    const yNodes = nodes.filter(n => n.tagName && n.tagName.toLowerCase() === 'text' && n.dataset.origY !== undefined);
+    const ys = yNodes.map(n => parseFloat(n.dataset.origY)).filter(v => !isNaN(v));
+    const distinctStacked = ys.length > 1 && (Math.max(...ys) - Math.min(...ys)) >= 4;
+    const centerY = distinctStacked ? ((Math.min(...ys) + Math.max(...ys)) / 2) : 0;
+    const spreadRatio = ratio > 1 ? (1 + (ratio - 1) * 0.65) : 1;
+
+    nodes.forEach(n => {
+        if (!forceAll && n.dataset && n.dataset.lineCustomFs) return;
+        if (forceAll && n.dataset && n.dataset.lineCustomFs) delete n.dataset.lineCustomFs;
+        const origFs = parseFloat(n.dataset.origFs) || 14;
+        const nextFs = Math.max(4, origFs * ratio);
+        n.setAttribute('font-size', nextFs.toFixed(2).replace(/\.00$/, ''));
+        if (n.style && n.style.fontSize) n.style.fontSize = '';
+        if (n.dataset.origLs !== undefined) {
+            const origLs = parseFloat(n.dataset.origLs);
+            if (!isNaN(origLs)) {
+                n.setAttribute('letter-spacing', (origLs * ratio).toFixed(2).replace(/\.00$/, ''));
+            }
+        }
+        if (distinctStacked && n.tagName && n.tagName.toLowerCase() === 'text' && n.dataset.origY !== undefined) {
+            const origY = parseFloat(n.dataset.origY);
+            if (!isNaN(origY)) {
+                const nextY = centerY + (origY - centerY) * spreadRatio;
+                n.setAttribute('y', nextY.toFixed(2).replace(/\.00$/, ''));
+            }
+        }
+    });
 }
 
 function findClickedSvgTextNode(nodes, event) {
@@ -1784,7 +1858,14 @@ function syncSvgTextToCalloutPanel(svg, targetEl) {
     );
     if (!lt || !svg || !isTargetSelected) return;
     const textNodes = getEditableSvgTextNodes(svg);
-    lt.value = textNodes.map(t => (t.textContent || '').trim()).filter(Boolean).join('\n');
+    lt.value = textNodes.map(t => (t.textContent || '').trim()).join('\n');
+    const hostWrap = targetEl && targetEl.closest ? (targetEl.closest('.callout-wrap') || targetEl) : targetEl;
+    if (hostWrap && hostWrap.dataset) {
+        hostWrap.dataset.loadedLabelText = lt.value;
+    }
+    if (window.CalloutLineStyles && typeof window.CalloutLineStyles.syncPanel === 'function') {
+        window.CalloutLineStyles.syncPanel(hostWrap);
+    }
 }
 
 window.openSvgCalloutTextEditor = function(wrapOrEl, event) {
@@ -1895,6 +1976,9 @@ window.openSvgCalloutTextEditor = function(wrapOrEl, event) {
 
     document.body.appendChild(input);
     document.addEventListener('mousedown', onOutsideDown, true);
+    if (window.CalloutLineStyles && typeof window.CalloutLineStyles.selectNode === 'function') {
+        window.CalloutLineStyles.selectNode(targetNode);
+    }
     input.focus();
     input.select();
     return true;
@@ -1908,8 +1992,8 @@ window.bindSvgCalloutInlineEditing = function(wrap, el) {
     const handleDblClick = (e) => {
         if (wrap.dataset.locked === 'true' || targetEl.dataset.locked === 'true') return;
         e.stopPropagation();
-        const htmlTextEl = (e.target && e.target.closest && e.target.closest('.editable-text, [contenteditable="true"], .callout-text, .co-title, .co-sub, .co-val')) ||
-                           targetEl.querySelector('.editable-text, [contenteditable="true"], .callout-text, .co-title, .co-sub, .co-val');
+        const htmlTextEl = (e.target && e.target.closest && e.target.closest('.editable-text, [contenteditable="true"], .callout-text, .co-title, .co-sub, .co-val, .co-label')) ||
+                           targetEl.querySelector('.editable-text, [contenteditable="true"], .callout-text, .co-title, .co-sub, .co-val, .co-label');
         if (htmlTextEl) {
             htmlTextEl.contentEditable = 'true';
             htmlTextEl.dataset.editingText = '1';
@@ -1923,6 +2007,12 @@ window.bindSvgCalloutInlineEditing = function(wrap, el) {
             }
             const onBlur = () => {
                 delete htmlTextEl.dataset.editingText;
+                if (wrap.classList && wrap.classList.contains('co-neon-block') && htmlTextEl.classList && htmlTextEl.classList.contains('co-label')) {
+                    const plain = (htmlTextEl.innerText || htmlTextEl.textContent || '').trim();
+                    wrap.dataset.coLabel = plain;
+                    const lt = document.getElementById('coLabelText');
+                    if (lt) lt.value = plain;
+                }
                 htmlTextEl.removeEventListener('blur', onBlur);
                 if (typeof window.recordHistory === 'function') window.recordHistory('Rozet Metni Düzenlendi');
             };
@@ -1941,6 +2031,7 @@ window.bindSvgCalloutInlineEditing = function(wrap, el) {
 
     const handleDirectTextClick = (e) => {
         if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (wrap._justDragged) return;
         if (wrap.dataset.locked === 'true' || targetEl.dataset.locked === 'true') return;
         if (!wrap._wasSelectedOnDown) return;
         const downX = typeof wrap._downClientX === 'number' ? wrap._downClientX : e.clientX;
@@ -2649,7 +2740,9 @@ function getNeonIconSvg(iconClass, strokeColor = '#93c5fd') {
         'fa-video': 'Video',
         'fa-vr-cardboard': 'Glasses',
         'fa-phone-alt': 'Phone',
-        'fa-clock': 'Clock'
+        'fa-clock': 'Clock',
+        'fa-award': 'Award',
+        'fa-bolt': 'Zap'
     };
     let lucideName = null;
     for (const k in NEON_MAP) {
@@ -3178,12 +3271,24 @@ function selectCalloutEl(el, isUserClick = false) {
     }
 
     const wrapEl = el.closest('.callout-wrap') || el;
+    wrapEl.classList.add('el-selected');
+    const isWrapLocked = wrapEl.dataset.locked === 'true' || el.dataset.locked === 'true';
+    const ctrlsWrap = wrapEl.querySelector('.callout-controls');
+    const resWrap = wrapEl.querySelector('.callout-resizer');
+    const rotWrap = wrapEl.querySelector('.callout-rotator');
+    const lkWrap = wrapEl.querySelector('.callout-lock-btn');
+    const brdWrap = wrapEl.querySelector('.callout-select-border');
+    if (ctrlsWrap && !isWrapLocked) ctrlsWrap.style.display = 'flex';
+    if (resWrap && !isWrapLocked) resWrap.style.display = 'flex';
+    if (rotWrap && !isWrapLocked) rotWrap.style.display = 'flex';
+    if (lkWrap) lkWrap.style.display = 'flex';
+    if (brdWrap && !isWrapLocked) brdWrap.style.display = 'block';
     const hw = wrapEl.querySelector('.callout-handle-width');
     const hl = wrapEl.querySelector('.callout-handle-length');
     const tipH = wrapEl.querySelector('.dco-tip-handle');
-    if (hw && wrapEl.dataset.locked !== 'true') hw.style.display = 'flex';
-    if (hl && wrapEl.dataset.locked !== 'true') hl.style.display = 'flex';
-    if (tipH && wrapEl.dataset.locked !== 'true' && wrapEl.dataset.dcoLeaderStyle !== 'none') tipH.style.display = 'flex';
+    if (hw && !isWrapLocked) hw.style.display = 'flex';
+    if (hl && !isWrapLocked) hl.style.display = 'flex';
+    if (tipH && !isWrapLocked && wrapEl.dataset.dcoLeaderStyle !== 'none') tipH.style.display = 'flex';
 
     if (typeof window.syncNeonTextUI === 'function') {
         window.syncNeonTextUI(wrapEl);
@@ -3284,52 +3389,102 @@ function selectCalloutEl(el, isUserClick = false) {
         if (ts) { const c = ts.closest('.slider-group'); if (c) c.style.display = 'flex'; ts.value = d.coTextSize || 14; document.getElementById('coTextSizeVal').textContent = ts.value + 'px'; }
         if (rd) { const c = rd.closest('.slider-group'); if (c) c.style.display = 'flex'; rd.value = d.coRadius || 12; document.getElementById('coRadiusVal').textContent = rd.value + 'px'; }
         if (pd) { const c = pd.closest('.slider-group'); if (c) c.style.display = 'flex'; pd.value = d.coPadding || 10; document.getElementById('coPaddingVal').textContent = pd.value + 'px'; }
-        if (lt) { const c = lt.closest('.input-group') || lt.parentElement; if (c) c.style.display = 'block'; lt.value = (d.coLabel || '').replace(/\\n/g, ' '); }
+        if (lt) { const c = lt.closest('.input-group') || lt.parentElement; if (c) c.style.display = 'block'; lt.value = d.coLabel || ''; }
     } else {
-        // SVG callout: Yalnızca SVG'ye özel olmayan alt sliderları gizle, diğer tüm ana kontroller açık kalır
+        // SVG callout: Yalnızca SVG'ye özel olmayan alt sliderları gizle, metin boyutlandırma ve renk/metin kontrolleri açık kalır
         const bop = document.getElementById('coBgOpacity');
         const is = document.getElementById('coIconSize');
         const ts = document.getElementById('coTextSize');
+        const tsVal = document.getElementById('coTextSizeVal');
         const rd = document.getElementById('coRadius');
         const pd = document.getElementById('coPadding');
         const lt = document.getElementById('coLabelText');
         
         if (bop) { const c = bop.closest('.slider-group'); if (c) c.style.display = 'none'; }
         if (is) { const c = is.closest('.slider-group'); if (c) c.style.display = 'none'; }
-        if (ts) { const c = ts.closest('.slider-group'); if (c) c.style.display = 'none'; }
         if (rd) { const c = rd.closest('.slider-group'); if (c) c.style.display = 'none'; }
         if (pd) { const c = pd.closest('.slider-group'); if (c) c.style.display = 'none'; }
         
-        // SVG renklerini ve metnini oku
+        // SVG renklerini, metin içeriğini ve metin boyutunu oku
         const svg = el.querySelector('svg:not(.dco-leader-svg)');
         if (svg) {
-            // Metin içeriği ve rengi (Tüm SVG metin ve alt başlıklarını oku)
-            const textNodes = Array.from(svg.querySelectorAll('text, tspan')).filter(t => t.textContent && t.textContent.trim().length > 0);
+            const { nodes: textNodes, origBaseFs } = _ensureSvgTextOriginalMetrics(svg);
+            if (ts) {
+                const c = ts.closest('.slider-group');
+                if (textNodes.length > 0) {
+                    if (c) c.style.display = 'flex';
+                    const curScale = parseFloat(svg.dataset.coTextScale) || 1;
+                    const displayFs = Math.max(6, Math.min(96, Math.round(origBaseFs * curScale)));
+                    ts.value = displayFs;
+                    if (tsVal) tsVal.textContent = displayFs + 'px';
+                } else {
+                    if (c) c.style.display = 'none';
+                }
+            }
             if (lt) {
                 const c = lt.closest('.input-group') || lt.parentElement;
-                if (c) c.style.display = 'block';
-                lt.value = textNodes.map(t => t.textContent.trim()).join('\n');
+                if (c) c.style.display = textNodes.length > 0 ? 'block' : 'none';
+                lt.value = textNodes.map(t => (t.textContent || '').trim()).join('\n');
             }
+            let loadedTcHex = '';
             if (tc && textNodes.length > 0) {
                 const fill = textNodes[0].getAttribute('fill') || textNodes[0].style.fill;
-                if (fill && fill.startsWith('#')) tc.value = fill.substring(0,7);
+                const hex = _toSvgHexColor(fill);
+                if (hex) {
+                    tc.value = hex;
+                    loadedTcHex = hex;
+                }
             }
-            // BG color (first rect/circle/polygon)
-            const bgEl = svg.querySelector('rect, circle, polygon, path');
+            // BG color (first rect/circle/polygon/path with non-none/non-url fill)
+            const shapeEls = Array.from(svg.querySelectorAll('rect, circle, polygon, path')).filter(n => !n.closest('defs'));
+            shapeEls.forEach(n => {
+                if (n.dataset.origSvgFill === undefined) {
+                    const f = n.getAttribute('fill') || (n.style && n.style.fill) || '';
+                    n.dataset.origSvgFill = _toSvgHexColor(f) || f;
+                }
+            });
+            const bgEl = shapeEls.find(n => {
+                const f = n.getAttribute('fill') || n.style.fill;
+                return f && f !== 'none' && !f.includes('url(#');
+            });
+            let loadedBcHex = '';
             if (bgEl && bc) {
-                const fill = bgEl.getAttribute('fill') || bgEl.style.fill;
-                if (fill && fill.startsWith('#')) bc.value = fill.substring(0,7);
+                const hex = _toSvgHexColor(bgEl.getAttribute('fill') || bgEl.style.fill);
+                if (hex) {
+                    bc.value = hex;
+                    loadedBcHex = hex;
+                }
             }
-            // Border color (first element with stroke)
-            const borderEl = svg.querySelector('[stroke]');
+            // Border/line color (first element with non-none/non-url stroke)
+            const borderEl = Array.from(svg.querySelectorAll('[stroke]')).find(n => {
+                const s = n.getAttribute('stroke') || n.style.stroke;
+                return s && s !== 'none' && !s.includes('url(#');
+            });
+            let loadedIcHex = '';
             if (borderEl && ic) {
-                const stroke = borderEl.getAttribute('stroke') || borderEl.style.stroke;
-                if (stroke && stroke.startsWith('#')) ic.value = stroke.substring(0,7);
+                const hex = _toSvgHexColor(borderEl.getAttribute('stroke') || borderEl.style.stroke);
+                if (hex) {
+                    ic.value = hex;
+                    loadedIcHex = hex;
+                }
             }
-        } else if (lt) {
-            const c = lt.closest('.input-group') || lt.parentElement;
-            if (c) c.style.display = 'none';
+            if (wrap) {
+                wrap.dataset.loadedTextColor = loadedTcHex;
+                wrap.dataset.loadedBgColor = loadedBcHex;
+                wrap.dataset.loadedIconColor = loadedIcHex;
+                wrap.dataset.loadedTextSize = ts ? String(ts.value || '') : '';
+                wrap.dataset.loadedLabelText = lt ? String(lt.value || '') : '';
+            }
+        } else {
+            if (ts) { const c = ts.closest('.slider-group'); if (c) c.style.display = 'none'; }
+            if (lt) {
+                const c = lt.closest('.input-group') || lt.parentElement;
+                if (c) c.style.display = 'none';
+            }
         }
+    }
+    if (window.CalloutLineStyles && typeof window.CalloutLineStyles.syncPanel === 'function') {
+        window.CalloutLineStyles.syncPanel(wrap || el);
     }
   } catch(err) {
     console.error("SELECT CALLOUT ERROR:", err);
@@ -3403,7 +3558,26 @@ function renderCalloutFromDataset(el) {
     if (labelEl) {
         labelEl.style.fontSize = textSize + 'px';
         labelEl.style.color = textColor;
-        if (labelRaw) labelEl.innerHTML = labelRaw.replace('\n', '<br>');
+        let lineStyles = [];
+        try {
+            if (el.dataset.coLineStylesJson) lineStyles = JSON.parse(el.dataset.coLineStylesJson) || [];
+        } catch (e) {}
+        const rawLines = (labelRaw || '').split('\n');
+        if (lineStyles.length > 0 && rawLines.length >= 1) {
+            labelEl.innerHTML = rawLines.map((ln, idx) => {
+                const st = lineStyles[idx] || {};
+                const fsCss = st.size ? `font-size:${st.size}px;` : '';
+                const fwCss = st.weight ? `font-weight:${st.weight};` : '';
+                const colCss = st.color ? `color:${st.color};` : '';
+                const lTx = parseFloat(st.tx) || 0;
+                const lTy = parseFloat(st.ty) || 0;
+                const tfCss = (lTx || lTy) ? `transform:translate(${lTx}px,${lTy}px);` : '';
+                const safeLn = ln.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                return `<span class="co-line-span" style="display:block;${fsCss}${fwCss}${colCss}${tfCss}">${safeLn}</span>`;
+            }).join('');
+        } else if (labelRaw !== undefined) {
+            labelEl.innerHTML = labelRaw.replace(/\n/g, '<br>');
+        }
     }
 }
 
@@ -3422,7 +3596,7 @@ function _getTargetCallouts() {
     return fallback ? [fallback] : [];
 }
 
-function applyCalloutSettings() {
+function applyCalloutSettings(triggerProp) {
     const targets = _getTargetCallouts();
     if (!targets.length) return;
 
@@ -3537,37 +3711,107 @@ function applyCalloutSettings() {
                 window.DynamicCallout.renderLeader(wrap);
             }
             if (svg) {
-                // Çoklu seçimde her rozetin kendi metnini ezme (yalnızca tek seçimde metin uygula)
-                if (targets.length === 1 && labelRaw !== undefined && labelRaw !== null) {
-                    const textNodes = Array.from(svg.querySelectorAll('text, tspan'));
-                    const trimmed = labelRaw.trim();
+                const hostWrap = wrap || el;
+                const textNodes = getEditableSvgTextNodes(svg);
+                const loadedLabelText = hostWrap && hostWrap.dataset ? hostWrap.dataset.loadedLabelText : undefined;
+                const shouldApplyText = (triggerProp === 'text') || (triggerProp === undefined && loadedLabelText !== undefined && String(labelRaw ?? '') !== loadedLabelText);
+
+                // Çoklu seçimde ve metin dışı kontrollerde her rozetin mevcut yazısını koru
+                if (shouldApplyText && targets.length === 1 && labelRaw !== undefined && labelRaw !== null && textNodes.length > 0) {
+                    const trimmed = String(labelRaw).trim();
                     if (trimmed === '') {
                         textNodes.forEach(tn => { tn.textContent = ''; });
+                    } else if (!String(labelRaw).includes('\n') && textNodes.length > 1) {
+                        let primaryIdx = textNodes.length - 1;
+                        let maxFs = -1;
+                        textNodes.forEach((tn, idx) => {
+                            const fs = parseFloat(tn.dataset.origFs || tn.getAttribute('font-size')) || 0;
+                            if (fs >= maxFs) {
+                                maxFs = fs;
+                                primaryIdx = idx;
+                            }
+                        });
+                        textNodes.forEach((tn, idx) => {
+                            tn.textContent = (idx === primaryIdx) ? trimmed : '';
+                        });
                     } else {
-                        const lines = labelRaw.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-                        if (lines.length === 1 && textNodes.length > 1) {
-                            textNodes.forEach((tn, idx) => {
-                                tn.textContent = (idx === textNodes.length - 1) ? lines[0] : '';
-                            });
-                        } else {
-                            textNodes.forEach((tn, idx) => {
-                                tn.textContent = idx < lines.length ? lines[idx] : '';
-                            });
-                        }
+                        const rawLines = String(labelRaw).split('\n').map(l => l.trim());
+                        textNodes.forEach((tn, idx) => {
+                            tn.textContent = idx < rawLines.length ? rawLines[idx] : '';
+                        });
+                    }
+                    if (hostWrap && hostWrap.dataset) hostWrap.dataset.loadedLabelText = String(labelRaw);
+                }
+
+                // Bağımsız SVG metin boyutlandırma (yalnızca Metin Boyutu değiştiğinde veya açıkça tetiklendiğinde uygula)
+                const tsEl = document.getElementById('coTextSize');
+                const tsGroup = tsEl ? tsEl.closest('.slider-group') : null;
+                const globalTextWrap = document.getElementById('coGlobalTextControls');
+                const tsVisible = !!(tsEl && (!tsGroup || tsGroup.style.display !== 'none') && (!globalTextWrap || globalTextWrap.style.display !== 'none'));
+                const loadedTextSize = hostWrap && hostWrap.dataset ? hostWrap.dataset.loadedTextSize : undefined;
+                const shouldApplyTextSize = (triggerProp === 'textSize') || (triggerProp === undefined && tsVisible && loadedTextSize !== undefined && tsEl && String(tsEl.value) !== String(loadedTextSize));
+                if (shouldApplyTextSize && textNodes.length > 0) {
+                    const targetTextSize = parseFloat(tsEl.value);
+                    if (!isNaN(targetTextSize) && targetTextSize > 0) {
+                        _applySvgTextScale(svg, targetTextSize, triggerProp === 'textSize');
+                        if (hostWrap && hostWrap.dataset) hostWrap.dataset.loadedTextSize = String(tsEl.value);
                     }
                 }
 
-                svg.querySelectorAll('text, tspan').forEach(t => {
-                    if (t.getAttribute('fill') && t.getAttribute('fill') !== 'none') t.setAttribute('fill', textColor);
-                });
-                svg.querySelectorAll('rect, circle, polygon, path').forEach(bg => {
-                    const fill = bg.getAttribute('fill');
-                    if (fill && fill !== 'none' && !fill.includes('url(#')) bg.setAttribute('fill', bgColor);
-                });
-                svg.querySelectorAll('[stroke]').forEach(s => {
-                    const stroke = s.getAttribute('stroke');
-                    if (stroke && stroke !== 'none' && !stroke.includes('url(#')) s.setAttribute('stroke', iconColor);
-                });
+                // Renkleri yalnızca kullanıcı ilgili renk seçiciyi değiştirdiğinde uygula — çok renkli rozetlerin metin/dolgu kontrastını koru
+                const loadedTextColor = hostWrap && hostWrap.dataset ? hostWrap.dataset.loadedTextColor : undefined;
+                const loadedBgColor = hostWrap && hostWrap.dataset ? hostWrap.dataset.loadedBgColor : undefined;
+                const loadedIconColor = hostWrap && hostWrap.dataset ? hostWrap.dataset.loadedIconColor : undefined;
+
+                const shouldApplyTextColor = (triggerProp === 'textColor') || (triggerProp === undefined && loadedTextColor && textColor !== loadedTextColor);
+                if (shouldApplyTextColor) {
+                    textNodes.forEach(t => {
+                        if (triggerProp === 'textColor' && t.dataset && t.dataset.lineCustomFill) {
+                            delete t.dataset.lineCustomFill;
+                        } else if (t.dataset && t.dataset.lineCustomFill) {
+                            return;
+                        }
+                        if (t.getAttribute('fill') && t.getAttribute('fill') !== 'none') t.setAttribute('fill', textColor);
+                    });
+                    if (hostWrap && hostWrap.dataset) hostWrap.dataset.loadedTextColor = textColor;
+                }
+
+                const shouldApplyBgColor = (triggerProp === 'bgColor') || (triggerProp === undefined && loadedBgColor && bgColor !== loadedBgColor);
+                if (shouldApplyBgColor) {
+                    const bgCandidates = Array.from(svg.querySelectorAll('rect, circle, polygon, path')).filter(n => !n.closest('defs'));
+                    const matchTargetFill = loadedBgColor ? loadedBgColor.toLowerCase() : '';
+                    const matchingShapes = matchTargetFill
+                        ? bgCandidates.filter(bg => {
+                            const origF = (bg.dataset.origSvgFill || '').toLowerCase();
+                            const curF = (_toSvgHexColor(bg.getAttribute('fill')) || bg.getAttribute('fill') || '').toLowerCase();
+                            return (origF && origF === matchTargetFill) || (curF && curF === matchTargetFill);
+                        })
+                        : [];
+                    const shapesToRecolor = matchingShapes.length > 0
+                        ? matchingShapes
+                        : bgCandidates.filter(bg => {
+                            const fill = bg.getAttribute('fill');
+                            return fill && fill !== 'none' && !fill.includes('url(#');
+                        }).slice(0, 1);
+
+                    shapesToRecolor.forEach(bg => {
+                        const fill = bg.getAttribute('fill');
+                        if (fill && fill !== 'none' && !fill.includes('url(#')) {
+                            bg.setAttribute('fill', bgColor);
+                            bg.dataset.origSvgFill = bgColor;
+                        }
+                    });
+                    if (hostWrap && hostWrap.dataset) hostWrap.dataset.loadedBgColor = bgColor;
+                }
+
+                const shouldApplyIconColor = (triggerProp === 'iconColor') || (triggerProp === undefined && loadedIconColor && iconColor !== loadedIconColor);
+                if (shouldApplyIconColor) {
+                    svg.querySelectorAll('[stroke]').forEach(s => {
+                        const stroke = s.getAttribute('stroke');
+                        if (stroke && stroke !== 'none' && !stroke.includes('url(#')) s.setAttribute('stroke', iconColor);
+                    });
+                    if (hostWrap && hostWrap.dataset) hostWrap.dataset.loadedIconColor = iconColor;
+                }
 
                 // Rozette neon aktifse metin veya renk değişiminde neonu canlı tazele
                 const wrapForNeon = el.closest('.callout-wrap') || el;
@@ -3582,6 +3826,9 @@ function applyCalloutSettings() {
             }
         }
     });
+    if (window.CalloutLineStyles && typeof window.CalloutLineStyles.syncPanel === 'function' && targets[0]) {
+        window.CalloutLineStyles.syncPanel(targets[0]);
+    }
     if (typeof requestAutoSave === 'function') requestAutoSave();
 }
 
@@ -3609,6 +3856,21 @@ function resetCalloutSetting(type) {
         }
         applyCalloutSettings();
         return;
+    }
+    if (type === 'textSize' && selectedCalloutEl) {
+        const wrap = selectedCalloutEl.closest ? (selectedCalloutEl.closest('.callout-wrap') || selectedCalloutEl) : selectedCalloutEl;
+        const svg = wrap && wrap.querySelector ? wrap.querySelector('svg:not(.dco-leader-svg)') : null;
+        if (svg && !wrap.classList.contains('co-neon-block') && !wrap.classList.contains('dynamic-callout-wrap')) {
+            const { origBaseFs } = _ensureSvgTextOriginalMetrics(svg);
+            const defFs = Math.max(6, Math.min(96, Math.round(origBaseFs)));
+            const tsSlider = document.getElementById('coTextSize');
+            const tsVal = document.getElementById('coTextSizeVal');
+            if (tsSlider) tsSlider.value = defFs;
+            if (tsVal) tsVal.textContent = defFs + 'px';
+            applyCalloutSettings('textSize');
+            if (typeof window.recordHistory === 'function') window.recordHistory('Rozet ayarı sıfırlandı: textSize');
+            return;
+        }
     }
 
     const defaults = {
@@ -3707,7 +3969,13 @@ function resetCalloutToDefault() {
     }
 
     targets.forEach(t => {
-        if (t.classList.contains('co-neon-block')) return;
+        if (t.classList.contains('co-neon-block')) {
+            delete t.dataset.coLineStylesJson;
+            return;
+        }
+        ['dcoBadgeSize', 'dcoBadgeWeight', 'dcoBadgeColor', 'dcoBadgeTx', 'dcoBadgeTy', 'dcoTitleSize', 'dcoTitleWeight', 'dcoTitleColor', 'dcoTitleTx', 'dcoTitleTy', 'dcoSubSize', 'dcoSubWeight', 'dcoSubColor', 'dcoSubTx', 'dcoSubTy'].forEach(k => {
+            if (t.dataset && t.dataset[k] !== undefined) delete t.dataset[k];
+        });
         const svgHost = t.dataset.originalSvg ? t : (t.querySelector ? t.querySelector('[data-original-svg]') : null);
         if (svgHost && svgHost.dataset.originalSvg) {
             const rawSvg = decodeURIComponent(svgHost.dataset.originalSvg);

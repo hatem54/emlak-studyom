@@ -136,9 +136,17 @@
 /* Serbest 4 Köşe Yazı Esnetme Noktaları */
 .free-corner-overlay {
     position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    z-index: 100500;
+}
+
+#freeCornerDotsLayer {
+    position: absolute;
     inset: 0;
     pointer-events: none;
-    z-index: 950;
+    will-change: transform;
 }
 
 .free-corner-svg {
@@ -159,12 +167,12 @@
 
 .free-corner-dot {
     position: absolute;
-    width: 14px;
-    height: 14px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     background: #ffffff;
     border: 2.5px solid #0284c7;
-    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.45);
+    box-shadow: 0 2px 10px rgba(2, 132, 199, 0.55);
     transform: translate(-50%, -50%) scale(var(--fc-dot-scale, 1));
     cursor: grab;
     pointer-events: auto;
@@ -174,7 +182,7 @@
 .free-corner-dot::before {
     content: '';
     position: absolute;
-    inset: -9px;
+    inset: -14px;
     border-radius: 50%;
 }
 
@@ -186,8 +194,8 @@
 }
 
 .free-corner-dot.is-mid {
-    width: 12px;
-    height: 12px;
+    width: 15px;
+    height: 15px;
     background: #f0f9ff;
     border-color: #0ea5e9;
 }

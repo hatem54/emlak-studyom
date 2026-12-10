@@ -1,12 +1,79 @@
+window.updateTextHandleLayout = function(el) {
+    if (!el || !el.style || el.nodeType !== 1) return;
+    if (el.classList.contains('editable-draw')) return;
+    if (el.closest && el.closest('#threeDBoxHandlesOverlay')) return;
+
+    const w = el.offsetWidth || 0;
+    const h = el.offsetHeight || 0;
+    if (w <= 0 || h <= 0) return;
+
+    const sx = Math.abs(parseFloat(el.dataset.scaleX)) || 1;
+    const sy = Math.abs(parseFloat(el.dataset.scaleY)) || 1;
+    const visW = w * sx;
+    const visH = h * sy;
+
+    const rootHScale = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--handle-scale')) || 1;
+    const isMob = typeof window.innerWidth === 'number' && window.innerWidth <= 900;
+    const baseD = 26 * rootHScale;
+
+    // 1. Küçük ögelerde tutamaç boyutunu orantılı küçült (tıklanabilir alt sınır korunarak)
+    const minElScale = isMob ? 0.78 : 0.60;
+    const sizeRatio = Math.min(visH / (baseD * 1.75), visW / (baseD * 3.0));
+    const clampedRatio = Math.max(0, Math.min(1, sizeRatio));
+    const elScale = +(minElScale + (1 - minElScale) * clampedRatio).toFixed(3);
+
+    const effD = baseD * elScale;
+    const effR = effD * 0.5;
+    const pad = (isMob ? 4 : 3) * rootHScale * elScale;
+
+    // 2. Dikey dışa taşma: kısa ögelerde üst/alt tutamaçlar ögeyi kapatmasın ve çarpışmasın
+    let tY = 0;
+    if (visH < effD * 1.9) {
+        tY = Math.max(0, Math.min(1, (effD * 1.9 - visH) / (effD * 0.8)));
+    }
+    const outY = +(tY * (effR + pad)).toFixed(2);
+
+    // 3. Döndür tutamacı Y konumu (kısa ögede dış çeperin hemen üstünde kompakt tutulur)
+    const normalRotY = -24 * rootHScale * elScale;
+    const compactRotY = -(outY + effR * 0.55);
+    const rotY = +(normalRotY * (1 - tY) + compactRotY * tY).toFixed(2);
+
+    // 4. Yatay dışa taşma: dar ögelerde sol/sağ köşeler ve döndür/kilit çemberleri çakışmasın
+    let tX = 0;
+    if (visW < effD * 3.2) {
+        tX = Math.max(0, Math.min(1, (effD * 3.2 - visW) / (effD * 1.5)));
+    }
+    const baseOutX = tX * (effR + pad);
+    const rotLockDy = (-outY) - rotY;
+    const reqRotLockDx = Math.sqrt(Math.max(0, Math.pow(effD + pad, 2) - rotLockDy * rotLockDy));
+    const minRotLockClearance = Math.max(0, reqRotLockDx - visW * 0.5);
+    const minLeftRightClearance = Math.max(0, ((effD + pad * 2) - visW) * 0.5);
+    const outX = +(Math.max(baseOutX, tX > 0.12 ? minRotLockClearance : 0, minLeftRightClearance)).toFixed(2);
+
+    el.style.setProperty('--el-handle-scale', String(elScale));
+    el.style.setProperty('--el-hx-out', outX + 'px');
+    el.style.setProperty('--el-hy-out', outY + 'px');
+    el.style.setProperty('--el-rot-y', rotY + 'px');
+    el.classList.toggle('el-compact-handles', outX > 1 || outY > 1);
+};
+
 window.addTextHandles = function(el) {
-    if(!el) return;
-    // Şablon içi metinlere (canva-render-layer, cvr-base, editable-text, canva-panel) asla tutamaç ekleme;
-    // bu tutamaçlar metin ve butonların üzerini kapatır, mizanpajı bozar!
-    if (el.closest('#canva-render-layer, .cvr-base, .canva-panel, .canva-generated')) {
+    if(!el || !el.classList) return;
+    if (el.classList.contains('photo-panel') || el.classList.contains('cvr-base') || el.classList.contains('canva-panel') || el.classList.contains('kolaj-foto')) {
         return;
     }
+    try {
+        const comp = window.getComputedStyle(el);
+        if (comp.display === 'inline') el.style.display = 'inline-block';
+        if (comp.position === 'static') el.style.position = 'relative';
+    } catch (e) {}
     if ((el.dataset.scaleX !== undefined || el.dataset.scaleY !== undefined) && typeof window.syncElementTransform === 'function') {
         window.syncElementTransform(el);
+    }
+    window.updateTextHandleLayout(el);
+    if (!el.dataset.handleLayoutBound) {
+        el.dataset.handleLayoutBound = '1';
+        el.addEventListener('input', () => window.updateTextHandleLayout(el));
     }
     if(!el.querySelector('.text-rotate-handle')) {
         const rot = document.createElement('div');
@@ -100,6 +167,9 @@ window.addTextHandles = function(el) {
             document.removeEventListener('touchcancel', rotUp);
 
             // ⚡ Saber Neon son kare güncellemesi
+            if (typeof window.updateTextHandleLayout === 'function') {
+                window.updateTextHandleLayout(el);
+            }
             if (window.SaberEngine && typeof window.SaberEngine.updateTextSaberPositions === 'function') {
                 window.SaberEngine.updateTextSaberPositions();
             }
@@ -372,14 +442,25 @@ window.addTextHandles = function(el) {
                     }
                 }
                 
+                // Küçük/büyük ögeye göre tutamaç boyut ve dış mesafesini anlık güncelle
+                if (typeof window.updateTextHandleLayout === 'function') {
+                    window.updateTextHandleLayout(el);
+                }
+
                 // Update font slider if panel is active
                 if (typeof selectedEl !== 'undefined' && selectedEl === el) {
+                    const newFontSize = parseFloat(el.style.fontSize) || 16;
                     const fsSlider = document.getElementById('elFontSize') || document.getElementById('fontSize');
                     if (fsSlider && !el.querySelector('img') && el.id !== 'elLogo') {
-                        const newFontSize = parseFloat(el.style.fontSize) || 16;
                         fsSlider.value = newFontSize;
                         const fsVal = document.getElementById('elFontSizeVal') || document.getElementById('fontSizeVal');
-                        if (fsVal) fsVal.textContent = newFontSize + 'px';
+                        if (fsVal) fsVal.textContent = Math.round(newFontSize);
+                    }
+                    const qSlider = document.getElementById('quickTextSizeSlider');
+                    const qVal = document.getElementById('quickTextSizeVal');
+                    if (qSlider && !el.querySelector('img') && el.id !== 'elLogo') {
+                        qSlider.value = Math.round(newFontSize);
+                        if (qVal) qVal.textContent = Math.round(newFontSize) + 'px';
                     }
                 }
 
@@ -415,6 +496,9 @@ window.addTextHandles = function(el) {
             }
 
             // ⚡ Saber Neon son kare güncellemesi
+            if (typeof window.updateTextHandleLayout === 'function') {
+                window.updateTextHandleLayout(el);
+            }
             if (window.SaberEngine && typeof window.SaberEngine.updateTextSaberPositions === 'function') {
                 window.SaberEngine.updateTextSaberPositions();
             }

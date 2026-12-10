@@ -50,8 +50,11 @@
         sunPosZ: 450,          // 3D Güneş Z Konumu (Ön Derinlik: +450)
         lightAngle: 45,        // Güneş ışığı açısı (0° - 360°)
         lightIntensity: 1.2,
+        frontFillIntensity: 0.45, // Ön yüz dolgu ışığı (arka güneş/ters ışıkta yazıyı aydınlatır, gölge atmaz)
         shadowOpacity: 0.20,   // Zemin gölgesi koyuluğu (Varsayılan %20 - açık, zarif ve şık)
         shadowSoftness: 2.5,   // Gölge yumuşaklığı (Doğal yumuşak geçiş blur radius)
+        shadowLength: 1.0,     // Gölge boyu ölçeği (0.3x kısa - 2.5x uzun akşam gölgesi)
+        shadowSurfaceMode: 'auto', // 'auto' | 'floor' (Arazi/Zemin) | 'wall' (Dikey Duvar)
         posX: 0,               // Düzlem üzerinde X konumu
         posY: 0,               // Düzlem üzerinde Y konumu
         posZ: 0,               // Düzlem üzerinde Z derinlik konumu (Grid ile birlikte hareket eder)
@@ -181,6 +184,7 @@
             shapeMode: overrides.shapeMode || 'auto',
             cachedSilhouette: overrides.cachedSilhouette || null,
             isExactSilhouette: overrides.isExactSilhouette !== undefined ? !!overrides.isExactSilhouette : false,
+            isMultiColorSvg: overrides.isMultiColorSvg !== undefined ? !!overrides.isMultiColorSvg : false,
             isRound: overrides.isRound !== undefined ? !!overrides.isRound : false,
             isShape: overrides.isShape !== undefined ? !!overrides.isShape : false,
             shapeType: overrides.shapeType || null,
@@ -486,17 +490,128 @@
         return globalShadowPlane;
     }
 
+    function resolveEffectiveShadowSurface(refEl) {
+        if (state && state.shadowSurfaceMode === 'floor') return 'floor';
+        if (state && state.shadowSurfaceMode === 'wall') return 'wall';
+        if (refEl && (refEl.isBaseAligned || refEl.estateItemId)) return 'floor';
+        if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.isAutoActive === 'function' && window.ThreeDSmartSun.isAutoActive()) {
+            return 'floor';
+        }
+        return 'wall';
+    }
+
     function updateGlobalShadowPlaneZ() {
-        if (!globalShadowPlane) return;
+        if (!globalShadowPlane || !window.THREE) return;
+        const visibleEls = elements.filter(e => e && e.visible !== false);
+        const shadowOpVal = (state && state.shadowOpacity !== undefined) ? (parseFloat(state.shadowOpacity) || 0) : 0;
+        globalShadowPlane.visible = (shadowOpVal > 0.005) && visibleEls.length > 0;
+        if (!globalShadowPlane.visible) return;
+
+        const activeEl = getActiveElement();
+        const refEl = (activeEl && activeEl.visible !== false) ? activeEl : visibleEls[0];
+
+        // 1. Önce Yatık Mod / 4 Köşe / Düzlem eğimi (>18°) varsa zemin düzlemini o perspektife hizala
+        const hasPlaneTilt = refEl && refEl.planeGroup && !isSelfPivotedElement(refEl) &&
+            (refEl.orientation === 'flat' && (Math.abs(refEl.planePitch || 0) > 0.5 || Math.abs(refEl.planeYaw || 0) > 0.5 || Math.abs(refEl.planeRoll || 0) > 0.5));
+
+        let targetQuat = null;
+        let anchorWorldPos = null;
+
+        if (hasPlaneTilt) {
+            refEl.planeGroup.updateMatrixWorld(true);
+            targetQuat = refEl.planeGroup.quaternion.clone();
+            anchorWorldPos = refEl.planeGroup.position.clone();
+        } else if (refEl && refEl.contentGroup && !isSelfPivotedElement(refEl)) {
+            refEl.contentGroup.updateMatrixWorld(true);
+            const cQuat = new THREE.Quaternion();
+            const cPos = new THREE.Vector3();
+            refEl.contentGroup.getWorldQuaternion(cQuat);
+            refEl.contentGroup.getWorldPosition(cPos);
+            const contentNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(cQuat).normalize();
+            if (contentNormal.y > 0.40) {
+                targetQuat = cQuat;
+                anchorWorldPos = cPos;
+            }
+        }
+
+        if (targetQuat && anchorWorldPos) {
+            const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(targetQuat).normalize();
+            let minProj = 0;
+            visibleEls.forEach(e => {
+                if (!e.contentGroup) return;
+                try {
+                    e.contentGroup.updateMatrixWorld(true);
+                    const box = new THREE.Box3().setFromObject(e.contentGroup);
+                    if (!box.isEmpty()) {
+                        const corners = [
+                            new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+                            new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+                            new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+                            new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+                            new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+                            new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+                            new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+                            new THREE.Vector3(box.max.x, box.max.y, box.max.z)
+                        ];
+                        for (let i = 0; i < corners.length; i++) {
+                            const proj = corners[i].sub(anchorWorldPos).dot(normal);
+                            if (proj < minProj) minProj = proj;
+                        }
+                    }
+                } catch (ex) {}
+            });
+            globalShadowPlane.quaternion.copy(targetQuat);
+            globalShadowPlane.position.copy(anchorWorldPos).addScaledVector(normal, minProj - 0.8);
+            globalShadowPlane.updateMatrixWorld(true);
+            return;
+        }
+
+        // 2. Dik Tabela / 3D Model için Zemin Gölgesi: harflerin/modelin tam alt taban çizgisine yatırılmış arazi düzlemi
+        const surfaceMode = resolveEffectiveShadowSurface(refEl);
+        if (surfaceMode === 'floor' && refEl && refEl.contentGroup) {
+            refEl.contentGroup.updateMatrixWorld(true);
+            const cQuat = new THREE.Quaternion();
+            refEl.contentGroup.getWorldQuaternion(cQuat);
+
+            const lBox = getElementLocalBoundingBox(refEl);
+            const localBottomY = lBox ? lBox.min.y : -20;
+            const bottomAnchor = new THREE.Vector3(0, localBottomY, 0).applyMatrix4(refEl.contentGroup.matrixWorld);
+
+            const xAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(cQuat).normalize();
+            const floorTiltRad = THREE.MathUtils.degToRad(72);
+            const prefN = new THREE.Vector3(0, Math.sin(floorTiltRad), Math.cos(floorTiltRad));
+            let floorNormal = prefN.clone().addScaledVector(xAxis, -prefN.dot(xAxis));
+            if (floorNormal.lengthSq() < 1e-4) {
+                floorNormal = new THREE.Vector3(0, 1, 0);
+            } else {
+                floorNormal.normalize();
+            }
+            const yAxis = new THREE.Vector3().crossVectors(floorNormal, xAxis).normalize();
+            const floorBasis = new THREE.Matrix4().makeBasis(xAxis, yAxis, floorNormal);
+            const floorQuat = new THREE.Quaternion().setFromRotationMatrix(floorBasis);
+
+            const elevOffset = (refEl.planeElevation !== undefined) ? (parseFloat(refEl.planeElevation) || 0) : ((state && state.planeElevation) || 0);
+            globalShadowPlane.quaternion.copy(floorQuat);
+            globalShadowPlane.position.copy(bottomAnchor).addScaledVector(floorNormal, -(elevOffset + 0.5));
+            globalShadowPlane.updateMatrixWorld(true);
+            return;
+        }
+
+        // 3. Dikey Duvar / Arka Plan: tüm görünür ögelerin gerçek min worldZ değerinin hemen gerisinde konumlan
         let minZ = 0;
-        elements.forEach(e => {
-            if (e && e.visible !== false) {
-                if (typeof e.posZ === 'number' && e.posZ < minZ) minZ = e.posZ;
+        visibleEls.forEach(e => {
+            if (typeof e.posZ === 'number' && e.posZ < minZ) minZ = e.posZ;
+            if (e.contentGroup) {
+                try {
+                    e.contentGroup.updateMatrixWorld(true);
+                    const box = new THREE.Box3().setFromObject(e.contentGroup);
+                    if (!box.isEmpty() && box.min.z < minZ) minZ = box.min.z;
+                } catch (ex) {}
             }
         });
-        const shadowOpVal = (state && state.shadowOpacity !== undefined) ? (parseFloat(state.shadowOpacity) || 0) : 0;
-        globalShadowPlane.position.z = minZ - 1.0;
-        globalShadowPlane.visible = (shadowOpVal > 0.005) && elements.some(e => e && e.visible !== false);
+        globalShadowPlane.quaternion.set(0, 0, 0, 1);
+        globalShadowPlane.position.set(0, 0, minZ - 0.8);
+        globalShadowPlane.updateMatrixWorld(true);
     }
 
     function updateShadowPlaneGeometry(el) {
@@ -540,13 +655,19 @@
             }
             if (gizmoOverlayEl) gizmoOverlayEl.style.display = 'none';
             if (cornerPinOverlayEl) cornerPinOverlayEl.style.display = 'none';
+            const sideBtn = document.getElementById('btnTextFreeCorner');
+            if (sideBtn) sideBtn.classList.remove('active');
             if (window.ThreeDBoxHandles && typeof window.ThreeDBoxHandles.hide === 'function') {
                 window.ThreeDBoxHandles.hide();
             }
             return;
         }
 
+        const prevActiveId = activeElementId;
         activeElementId = target.id;
+        if (prevActiveId !== activeElementId) {
+            cornerPins[0] = { x: 0, y: 0 };
+        }
         initElementThreeObjects(target);
 
         // Attach gridHelper to target element's planeGroup
@@ -565,6 +686,9 @@
 
         updatePlaneTransform(target);
         updateContentTransform(target);
+        if (state.cornerPinActive && prevActiveId !== activeElementId) {
+            updateCornerPinHandlesFromScene();
+        }
         syncControlsUI();
         updateElementSelectorUI();
 
@@ -603,6 +727,7 @@
     let badgeMesh = null;      // 🌟 3D Rozet / Kalkan / Plaket / Madalyon gövdesi
     let dirLight = null;       // Güneş ışığı
     let ambLight = null;       // Çevre ışığı
+    let frontFillLight = null; // Kamera yönü ön yüz dolgu ışığı (gölge atmaz)
     let sunGroup = null;       // 3D Güneş Grubu (Sphere + Halo)
     let sunRayLine = null;     // 3D Işık Hüzmesi Çizgisi
 
@@ -894,8 +1019,13 @@
                 }
             } catch (envErr) {}
 
-            ambLight = new THREE.AmbientLight(0xffffff, 0.55);
+            ambLight = new THREE.AmbientLight(0xffffff, 0.55 + ((state.frontFillIntensity !== undefined ? state.frontFillIntensity : 0.45) * 0.30));
             scene.add(ambLight);
+
+            frontFillLight = new THREE.DirectionalLight(0xffffff, (state.frontFillIntensity !== undefined ? state.frontFillIntensity : 0.45) * 1.25);
+            frontFillLight.position.set(-180, 220, 850);
+            frontFillLight.castShadow = false;
+            scene.add(frontFillLight);
 
             dirLight = new THREE.DirectionalLight(0xffffff, state.lightIntensity);
             dirLight.position.set(state.sunPosX, state.sunPosY, state.sunPosZ);
@@ -1365,12 +1495,30 @@
     /**
      * 🌟 Birebir 3D Öge: SVG Metnini Güncelleme (Ana Başlık & Alt Başlık)
      */
+    function applySvgTextFit(node, str) {
+        if (!node || typeof str !== 'string') return;
+        const prevStr = (node.textContent || '').trim();
+        const prevLen = Math.max(1, prevStr.length);
+        const nextLen = str.trim().length;
+        const curFs = parseFloat(node.getAttribute('font-size')) || 12;
+        if (nextLen > prevLen && nextLen > 0) {
+            const ratio = Math.max(0.55, Math.min(1.0, prevLen / nextLen));
+            node.setAttribute('font-size', (curFs * ratio).toFixed(1));
+            if (node.hasAttribute('letter-spacing')) {
+                const origLs = parseFloat(node.getAttribute('letter-spacing')) || 0;
+                node.setAttribute('letter-spacing', (origLs * ratio).toFixed(1));
+            }
+        }
+        node.textContent = str;
+    }
+
     function updateSvgText(svgStr, newText, newSubtext) {
         if (!svgStr) return svgStr;
         try {
             const safeSvg = ensureSvgXmlns(svgStr);
             const parser = new DOMParser();
             const doc = parser.parseFromString(safeSvg, 'image/svg+xml');
+            if (doc.querySelector('parsererror')) return svgStr;
             const textNodes = Array.from(doc.querySelectorAll('text'));
             if (textNodes.length > 0) {
                 // Metinleri dikey (y) ve yatay (x) konum sırasına göre diz (Başlık üstte, değer/alt metin altta)
@@ -1382,11 +1530,17 @@
                     const xB = parseFloat(b.getAttribute('x')) || 0;
                     return xA - xB;
                 });
-                if (typeof newText === 'string' && newText.trim()) {
-                    textNodes[0].textContent = newText;
-                }
-                if (typeof newSubtext === 'string' && newSubtext.trim() && textNodes.length > 1) {
-                    textNodes[1].textContent = newSubtext;
+                const singleTspans = textNodes.length === 1 ? Array.from(textNodes[0].querySelectorAll('tspan')) : [];
+                if (singleTspans.length >= 2) {
+                    if (typeof newText === 'string') applySvgTextFit(singleTspans[0], newText);
+                    if (typeof newSubtext === 'string') applySvgTextFit(singleTspans[1], newSubtext);
+                } else {
+                    if (typeof newText === 'string') {
+                        applySvgTextFit(textNodes[0], newText);
+                    }
+                    if (typeof newSubtext === 'string' && textNodes.length > 1) {
+                        applySvgTextFit(textNodes[1], newSubtext);
+                    }
                 }
                 return new XMLSerializer().serializeToString(doc.documentElement);
             }
@@ -1554,10 +1708,10 @@
             return svgSilhouetteCache.get(cacheKey);
         }
 
-        // SVG'nin orijinal en-boy oranına göre dinamik analiz tuvali boyutu (Maksimum 240px)
-        const maxCanvasDim = 240;
-        const W = Math.max(32, Math.round(maxCanvasDim * (svgVbW / maxVbDim)));
-        const H = Math.max(32, Math.round(maxCanvasDim * (svgVbH / maxVbDim)));
+        // SVG'nin orijinal en-boy oranına göre dinamik analiz tuvali boyutu (Maksimum 320px - ince detay koruması)
+        const maxCanvasDim = 320;
+        const W = Math.max(40, Math.round(maxCanvasDim * (svgVbW / maxVbDim)));
+        const H = Math.max(40, Math.round(maxCanvasDim * (svgVbH / maxVbDim)));
 
         const canvas = document.createElement('canvas');
         canvas.width = W;
@@ -1569,11 +1723,12 @@
         cleanSvg = cleanSvg.replace(/(<svg\b[^>]*?)\s+height="[^"]*"/i, '$1');
         cleanSvg = cleanSvg.replace(/currentColor/g, '#000000');
         cleanSvg = cleanSvg.replace(/preserveAspectRatio="[^"]*"/gi, '');
-        // Çizgisel ikonlarda (Lucide vb.) ok uçlarının ve ince çizgilerin kopmasını önlemek için stroke'u güçlendir
+        // Çizgisel ikonlarda ince çizgileri viewBox oranına göre koru (24x24 Lucide'de şişme yapıp iç boşlukları kapatmaz)
         if (cleanSvg.includes('stroke=') || cleanSvg.includes('stroke-width=') || cleanSvg.includes('fill="none"')) {
+            const minVbStroke = Math.max(1.2, maxVbDim * 0.032);
             cleanSvg = cleanSvg.replace(/stroke-width="([^"]*)"/gi, (m, val) => {
-                const num = parseFloat(val) || 2;
-                return `stroke-width="${Math.max(2.4, num)}"`;
+                const num = parseFloat(val) || minVbStroke;
+                return `stroke-width="${Math.max(minVbStroke, num)}"`;
             });
             if (!cleanSvg.includes('stroke-linecap=')) {
                 cleanSvg = cleanSvg.replace('<svg', '<svg stroke-linecap="round" stroke-linejoin="round"');
@@ -1607,7 +1762,7 @@
         for (let y = 0; y < H; y++) {
             for (let x = 0; x < W; x++) {
                 const alpha = imgData[(y * W + x) * 4 + 3];
-                if (alpha > 35) {
+                if (alpha > 28) {
                     grid[y * W + x] = 1;
                     solidCount++;
                     if (x < minX) minX = x;
@@ -1749,12 +1904,110 @@
             return comps;
         }
 
-        const workGrid = morphologicalCloseGrid(grid, W, H, 1);
-        const components = findAllComponents(workGrid, W, H);
+        // Doğrudan temiz ızgara üzerinde parça analizi (iç boşlukları eritmemek için kapatma yalnızca parça yoksa fallback olarak uygulanır)
+        let components = findAllComponents(grid, W, H);
+        if (!components || components.length === 0) {
+            const closedFallback = morphologicalCloseGrid(grid, W, H, 1);
+            components = findAllComponents(closedFallback, W, H);
+        }
         if (!components || components.length === 0) return null;
+
+        // Bir bileşenin kapalı iç boşluklarını (pencereler, anahtar deliği, halka ortası vb.) THREE.Path deliği olarak çıkar
+        function extractInteriorHolePaths(compGrid, width, height) {
+            const pW = width + 2;
+            const pH = height + 2;
+            const extVisited = new Uint8Array(pW * pH);
+            const q = new Int32Array(pW * pH);
+            let qHead = 0, qTail = 0;
+            q[qTail++] = 0;
+            extVisited[0] = 1;
+            const dir4 = [[1,0],[-1,0],[0,1],[0,-1]];
+            while (qHead < qTail) {
+                const cur = q[qHead++];
+                const px = cur % pW;
+                const py = (cur / pW) | 0;
+                for (let k = 0; k < 4; k++) {
+                    const nx = px + dir4[k][0];
+                    const ny = py + dir4[k][1];
+                    if (nx < 0 || nx >= pW || ny < 0 || ny >= pH) continue;
+                    const pIdx = ny * pW + nx;
+                    if (extVisited[pIdx]) continue;
+                    const gx = nx - 1, gy = ny - 1;
+                    const isSolid = (gx >= 0 && gx < width && gy >= 0 && gy < height) ? compGrid[gy * width + gx] : 0;
+                    if (!isSolid) {
+                        extVisited[pIdx] = 1;
+                        q[qTail++] = pIdx;
+                    }
+                }
+            }
+
+            const holeVisited = new Uint8Array(width * height);
+            const holePaths = [];
+            const hQueue = new Int32Array(width * height);
+
+            for (let hy = 1; hy < height - 1; hy++) {
+                for (let hx = 1; hx < width - 1; hx++) {
+                    const gIdx = hy * width + hx;
+                    if (compGrid[gIdx] || holeVisited[gIdx]) continue;
+                    if (extVisited[(hy + 1) * pW + (hx + 1)]) continue;
+
+                    let hHead = 0, hTail = 0;
+                    hQueue[hTail++] = gIdx;
+                    holeVisited[gIdx] = 1;
+                    const hIndices = [];
+                    let topX = hx, topY = hy;
+
+                    while (hHead < hTail) {
+                        const c = hQueue[hHead++];
+                        hIndices.push(c);
+                        const cx = c % width;
+                        const cy = (c / width) | 0;
+                        if (cy < topY || (cy === topY && cx < topX)) { topX = cx; topY = cy; }
+                        for (let k = 0; k < 4; k++) {
+                            const nx = cx + dir4[k][0];
+                            const ny = cy + dir4[k][1];
+                            if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+                            const nIdx = ny * width + nx;
+                            if (!compGrid[nIdx] && !holeVisited[nIdx] && !extVisited[(ny + 1) * pW + (nx + 1)]) {
+                                holeVisited[nIdx] = 1;
+                                hQueue[hTail++] = nIdx;
+                            }
+                        }
+                    }
+
+                    if (hIndices.length < 10) continue;
+                    const singleHoleGrid = new Uint8Array(width * height);
+                    for (let i = 0; i < hIndices.length; i++) singleHoleGrid[hIndices[i]] = 1;
+                    const rawHole = traceMooreNeighborContour(singleHoleGrid, width, height, topX, topY);
+                    if (!rawHole || rawHole.length < 8) continue;
+                    const simpHole = douglasPeucker(rawHole, 0.85);
+                    if (!simpHole || simpHole.length < 3) continue;
+
+                    const holePts = simpHole.map(p => ({
+                        x: (p.x / width - 0.5) * actualTargetW,
+                        y: -(p.y / height - 0.5) * actualTargetH
+                    }));
+                    // Delikler Saat Yönü (CW / signedArea < 0) olmalıdır
+                    let holeArea = 0;
+                    for (let i = 0; i < holePts.length; i++) {
+                        const j = (i + 1) % holePts.length;
+                        holeArea += holePts[i].x * holePts[j].y - holePts[j].x * holePts[i].y;
+                    }
+                    if (holeArea > 0) holePts.reverse();
+
+                    const hPath = new THREE.Path();
+                    hPath.moveTo(holePts[0].x, holePts[0].y);
+                    for (let i = 1; i < holePts.length; i++) hPath.lineTo(holePts[i].x, holePts[i].y);
+                    hPath.closePath();
+                    holePaths.push(hPath);
+                }
+            }
+            return holePaths;
+        }
 
         const shapes = [];
         let totalCompPixels = 0;
+        let totalHolesCount = 0;
         const maxComponents = Math.min(96, components.length);
         const largestCompSize = components[0].size;
 
@@ -1771,7 +2024,7 @@
             const rawContour = traceMooreNeighborContour(compGrid, W, H, comp.topX, comp.topY);
             if (!rawContour || rawContour.length < 8) continue;
 
-            const simplified = douglasPeucker(rawContour, 1.0);
+            const simplified = douglasPeucker(rawContour, 0.85);
             if (!simplified || simplified.length < 3) continue;
 
             const points3D = simplified.map(p => ({
@@ -1795,6 +2048,12 @@
                 subShape.lineTo(points3D[i].x, points3D[i].y);
             }
             subShape.closePath();
+
+            const holes = extractInteriorHolePaths(compGrid, W, H);
+            if (holes.length > 0) {
+                subShape.holes.push(...holes);
+                totalHolesCount += holes.length;
+            }
             shapes.push(subShape);
             totalCompPixels += comp.size;
         }
@@ -1836,6 +2095,7 @@
             },
             isExactSilhouette: true,
             shapesCount: shapes.length,
+            holesCount: totalHolesCount,
             solidCount: totalCompPixels || solidCount,
             fillDensity: fillDensity
         };
@@ -1868,8 +2128,10 @@
     function recolorSvg(rawSvg, targetHexColor, options = {}) {
         if (!rawSvg || !targetHexColor || typeof THREE === 'undefined') return rawSvg;
         try {
+            const normalizedInput = ensureSvgXmlns(rawSvg);
             const parser = new DOMParser();
-            const doc = parser.parseFromString(rawSvg, 'image/svg+xml');
+            const doc = parser.parseFromString(normalizedInput, 'image/svg+xml');
+            if (doc.querySelector('parsererror')) return rawSvg;
             const svgEl = doc.querySelector('svg');
             if (!svgEl) return rawSvg;
 
@@ -2077,10 +2339,15 @@
         const isEstate = !!(options && options.isEstate);
         const hasTransparentBg = (bgColor === 'transparent' || bgColor === 'none' || !!(options && options.transparentBg));
 
-        // 🌟 1. Anında Senkron Taban Rengi: Katı silüet veya şekillerde asla yabancı beyaz kenar oluşmasın!
+        // 🌟 1. Anında Senkron Taban Rengi: Katı silüet veya şekillerde ilk karede bile boş/transparan kapak görünmesin!
         const baseColor = isExactSilhouette
             ? (iconColor || '#38bdf8')
             : (isShape ? (iconColor || '#38bdf8') : (hasTransparentBg ? 'transparent' : (bgColor || '#ffffff')));
+
+        if (!existingTex && isExactSilhouette && !options.isPurePlane && !isEstate) {
+            ctx.fillStyle = baseColor || '#38bdf8';
+            ctx.fillRect(0, 0, cw, ch);
+        }
 
         function getFillStyle() {
             if (useGradient && baseColor && baseColor !== 'transparent') {
@@ -2133,9 +2400,10 @@
         safeSvg = safeSvg.replace('<svg', `<svg width="${cw}" height="${ch}" preserveAspectRatio="none"`);
 
         // 3. İkon Tipine Göre Akıllı Renk Analizi:
-        // İkon sadece çizgisel/kontur mu (Lucide, stroke="currentColor", fill="none") yoksa zengin renkli mi?
+        // İkon sadece çizgisel/kontur mu (Lucide, stroke="currentColor", fill="none") yoksa dolgulu/metinli mi?
+        const hasExplicitFilledContent = /<(rect|polygon|circle|path|ellipse|polyline|text)\b[^>]*\bfill\s*=\s*["'](?!none["']|transparent["'])[^"']+/i.test(safeSvg) || /<image\b/i.test(safeSvg);
         const isStrokeOnly = (/stroke\s*=\s*["']currentColor["']/i.test(safeSvg) || /stroke-width/i.test(safeSvg)) &&
-                             (!safeSvg.includes('fill=') || /fill\s*=\s*["']none["']/i.test(safeSvg));
+                             !hasExplicitFilledContent;
 
         if (isStrokeOnly) {
             // Çizgisel ikonlarda zemin rozet/plaket rengi, çizgiler seçili ikon rengi olsun
@@ -2146,10 +2414,11 @@
             const styleTag = `<style>:root, svg { color: ${strokeColor}; stroke: ${strokeColor}; }</style>`;
             safeSvg = safeSvg.replace(/(<svg[^>]*>)/, `$1${styleTag}`);
         } else {
-            // Renkli ikonlarda currentColor varsa ön yüz rengini ver, özel renklerini koru
+            // Çok renkli / metinli rozetlerde mevcut renkleri ve text fill değerlerini koru
             const resolvedColor = iconColor || '#ffffff';
             safeSvg = safeSvg.replace(/currentColor/g, resolvedColor);
-            const shouldInjectFillStyle = !isStrokeOnly && !safeSvg.includes('fill="none"') && (isShape || isExactSilhouette);
+            const hasFillNone = /fill\s*=\s*["']none["']/i.test(safeSvg);
+            const shouldInjectFillStyle = !isStrokeOnly && !hasFillNone && (isShape || isExactSilhouette);
             const styleTag = shouldInjectFillStyle
                 ? `<style>:root, svg { color: ${resolvedColor}; } polygon:not([fill]), path:not([fill]), rect:not([fill]), circle:not([fill]) { fill: ${resolvedColor}; }</style>`
                 : `<style>:root, svg { color: ${resolvedColor}; }</style>`;
@@ -2159,17 +2428,25 @@
         const blob = new Blob([safeSvg], { type: 'image/svg+xml;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const img = new Image();
+        let triedDataFallback = false;
 
         texture._svgLoadId = (texture._svgLoadId || 0) + 1;
         const currentLoadId = texture._svgLoadId;
+        let resolveReady = null;
+        texture._readyPromise = new Promise(res => { resolveReady = res; });
 
         img.onload = () => {
             if (texture._svgLoadId !== currentLoadId) {
                 URL.revokeObjectURL(url);
+                if (resolveReady) resolveReady(false);
                 return;
             }
             // 4. Yeniden Çizim ve Vektör Bindirme
             ctx.clearRect(0, 0, cw, ch);
+            if (isExactSilhouette && !options.isPurePlane && !isEstate) {
+                ctx.fillStyle = (options.fallbackFill || iconColor || '#334155');
+                ctx.fillRect(0, 0, cw, ch);
+            }
 
             // Zemin Doldurma: Emlak/çit ögeleri hariç rozet/kart zemininde içi asla boş/şeffaf kalmaz.
             // Katı silüetlerde ise arka plan şeffaf bırakılır (kutu/kare gölge ve kare zemin oluşması önlenir),
@@ -2231,11 +2508,20 @@
 
             URL.revokeObjectURL(url);
             texture.needsUpdate = true;
+            if (resolveReady) resolveReady(true);
             if (typeof onUpdate === 'function') onUpdate(texture);
         };
         img.onerror = (e) => {
-            console.warn('[ThreeDEngine] SVG doku rasterize edilemedi:', e);
             URL.revokeObjectURL(url);
+            if (!triedDataFallback && texture._svgLoadId === currentLoadId) {
+                triedDataFallback = true;
+                try {
+                    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(safeSvg);
+                    return;
+                } catch (fbErr) {}
+            }
+            if (resolveReady) resolveReady(false);
+            console.warn('[ThreeDEngine] SVG doku rasterize edilemedi:', e);
         };
         img.src = url;
 
@@ -2322,15 +2608,16 @@
         // 🌟 Kontur Önceliği 0: Katı Silüet (Silhouette) Kontrolü (Serbest ikonlar, binalar, evler, ağaçlar vb.)
         // Eğer silüet modu istendiyse, hazır silüet varsa veya emlak mimari ögesiyse, daima gerçek silüeti kullan!
         // (Binaların ve evlerin geniş cephe/duvar rect'leri asla rozet/kart dikdörtgenine dönüştürülmez!)
-        if (!shape && !isFenceEl && (shapeMode === 'silhouette' || isEstateItem || (options.cachedSilhouette && options.cachedSilhouette.shape && typeof options.cachedSilhouette.shape.extractPoints === 'function'))) {
-            if (options.cachedSilhouette && options.cachedSilhouette.shape && typeof options.cachedSilhouette.shape.extractPoints === 'function') {
+        const isValidShapeVal = (s) => !!(s && (typeof s.extractPoints === 'function' || (Array.isArray(s) && s.length > 0 && typeof s[0].extractPoints === 'function')));
+        if (!shape && !isFenceEl && (shapeMode === 'silhouette' || isEstateItem || (options.cachedSilhouette && isValidShapeVal(options.cachedSilhouette.shape)))) {
+            if (options.cachedSilhouette && isValidShapeVal(options.cachedSilhouette.shape)) {
                 shape = options.cachedSilhouette.shape;
                 isExactSilhouette = true;
             } else {
                 const cacheKey = rawSvg.length + '_' + rawSvg.slice(0, 120) + '_' + Math.round(targetW) + '_' + Math.round(targetH);
                 if (svgSilhouetteCache.has(cacheKey)) {
                     const cached = svgSilhouetteCache.get(cacheKey);
-                    if (cached && cached.shape && typeof cached.shape.extractPoints === 'function') {
+                    if (cached && isValidShapeVal(cached.shape)) {
                         shape = cached.shape;
                         isExactSilhouette = true;
                     }
@@ -2388,16 +2675,19 @@
             const hasEnclosingRect = bestRect && maxArea >= (vbW * vbH) * 0.35;
 
             if (!shape && (shapeMode === 'card' || (hasEnclosingRect && shapeMode !== 'coin'))) {
+                const hasExplicitRadius = bestRect && (bestRect.hasAttribute('rx') || bestRect.hasAttribute('ry'));
                 const rxRaw = parseFloat(bestRect ? (bestRect.getAttribute('rx') || bestRect.getAttribute('ry') || '16') : '16');
                 const rxVal = Math.min(rxRaw * scaleFactor, targetW / 4, targetH / 4);
-                shape = createCardShape(targetW, targetH, Math.max(8, rxVal));
+                const minCorner = hasExplicitRadius ? 1.5 : 8;
+                shape = createCardShape(targetW, targetH, Math.max(minCorner, rxVal));
             }
         }
 
-        // Kontur Önceliği 3: SVG içinde belirgin bir <polygon> (bayrak, ribbon) var mı?
+        // Kontur Önceliği 3: SVG içinde belirgin bir <polygon> (bayrak, ribbon, altıgen) var mı?
         // Sadece polygon tüm SVG alanının en az %35'ini kaplıyorsa (arka plan gövdesi ise) kullanılır.
         // Ok uçları (< %35) asla rozet geometrisini gasp edemez!
-        if (!shape && shapeMode !== 'silhouette' && shapeMode !== 'card' && shapeMode !== 'coin') {
+        const allowEnclosingPoly = (shapeMode !== 'silhouette' && shapeMode !== 'coin' && !(options.el && options.el.userForcedShapeMode));
+        if (!shape && allowEnclosingPoly) {
             const polyNodes = Array.from(svgEl.querySelectorAll('polygon')).filter(p => !p.closest('defs'));
             if (polyNodes.length > 0) {
                 let bestPoly = null;
@@ -2923,11 +3213,22 @@
             const rawSource = el.sourceSvgOriginal || el.sourceSvg;
             const shouldRecolor = !!(el._userHasChangedColor && el.frontColor);
             const recoloredSvg = shouldRecolor ? recolorSvg(rawSource, el.frontColor, { forceRecolor: true }) : rawSource;
-            const shouldUpdateText = !!(el._userHasChangedText && (el.text || el.badgeSubtext));
+            const shouldUpdateText = !!el._userHasChangedText;
             const svgToRender = shouldUpdateText ? updateSvgText(recoloredSvg, el.text, el.badgeSubtext) : recoloredSvg;
             const shapeMode = el.shapeMode || (el.isExactSilhouette ? 'silhouette' : (el.isRound ? 'coin' : 'card'));
+            const isPurePlaneUpd = (el.shapeMode === 'plane') || (el.depth !== undefined && el.depth <= 0);
+            const solidUpd = (!isPurePlaneUpd && window.ThreeDBadgeSolid && typeof window.ThreeDBadgeSolid.analyzeAndTightenSvg === 'function')
+                ? window.ThreeDBadgeSolid.analyzeAndTightenSvg(svgToRender, {
+                    shapeMode: shapeMode,
+                    isEstate: !!el.estateItemId,
+                    isFence: !!(el.isFence || (el.tags && el.tags.includes('çit'))),
+                    isShape: !!(el.isShape || el.shapeType),
+                    isPurePlane: isPurePlaneUpd
+                })
+                : null;
+            const effectiveSvgUpd = (solidUpd && solidUpd.svg) ? solidUpd.svg : svgToRender;
             const isRound = (shapeMode === 'coin');
-            const res = createShapeAndBoundsFromSvg(svgToRender, {
+            const res = createShapeAndBoundsFromSvg(effectiveSvgUpd, {
                 isRound: isRound,
                 shapeMode: shapeMode,
                 cachedSilhouette: el.cachedSilhouette,
@@ -2938,8 +3239,9 @@
             if (res && res.bounds) {
                 const bounds = res.bounds;
                 const isExactSilhouette = !!res.isExactSilhouette;
+                const isSolidBadgeUpd = !!(solidUpd && solidUpd.isSolidPlate && !isExactSilhouette);
                 const mat = Array.isArray(el.badgeMesh.material) ? el.badgeMesh.material[0] : el.badgeMesh.material;
-                if (mat && !mat.map && isExactSilhouette && !el.useGradient && !el.isMultiColorSvg) {
+                if (mat && !mat.map && isExactSilhouette && !el.useGradient && !el.isMultiColorSvg && !(/<text\b/i.test(effectiveSvgUpd))) {
                     mat.color.set(el.frontColor || '#ffffff');
                     mat.needsUpdate = true;
                     requestRender();
@@ -2948,7 +3250,7 @@
                 const existingTex = (mat && mat.map) ? mat.map : null;
 
                 createExactSvgTexture(
-                    svgToRender,
+                    effectiveSvgUpd,
                     bounds.vbW,
                     bounds.vbH,
                     (readyTex) => {
@@ -2964,15 +3266,17 @@
                         }
                     },
                     el.frontColor,
-                    el.badgeBgColor,
+                    isSolidBadgeUpd ? (solidUpd.plateFillColor || el.badgeBgColor) : el.badgeBgColor,
                     bounds.isCircle,
                     isExactSilhouette,
                     { 
                         useGradient: !!el.useGradient, 
                         isShape: !!(el.isShape || el.isSurfaceBase),
                         isEstate: !!el.estateItemId,
+                        fallbackFill: isSolidBadgeUpd ? (solidUpd.plateFillColor || el.frontColor || '#334155') : undefined,
                         forceRecolor: !!el._userHasChangedColor,
                         skipRecolor: shouldRecolor,
+                        transparentBg: isSolidBadgeUpd ? false : (el.badgeBgColor === 'transparent'),
                         existingTexture: existingTex
                     }
                 );
@@ -3047,6 +3351,17 @@
                 }
             }
         }
+    }
+
+    function applySvgOrMeshTextUpdate(el) {
+        if (el && el.elementType === 'element_3d' && el.sourceSvg && !el.show3DText && el.badgeMesh) {
+            const mat = Array.isArray(el.badgeMesh.material) ? el.badgeMesh.material[0] : el.badgeMesh.material;
+            if (mat && mat.map) {
+                updateBadgeTextureOnly(el);
+                return;
+            }
+        }
+        recreateContentMeshes();
     }
 
     function queueBadgeTextureUpdate(el) {
@@ -3885,6 +4200,23 @@
         if (hasFreeMesh) {
             const evalTop = buildFreeMeshRailEvaluator3D(fmw.top);
             const evalBot = buildFreeMeshRailEvaluator3D(fmw.bot);
+            if (fmw.coordSpace === 'local3d') {
+                for (let i = 0; i < pos.count; i++) {
+                    const vx = pos.getX(i);
+                    const vy = pos.getY(i);
+                    const u = Math.max(0, Math.min(1, (vx - minX) / spanX));
+                    const v = Math.max(0, Math.min(1, (maxY - vy) / spanY));
+                    const tp = evalTop(u);
+                    const bp = evalBot(u);
+                    pos.setX(i, (1 - v) * tp.x + v * bp.x);
+                    pos.setY(i, (1 - v) * tp.y + v * bp.y);
+                }
+                pos.needsUpdate = true;
+                geometry.computeBoundingBox();
+                geometry.computeBoundingSphere();
+                try { geometry.computeVertexNormals(); } catch (e) {}
+                return;
+            }
             let wMinX = Infinity, wMaxX = -Infinity, wMinY = Infinity, wMaxY = -Infinity;
             const checkPt = (p) => {
                 if (p.x < wMinX) wMinX = p.x;
@@ -4196,6 +4528,9 @@
                 ? window.TextShapeWrap.buildWrappedGroup(THREE, loadedFont, el, textString, frontMat, sideMat, isFlatDepth)
                 : null;
             if (wrappedGroup) {
+                wrappedGroup.traverse(ch => {
+                    if (ch.isMesh) ch.castShadow = true;
+                });
                 el.textMesh = wrappedGroup;
                 cGroup.add(el.textMesh);
             } else {
@@ -4221,6 +4556,11 @@
                 }
                 textGeo.center();
                 normalizeTextMeshUVs(textGeo);
+                textGeo.computeBoundingBox();
+                el._unwarpedTextGeomData = {
+                    pos: new Float32Array(textGeo.attributes.position.array),
+                    bb: textGeo.boundingBox.clone()
+                };
                 applyTextWarpToGeometry(textGeo, el);
 
                 el.textMesh = new THREE.Mesh(textGeo, isFlatDepth ? frontMat : [frontMat, sideMat]);
@@ -4235,11 +4575,24 @@
             const rawSource = el.sourceSvgOriginal || el.sourceSvg;
             const shouldRecolor = !!(el._userHasChangedColor && el.frontColor);
             const recoloredSvg = shouldRecolor ? recolorSvg(rawSource, el.frontColor, { forceRecolor: true }) : rawSource;
-            const shouldUpdateText = !!(el._userHasChangedText && (el.text || el.badgeSubtext));
+            const shouldUpdateText = !!el._userHasChangedText;
             const svgToRender = shouldUpdateText ? updateSvgText(recoloredSvg, el.text, el.badgeSubtext) : recoloredSvg;
             const shapeMode = el.shapeMode || (el.isExactSilhouette ? 'silhouette' : (el.isRound ? 'coin' : 'card'));
             const isRound = (shapeMode === 'coin');
-            const res = createShapeAndBoundsFromSvg(svgToRender, {
+            const isEstateItemPre = !!el.estateItemId;
+            const isFenceItemPre = !!(el.isFence || (el.tags && el.tags.includes('çit')));
+            const isPurePlanePre = (el.shapeMode === 'plane') || (el.depth !== undefined && el.depth <= 0);
+            const solidInfo = (!isPurePlanePre && window.ThreeDBadgeSolid && typeof window.ThreeDBadgeSolid.analyzeAndTightenSvg === 'function')
+                ? window.ThreeDBadgeSolid.analyzeAndTightenSvg(svgToRender, {
+                    shapeMode: shapeMode,
+                    isEstate: isEstateItemPre,
+                    isFence: isFenceItemPre,
+                    isShape: !!(el.isShape || el.shapeType),
+                    isPurePlane: isPurePlanePre
+                })
+                : null;
+            const effectiveSvg = (solidInfo && solidInfo.svg) ? solidInfo.svg : svgToRender;
+            const res = createShapeAndBoundsFromSvg(effectiveSvg, {
                 isRound: isRound,
                 shapeMode: shapeMode,
                 cachedSilhouette: el.cachedSilhouette,
@@ -4254,30 +4607,36 @@
                 el.isExactSilhouette = isExactSilhouette;
                 const uvGen = getNormalizedUVGenerator(bounds.minX, bounds.maxX, bounds.minY, bounds.maxY);
 
-                const isEstateItem = !!el.estateItemId;
-                const isFenceItem = !!(el.isFence || (el.tags && el.tags.includes('çit')));
+                const isEstateItem = isEstateItemPre;
+                const isFenceItem = isFenceItemPre;
                 // Sadece açıkça düzlem istenen veya kalınlığı 0 olan nesneler tek parça PlaneGeometry kalır:
-                const isPurePlane = (el.shapeMode === 'plane') || (el.depth !== undefined && el.depth <= 0);
+                const isPurePlane = isPurePlanePre;
+                const isSolidPlateBadge = !!(solidInfo && solidInfo.isSolidPlate && !isExactSilhouette && !isPurePlane);
+                const isTranslucentBadge = !!(solidInfo && solidInfo.isTranslucentOrOutline && !isExactSilhouette && !isPurePlane && (!el.badgeBgColor || el.badgeBgColor === 'transparent'));
 
                 const badgeTex = createExactSvgTexture(
-                    svgToRender,
+                    effectiveSvg,
                     bounds.vbW,
                     bounds.vbH,
                     () => requestRender(),
                     el.frontColor,
-                    el.badgeBgColor,
+                    isSolidPlateBadge ? (solidInfo.plateFillColor || el.badgeBgColor) : el.badgeBgColor,
                     bounds.isCircle,
                     isExactSilhouette,
                     { 
                         useGradient: !!el.useGradient, 
                         isShape: !!(el.isShape || el.isSurfaceBase),
                         isEstate: isEstateItem,
+                        isPurePlane: isPurePlane,
+                        fallbackFill: isSolidPlateBadge ? (solidInfo.plateFillColor || el.frontColor || '#334155') : (el.frontColor || el.sideColor || '#334155'),
                         forceRecolor: !!el._userHasChangedColor,
-                        transparentBg: (el.badgeBgColor === 'transparent')
+                        transparentBg: isSolidPlateBadge ? false : (el.badgeBgColor === 'transparent')
                     }
                 );
+                el._pendingTextureReady = badgeTex._readyPromise || null;
 
-                const isSolidMonochromeSilhouette = !isPurePlane && isExactSilhouette && !isEstateItem && !isFenceItem && !el.isMultiColorSvg && !el.useGradient && !el.text && !el.badgeSubtext && !(/<text\b|<linearGradient\b/i.test(svgToRender));
+                const isSingleBlankPath = !(/<(path|rect|circle|ellipse|polygon|polyline|line)\b[\s\S]*<(path|rect|circle|ellipse|polygon|polyline|line)\b/i.test(effectiveSvg)) && !(el.cachedSilhouette && el.cachedSilhouette.holesCount > 0);
+                const isSolidMonochromeSilhouette = !isPurePlane && isExactSilhouette && isSingleBlankPath && !isEstateItem && !isFenceItem && !el.isMultiColorSvg && !el.useGradient && !el.text && !el.badgeSubtext && !(/<text\b|<linearGradient\b/i.test(effectiveSvg));
                 const badgeFrontMat = isSolidMonochromeSilhouette
                     ? new THREE.MeshStandardMaterial({
                         color: new THREE.Color(el.frontColor || '#ffffff'),
@@ -4288,10 +4647,11 @@
                     })
                     : new THREE.MeshStandardMaterial({
                         map: badgeTex,
-                        roughness: el.roughness !== undefined ? el.roughness : 0.55,
-                        metalness: el.metalness !== undefined ? el.metalness : 0.08,
-                        transparent: isPurePlane || isFenceItem || isExactSilhouette || (!isExactSilhouette && (!el.badgeBgColor || el.badgeBgColor === 'transparent')) || (el.badgeBgColor === 'transparent'),
-                        alphaTest: 0.02,
+                        roughness: el.roughness !== undefined ? el.roughness : 0.42,
+                        metalness: el.metalness !== undefined ? el.metalness : 0.12,
+                        envMapIntensity: isPurePlane ? ((el.metalness || 0) <= 0.08 ? 0.1 : 0.75) : 0.9,
+                        transparent: isPurePlane || isFenceItem || (!isExactSilhouette && !isSolidPlateBadge && (!el.badgeBgColor || el.badgeBgColor === 'transparent')),
+                        alphaTest: isPurePlane ? 0.005 : (isExactSilhouette || isSolidPlateBadge ? 0 : 0.02),
                         depthWrite: true,
                         side: THREE.DoubleSide
                     });
@@ -4299,9 +4659,9 @@
                 let badgeGeo;
 
                 if (isPurePlane) {
-                    // 🌟 TEK PARÇA 3D DÜZLEM: Tel çitler için hafif, şeffaf ve pürüzsüz düzlem
-                    const geoW = bounds.targetW || 220;
-                    const geoH = bounds.targetH || 220;
+                    // 🌟 TEK PARÇA 3D DÜZLEM: SVG'nin doğal en-boy oranını (bounds.width x bounds.height) birebir koru
+                    const geoW = bounds.targetW || bounds.width || bounds.vbW || 220;
+                    const geoH = bounds.targetH || bounds.height || bounds.vbH || 220;
                     badgeGeo = new THREE.PlaneGeometry(geoW, geoH);
                     badgeGeo.computeBoundingBox();
 
@@ -4329,7 +4689,7 @@
                         bevelEnabled: !!el.bevelEnabled,
                         bevelThickness: safeBevelThickness,
                         bevelSize: safeBevelSize,
-                        bevelSegments: 3,
+                        bevelSegments: (isSolidPlateBadge || !isExactSilhouette) ? 4 : 3,
                         curveSegments: 24,
                         UVGenerator: uvGen
                     };
@@ -4383,11 +4743,16 @@
                         uvAttr.needsUpdate = true;
                     }
 
-                    // 🌟 Kapak Malzeme İndeksleri:
-                    // Three.js ExtrudeGeometry'de:
-                    // start: lidGroup.start -> Z = -depth/2 (ARKA KAPAK)
-                    // start: lidGroup.start + halfLid -> Z = +depth/2 (ÖN KAPAK, KAMERAYA BAKAN YÜZ)
-                    if (badgeGeo.groups && badgeGeo.groups.length >= 2) {
+                    // 🌟 Katı 3D Ön Pah & Kapak Malzeme İndeksleri:
+                    // Rozetlerde ön pahı ön kapak dokusuyla kesintisiz kaplayarak "gri tepsi kenarı" görünümünü engeller
+                    let groupsHandled = false;
+                    if (!isEstateItem && !isFenceItem && !isExactSilhouette && window.ThreeDBadgeSolid && typeof window.ThreeDBadgeSolid.applySolidBevelAndGroups === 'function') {
+                        groupsHandled = window.ThreeDBadgeSolid.applySolidBevelAndGroups(badgeGeo, bounds, {
+                            depth: effectiveDepth,
+                            wrapFrontBevel: true
+                        });
+                    }
+                    if (!groupsHandled && badgeGeo.groups && badgeGeo.groups.length >= 2) {
                         const newGroups = [];
                         badgeGeo.groups.forEach(grp => {
                             if (grp.materialIndex === 0) {
@@ -4407,16 +4772,29 @@
                     }
 
                     // 🌟 Masif ve Gerçekçi 3D Mimari Gövde Malzemesi:
-                    // Yan duvarlar ve çatı asla hayalet/şeffaf (%15) kalmaz; katı ve kaliteli mat yüzey olarak çizilir.
-                    const effectiveSideMat = new THREE.MeshStandardMaterial({
-                        color: new THREE.Color(el.sideColor || (isEstateItem ? (el.isFence ? '#14532d' : (el.category === 'landscape' ? '#166534' : '#475569')) : '#334155')),
-                        roughness: el.roughness !== undefined ? el.roughness : 0.65,
-                        metalness: el.metalness !== undefined ? el.metalness : 0.08,
-                        transparent: false,
-                        opacity: 1.0,
-                        depthWrite: true,
-                        side: THREE.DoubleSide
-                    });
+                    // Yan duvarlar rozet paletiyle uyumlu katı renk alır; cam/kontur rozetlerde ise şeffaf akrilik gövde verilir.
+                    const resolvedSideHex = (isSolidPlateBadge && solidInfo && solidInfo.dominantSideColor && !el._userHasChangedColor)
+                        ? solidInfo.dominantSideColor
+                        : (el.sideColor || (isEstateItem ? (el.isFence ? '#14532d' : (el.category === 'landscape' ? '#166534' : '#475569')) : ((solidInfo && solidInfo.dominantSideColor) || '#334155')));
+                    const effectiveSideMat = isTranslucentBadge
+                        ? new THREE.MeshStandardMaterial({
+                            color: new THREE.Color((solidInfo && solidInfo.strokeColor) || '#cbd5e1'),
+                            roughness: 0.25,
+                            metalness: 0.08,
+                            transparent: true,
+                            opacity: 0.24,
+                            depthWrite: false,
+                            side: THREE.DoubleSide
+                        })
+                        : new THREE.MeshStandardMaterial({
+                            color: new THREE.Color(resolvedSideHex),
+                            roughness: el.roughness !== undefined ? el.roughness : 0.48,
+                            metalness: el.metalness !== undefined ? el.metalness : 0.10,
+                            transparent: false,
+                            opacity: 1.0,
+                            depthWrite: true,
+                            side: THREE.DoubleSide
+                        });
 
                     el.badgeMesh = new THREE.Mesh(badgeGeo, [badgeFrontMat, effectiveSideMat]);
                 }
@@ -4469,10 +4847,14 @@
                 badgeGeo = new THREE.ExtrudeGeometry(shape, badgeExtrudeOpts);
                 badgeGeo.center();
 
-                // 🌟 Kapak Malzeme İndeksleri:
-                // start: lidGroup.start -> Z = -depth/2 (ARKA KAPAK) -> materialIndex: 1 (badgeSideMat)
-                // start: lidGroup.start + halfLid -> Z = +depth/2 (ÖN KAPAK, KAMERAYA BAKAN YÜZ) -> materialIndex: 0 (badgeFrontMat)
-                if (badgeGeo.groups && badgeGeo.groups.length >= 2) {
+                let procHandled = false;
+                if (window.ThreeDBadgeSolid && typeof window.ThreeDBadgeSolid.applySolidBevelAndGroups === 'function') {
+                    procHandled = window.ThreeDBadgeSolid.applySolidBevelAndGroups(badgeGeo, bounds, {
+                        depth: badgeDepth,
+                        wrapFrontBevel: true
+                    });
+                }
+                if (!procHandled && badgeGeo.groups && badgeGeo.groups.length >= 2) {
                     const lidGroup = badgeGeo.groups[0];
                     const halfLid = Math.floor(lidGroup.count / 2);
                     badgeGeo.groups[0] = { start: lidGroup.start, count: halfLid, materialIndex: 1 };
@@ -4544,7 +4926,7 @@
                 textGroup.name = 'threeDSubtextGroup';
 
                 const subSize = el.text3DSize || 22;
-                const subDepth = el.text3DDepth || Math.max(4, Math.round(el.depth * 0.5));
+                const subDepth = isFlatDepth ? 0.5 : (el.text3DDepth || Math.max(4, Math.round(el.depth * 0.5)));
                 const textExtrudeOpts = {
                     font: loadedFont,
                     size: subSize,
@@ -4872,17 +5254,20 @@
         const elev = (el.planeElevation || 0);
         const isStanding = (el.orientation === 'standing');
 
-        // 🧠 Bounding box tespiti ile ögenin gerçek yarı yüksekliğini ve yarı kalınlığını hesapla
+        // 🧠 Bounding box tespiti ile ögenin gerçek yarı genişliğini, yarı yüksekliğini ve yarı kalınlığını hesapla
+        let halfWidth = 60;
         let halfHeight = 85;
         try {
             const m = el.badgeMesh || el.iconMesh || el.textMesh;
             if (m && m.geometry) {
                 if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
                 const bb = m.geometry.boundingBox;
+                halfWidth = Math.max(20, (bb.max.x - bb.min.x) / 2);
                 halfHeight = Math.max(20, (bb.max.y - bb.min.y) / 2);
             } else if (el.customGltfModel) {
                 const lBox = getElementLocalBoundingBox(el);
                 if (lBox && !lBox.isEmpty()) {
+                    halfWidth = Math.max(20, (lBox.max.x - lBox.min.x) / 2);
                     halfHeight = Math.max(20, (lBox.max.y - lBox.min.y) / 2);
                 }
             }
@@ -4892,9 +5277,33 @@
         const effD = Math.max(0, parseFloat(el.depth !== undefined ? el.depth : 16) || 0);
         const halfDepth = (effD / 2 + ((el.bevelEnabled && effD > 0) ? (el.bevelThickness || 2) : 0)) * scale;
         const isBaseAligned = !!(el.isBaseAligned || el.isFence || el.estateItemId);
-        
-        // 🌟 Taban hizalı çit/duvar/binalarda taban tam Y=0'da olduğu için zemin kaldırması sadece yarım derinliktir
-        const groundLift = isBaseAligned ? halfDepth : (isStanding ? (halfHeight * scale) : halfDepth);
+
+        // 🎯 3D Ögenin Düzlem Üzerinde Kendi Ekseni Etrafında Dönüşünü Önce Hesapla
+        if (Array.isArray(el.contentQuat) && el.contentQuat.length === 4) {
+            el.contentGroup.quaternion.set(el.contentQuat[0], el.contentQuat[1], el.contentQuat[2], el.contentQuat[3]).normalize();
+        } else {
+            el.contentGroup.rotation.order = 'ZYX';
+            const pitchRad = THREE.MathUtils.degToRad(el.itemPitch || 0);
+            const yawRad = THREE.MathUtils.degToRad(el.planeLocalRot || 0);
+            const rollRad = THREE.MathUtils.degToRad(el.itemRoll || 0);
+            el.contentGroup.rotation.set(pitchRad, yawRad, -rollRad);
+        }
+
+        // Gerçek yerel dönüş açısına göre Z derinlik izdüşümü (Dik modda boşuna havaya fırlatmaz)
+        let zExtent = halfDepth;
+        if (!isBaseAligned && isStanding && window.THREE) {
+            const fmwLocal = el.freeMeshWarp;
+            const refHalfW = (fmwLocal && fmwLocal.coordSpace === 'local3d' && fmwLocal.baseHalfW > 0) ? fmwLocal.baseHalfW : halfWidth;
+            const refHalfH = (fmwLocal && fmwLocal.coordSpace === 'local3d' && fmwLocal.baseHalfH > 0) ? fmwLocal.baseHalfH : halfHeight;
+            const rotMat = new THREE.Matrix4().makeRotationFromQuaternion(el.contentGroup.quaternion).elements;
+            const sy = (el.scaleY !== undefined ? el.scaleY : 1.0) * (el.heightScale !== undefined ? el.heightScale : 1.0);
+            const sx = (el.scaleX !== undefined ? el.scaleX : 1.0);
+            zExtent = Math.max(
+                halfDepth,
+                (Math.abs(rotMat[2]) * refHalfW * sx + Math.abs(rotMat[6]) * refHalfH * sy) * scale + Math.abs(rotMat[10]) * halfDepth
+            );
+        }
+        const groundLift = isBaseAligned ? halfDepth : (isStanding ? zExtent : halfDepth);
 
         // 🌟 3D Katman Yüksekliği (Öne Al / Geriye At Derinliği)
         const layerIdx = (typeof el.layerIndex === 'number') ? el.layerIndex : elements.indexOf(el);
@@ -4906,7 +5315,8 @@
         if (el.planeGroup) {
             el.planeGroup.position.set(el.posX || 0, el.posY || 0, zPos);
         }
-        el.contentGroup.position.set(0, 0, elev + groundLift + layerLift);
+        const useFloorElev = (isStanding && resolveEffectiveShadowSurface(el) === 'floor');
+        el.contentGroup.position.set(0, 0, (useFloorElev ? 0 : elev) + groundLift + layerLift);
         el.contentGroup.scale.set(scaleX, scaleY, scaleZ);
 
         // 🌟 Three.js Render Sıralaması (Üstteki katman her zaman önde çizilir)
@@ -4917,20 +5327,6 @@
                 ch.renderOrder = (ch === el.shadowPlane) ? 1 : rOrder;
             }
         });
-
-        // 🎯 3D Ögenin Düzlem Üzerinde Kendi Ekseni Etrafında Dönüşü (Plakayı/Izgarayı döndürmez!)
-        // Slot 0 (X - Kırmızı Dot X): Öne/Arkaya Eğim (Pitch)
-        // Slot 1 (Y - Yeşil Dot Y): Kendi Ekseni Etrafında 360° Yatay Dönüş (Yaw)
-        // Slot 2 (Z - Mavi Dot Z): Sağa/Sola Yatırma (Roll)
-        if (Array.isArray(el.contentQuat) && el.contentQuat.length === 4) {
-            el.contentGroup.quaternion.set(el.contentQuat[0], el.contentQuat[1], el.contentQuat[2], el.contentQuat[3]).normalize();
-        } else {
-            el.contentGroup.rotation.order = 'ZYX';
-            const pitchRad = THREE.MathUtils.degToRad(el.itemPitch || 0);
-            const yawRad = THREE.MathUtils.degToRad(el.planeLocalRot || 0);
-            const rollRad = THREE.MathUtils.degToRad(el.itemRoll || 0);
-            el.contentGroup.rotation.set(pitchRad, yawRad, -rollRad);
-        }
 
         if (el.shadowPlane) {
             el.shadowPlane.visible = false;
@@ -4966,43 +5362,36 @@
             }
         }
 
-        // ☀️ Işık Hedefi: Sahnedeki tüm ögeleri kapsayan dinamik ağırlık merkezine odaklanır.
-        // Böylece tuvalin kenarındaki nesnelerde bile gölgeler bıçak gibi kesilmez.
+        // ☀️ Işık Hedefi: Sahnedeki tüm ögelerin gerçek 3D dünya sınırlarına odaklanır (yüksek gölge çözünürlüğü için)
         const sceneCenter = new THREE.Vector3(0, 0, 0);
-        let maxSceneDim = 2500;
-        if (elements && elements.length > 0) {
-            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        let boxRadius = 240;
+        let boxHeightSpan = 80;
+        if (elements && elements.length > 0 && window.THREE) {
+            const worldBox = new THREE.Box3();
+            let hasBounds = false;
             elements.forEach(e => {
-                if (e && e.visible !== false) {
-                    const x = e.posX || 0;
-                    const y = e.posY || 0;
-                    if (x < minX) minX = x;
-                    if (x > maxX) maxX = x;
-                    if (y < minY) minY = y;
-                    if (y > maxY) maxY = y;
+                if (e && e.visible !== false && e.contentGroup) {
+                    try {
+                        e.contentGroup.updateMatrixWorld(true);
+                        const eb = new THREE.Box3().setFromObject(e.contentGroup);
+                        if (!eb.isEmpty()) {
+                            worldBox.union(eb);
+                            hasBounds = true;
+                        }
+                    } catch (ex) {}
                 }
             });
-            if (minX !== Infinity) {
-                sceneCenter.set((minX + maxX) / 2, (minY + maxY) / 2, 0);
-                const spanX = Math.abs(maxX - minX);
-                const spanY = Math.abs(maxY - minY);
-                maxSceneDim = Math.max(spanX, spanY) * 1.3 + 800;
+            if (hasBounds && !worldBox.isEmpty()) {
+                worldBox.getCenter(sceneCenter);
+                const bSize = new THREE.Vector3();
+                worldBox.getSize(bSize);
+                boxRadius = Math.max(120, bSize.length() * 0.52);
+                boxHeightSpan = Math.max(45, bSize.y, bSize.z);
             }
         }
 
-        dirLight.position.set(state.sunPosX, state.sunPosY, state.sunPosZ);
-        if (dirLight.target) {
-            dirLight.target.position.copy(sceneCenter);
-            dirLight.target.updateMatrixWorld(true);
-        }
-        dirLight.updateMatrixWorld(true);
-        dirLight.intensity = state.lightIntensity;
         const shadowOpVal = (state && state.shadowOpacity !== undefined) ? (parseFloat(state.shadowOpacity) || 0) : 0;
         const shadowOn = shadowOpVal > 0.005;
-        dirLight.castShadow = shadowOn;
-        if (renderer && renderer.shadowMap) {
-            renderer.shadowMap.enabled = shadowOn;
-        }
 
         const gPlane = getGlobalShadowPlane();
         if (gPlane && gPlane.material) {
@@ -5012,24 +5401,72 @@
             updateGlobalShadowPlaneZ();
         }
 
+        // Gölge Boyu (shadowLength) ve güneş konumuna göre dirLight yönünü hesapla
+        const sLenScale = Math.max(0.25, Math.min(3.0, parseFloat(state.shadowLength) || 1.0));
+        let sunOffset = new THREE.Vector3(state.sunPosX, state.sunPosY, state.sunPosZ).sub(sceneCenter);
+        if (sunOffset.lengthSq() < 1) sunOffset.set(280, 600, 450);
+
+        let tanSlope = 1.0;
+        if (gPlane && window.THREE) {
+            const gNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(gPlane.quaternion).normalize();
+            const perpLen = sunOffset.dot(gNormal);
+            if (perpLen > 10) {
+                const tangVec = sunOffset.clone().addScaledVector(gNormal, -perpLen);
+                if (Math.abs(sLenScale - 1.0) > 0.01) {
+                    const minPerp = Math.max(45, sunOffset.length() * 0.14);
+                    const scaledPerp = Math.max(minPerp, perpLen / sLenScale);
+                    const scaledTang = (sLenScale < 1.0) ? tangVec.clone().multiplyScalar(Math.max(0.25, sLenScale)) : tangVec;
+                    sunOffset = gNormal.clone().multiplyScalar(scaledPerp).add(scaledTang);
+                }
+                const effPerp = Math.max(30, sunOffset.dot(gNormal));
+                const effTang = sunOffset.clone().addScaledVector(gNormal, -effPerp).length();
+                tanSlope = Math.min(3.2, effTang / effPerp);
+            }
+        }
+
+        const lightDist = Math.max(900, sunOffset.length());
+        const effSunDir = sunOffset.clone().normalize();
+        dirLight.position.copy(sceneCenter).addScaledVector(effSunDir, lightDist);
+        if (dirLight.target) {
+            dirLight.target.position.copy(sceneCenter);
+            dirLight.target.updateMatrixWorld(true);
+        }
+        dirLight.updateMatrixWorld(true);
+        dirLight.intensity = state.lightIntensity;
+
+        const fillVal = (state && state.frontFillIntensity !== undefined) ? Math.max(0, Math.min(1.8, parseFloat(state.frontFillIntensity) || 0)) : 0.45;
+        if (frontFillLight) {
+            frontFillLight.position.set(-180, 220, 850);
+            frontFillLight.intensity = fillVal * 1.25;
+        }
+        if (ambLight) {
+            ambLight.intensity = 0.55 + fillVal * 0.30;
+        }
+
+        dirLight.castShadow = shadowOn;
+        if (renderer && renderer.shadowMap) {
+            renderer.shadowMap.enabled = shadowOn;
+        }
+
         if (renderer && renderer.shadowMap && renderer.shadowMap.type !== THREE.PCFSoftShadowMap) {
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         }
 
         if (dirLight.shadow) {
-            dirLight.shadow.radius = state.shadowSoftness || 2.5;
+            // Harf aralarından ışık sızmasını boğmamak için yumuşaklık yarıçapını sıkı tut
+            dirLight.shadow.radius = Math.max(0.5, (state.shadowSoftness || 2.0) * 0.65);
             dirLight.shadow.needsUpdate = true;
-            const dist = dirLight.position.distanceTo(sceneCenter);
-            // Sahnedeki tüm ögeleri kesintisiz kapsayan yüksek çözünürlüklü gölge kamerası
-            const d = Math.max(900, Math.min(2600, maxSceneDim));
+            // Sıkı gölge kamerası: 2048x2048 çözünürlüğü doğrudan ögeler ve gölge izi üzerinde yoğunlaştırır
+            const shadowReach = Math.max(160, (boxHeightSpan * tanSlope + 90) * Math.max(1, sLenScale));
+            const d = Math.max(260, Math.min(2600, boxRadius + shadowReach));
             dirLight.shadow.camera.left = -d;
             dirLight.shadow.camera.right = d;
             dirLight.shadow.camera.top = d;
             dirLight.shadow.camera.bottom = -d;
-            dirLight.shadow.camera.near = 50;
-            dirLight.shadow.camera.far = Math.max(7000, dist + d * 2);
-            dirLight.shadow.bias = -0.00002;
-            dirLight.shadow.normalBias = 0.05;
+            dirLight.shadow.camera.near = Math.max(50, lightDist - d * 1.6);
+            dirLight.shadow.camera.far = lightDist + d * 2.2;
+            dirLight.shadow.bias = -0.0002;
+            dirLight.shadow.normalBias = 0.025;
             dirLight.shadow.camera.updateProjectionMatrix();
         }
 
@@ -5232,6 +5669,20 @@
         updateCornerPinHandlesFromScene();
     }
 
+    function syncCornerPinButtonUI() {
+        const btn = document.getElementById('threeDCornerPinToggleBtn');
+        if (btn) {
+            btn.classList.toggle('active', !!state.cornerPinActive);
+            btn.innerHTML = state.cornerPinActive
+                ? '<i class="fas fa-bullseye"></i> 4 Köşe'
+                : '<i class="fas fa-crosshairs"></i> 4 Köşe Oturtma';
+        }
+        const sideBtn = document.getElementById('btnTextFreeCorner');
+        if (sideBtn && state.active) {
+            sideBtn.classList.toggle('active', !!state.cornerPinActive);
+        }
+    }
+
     async function toggleCornerPinMode(forceState) {
         state.cornerPinActive = (forceState !== undefined) ? !!forceState : !state.cornerPinActive;
         if (state.cornerPinActive) {
@@ -5263,13 +5714,7 @@
                 updateGizmoPositions();
             }
         }
-        const btn = document.getElementById('threeDCornerPinToggleBtn');
-        if (btn) {
-            btn.classList.toggle('active', state.cornerPinActive);
-            btn.innerHTML = state.cornerPinActive
-                ? '<i class="fas fa-bullseye"></i> 4 Köşe'
-                : '<i class="fas fa-crosshairs"></i> 4 Köşe Oturtma';
-        }
+        syncCornerPinButtonUI();
     }
 
     function getEffectiveCanvasScale() {
@@ -5359,10 +5804,56 @@
         const halfH = localHalfH * curScale * ppu;
 
         if (cornerPins[0].x === 0 && cornerPins[0].y === 0) {
-            cornerPins[0] = { x: Math.round(cx - halfW), y: Math.round(cy - halfH) };
-            cornerPins[1] = { x: Math.round(cx + halfW), y: Math.round(cy - halfH) };
-            cornerPins[2] = { x: Math.round(cx + halfW), y: Math.round(cy + halfH) };
-            cornerPins[3] = { x: Math.round(cx - halfW), y: Math.round(cy + halfH) };
+            let initializedFromMesh = false;
+            if (camera && act && act.contentGroup && act.planeGroup && typeof THREE !== 'undefined') {
+                try {
+                    act.planeGroup.updateMatrixWorld(true);
+                    let localCorners = [
+                        new THREE.Vector3(-localHalfW, localHalfH, 0),
+                        new THREE.Vector3(localHalfW, localHalfH, 0),
+                        new THREE.Vector3(localHalfW, -localHalfH, 0),
+                        new THREE.Vector3(-localHalfW, -localHalfH, 0)
+                    ];
+                    if (canUseFreeCornerVertexWarp(act)) {
+                        const fmwInit = (act.freeMeshWarp && act.freeMeshWarp.coordSpace === 'local3d')
+                            ? act.freeMeshWarp
+                            : (act.freeMeshWarp ? ensureLocal3DFreeMeshWarp(act) : null);
+                        if (fmwInit && fmwInit.top && fmwInit.top.length >= 2 && fmwInit.bot && fmwInit.bot.length >= 2) {
+                            const t0 = fmwInit.top[0];
+                            const t1 = fmwInit.top[fmwInit.top.length - 1];
+                            const b1 = fmwInit.bot[fmwInit.bot.length - 1];
+                            const b0 = fmwInit.bot[0];
+                            localCorners = [
+                                new THREE.Vector3(t0.x, t0.y, 0),
+                                new THREE.Vector3(t1.x, t1.y, 0),
+                                new THREE.Vector3(b1.x, b1.y, 0),
+                                new THREE.Vector3(b0.x, b0.y, 0)
+                            ];
+                        }
+                    }
+                    const projected = localCorners.map(v => {
+                        v.applyMatrix4(act.contentGroup.matrixWorld);
+                        v.project(camera);
+                        return {
+                            x: Math.round((v.x + 1) * cw / 2),
+                            y: Math.round((-v.y + 1) * ch / 2)
+                        };
+                    });
+                    if (projected.every(p => isFinite(p.x) && isFinite(p.y))) {
+                        cornerPins[0] = projected[0];
+                        cornerPins[1] = projected[1];
+                        cornerPins[2] = projected[2];
+                        cornerPins[3] = projected[3];
+                        initializedFromMesh = true;
+                    }
+                } catch (e) {}
+            }
+            if (!initializedFromMesh) {
+                cornerPins[0] = { x: Math.round(cx - halfW), y: Math.round(cy - halfH) };
+                cornerPins[1] = { x: Math.round(cx + halfW), y: Math.round(cy - halfH) };
+                cornerPins[2] = { x: Math.round(cx + halfW), y: Math.round(cy + halfH) };
+                cornerPins[3] = { x: Math.round(cx - halfW), y: Math.round(cy + halfH) };
+            }
         }
 
         renderCornerPinDOM();
@@ -5402,7 +5893,171 @@
         if (poly) poly.setAttribute('points', pointsStr.trim());
     }
 
+    function canUseFreeCornerVertexWarp(el) {
+        if (!el || !el.textMesh || !el.textMesh.geometry) return false;
+        if (isSelfPivotedElement(el)) return false;
+        if (el.wrap3DShape && el.wrap3DShape !== 'none') return false;
+        const type = String(el.elementType || 'text');
+        return type === 'text' || type === 'combo_pin' || type === 'combo_arrow';
+    }
+
+    function ensureLocal3DFreeMeshWarp(el) {
+        if (!el) return null;
+        if (el.freeMeshWarp && el.freeMeshWarp.coordSpace === 'local3d' && Array.isArray(el.freeMeshWarp.top) && el.freeMeshWarp.top.length >= 2 && Array.isArray(el.freeMeshWarp.bot) && el.freeMeshWarp.bot.length >= 2) {
+            return el.freeMeshWarp;
+        }
+        let baseHalfW = 140;
+        let baseHalfH = 36;
+        if (el._unwarpedTextGeomData && el._unwarpedTextGeomData.bb) {
+            const bb = el._unwarpedTextGeomData.bb;
+            baseHalfW = Math.max(20, (bb.max.x - bb.min.x) * 0.5);
+            baseHalfH = Math.max(12, (bb.max.y - bb.min.y) * 0.5);
+        } else if (el.textMesh && el.textMesh.geometry) {
+            if (!el.textMesh.geometry.boundingBox) el.textMesh.geometry.computeBoundingBox();
+            const bb = el.textMesh.geometry.boundingBox;
+            if (bb) {
+                baseHalfW = Math.max(20, (bb.max.x - bb.min.x) * 0.5);
+                baseHalfH = Math.max(12, (bb.max.y - bb.min.y) * 0.5);
+            }
+        }
+
+        const existing = el.freeMeshWarp;
+        if (existing && Array.isArray(existing.top) && existing.top.length >= 2 && Array.isArray(existing.bot) && existing.bot.length >= 2) {
+            const evalTop = buildFreeMeshRailEvaluator3D(existing.top);
+            const evalBot = buildFreeMeshRailEvaluator3D(existing.bot);
+            let wMinX = Infinity, wMaxX = -Infinity, wMinY = Infinity, wMaxY = -Infinity;
+            const chk = (p) => {
+                if (p.x < wMinX) wMinX = p.x;
+                if (p.x > wMaxX) wMaxX = p.x;
+                if (p.y < wMinY) wMinY = p.y;
+                if (p.y > wMaxY) wMaxY = p.y;
+            };
+            existing.top.forEach(chk);
+            existing.bot.forEach(chk);
+            for (let k = 0; k <= 24; k++) {
+                chk(evalTop(k / 24));
+                chk(evalBot(k / 24));
+            }
+            const warpMidX = (wMinX + wMaxX) * 0.5;
+            const warpMidY = (wMinY + wMaxY) * 0.5;
+            const refW = (existing.refW && existing.refW > 5) ? existing.refW : Math.max(1, wMaxX - wMinX);
+            const refH = (existing.refH && existing.refH > 5) ? existing.refH : Math.max(1, wMaxY - wMinY);
+            const sx = (baseHalfW * 2) / refW;
+            const sy = (baseHalfH * 2) / refH;
+            const convertArr = (arr) => arr.map(p => ({
+                x: Number(((p.x - warpMidX) * sx).toFixed(2)),
+                y: Number((-(p.y - warpMidY) * sy).toFixed(2)),
+                u: Number(p.u) || 0
+            }));
+            el.freeMeshWarp = {
+                coordSpace: 'local3d',
+                baseHalfW,
+                baseHalfH,
+                top: convertArr(existing.top),
+                bot: convertArr(existing.bot)
+            };
+            return el.freeMeshWarp;
+        }
+
+        el.freeMeshWarp = {
+            coordSpace: 'local3d',
+            baseHalfW,
+            baseHalfH,
+            top: [
+                { x: Number((-baseHalfW).toFixed(2)), y: Number(baseHalfH.toFixed(2)), u: 0 },
+                { x: Number(baseHalfW.toFixed(2)), y: Number(baseHalfH.toFixed(2)), u: 1 }
+            ],
+            bot: [
+                { x: Number((-baseHalfW).toFixed(2)), y: Number((-baseHalfH).toFixed(2)), u: 0 },
+                { x: Number(baseHalfW.toFixed(2)), y: Number((-baseHalfH).toFixed(2)), u: 1 }
+            ]
+        };
+        return el.freeMeshWarp;
+    }
+
+    function unprojectCanvasPointToLocalContentPlane(act, canvasX, canvasY, cw, ch) {
+        if (!act || !act.contentGroup || !act.planeGroup || !camera || typeof THREE === 'undefined') return null;
+        try {
+            act.planeGroup.updateMatrixWorld(true);
+            camera.updateMatrixWorld();
+            const ndcX = (canvasX / Math.max(1, cw)) * 2 - 1;
+            const ndcY = -(canvasY / Math.max(1, ch)) * 2 + 1;
+            const rayNear = new THREE.Vector3(ndcX, ndcY, -1).unproject(camera);
+            const rayFar = new THREE.Vector3(ndcX, ndcY, 1).unproject(camera);
+            const inv = new THREE.Matrix4().copy(act.contentGroup.matrixWorld).invert();
+            rayNear.applyMatrix4(inv);
+            rayFar.applyMatrix4(inv);
+            const dir = rayFar.sub(rayNear);
+            if (Math.abs(dir.z) < 1e-4) return null;
+            const t = -rayNear.z / dir.z;
+            return {
+                x: Number((rayNear.x + t * dir.x).toFixed(2)),
+                y: Number((rayNear.y + t * dir.y).toFixed(2))
+            };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function applyFastCornerWarpToTextMesh(act) {
+        if (!act || !act.textMesh || !act.textMesh.geometry) return false;
+        const geo = act.textMesh.geometry;
+        const pos = geo.attributes && geo.attributes.position;
+        if (!pos) return false;
+        if (!act._unwarpedTextGeomData || !act._unwarpedTextGeomData.pos || act._unwarpedTextGeomData.pos.length !== pos.array.length) {
+            recreateContentMeshes(act);
+            requestRender();
+            return true;
+        }
+        pos.array.set(act._unwarpedTextGeomData.pos);
+        applyTextWarpToGeometry(geo, act);
+        act._localBoundingBox = null;
+        updateNeonPlane(act);
+        requestRender();
+        return true;
+    }
+
+    function applyFreeVertexCornerPinDrag(act, idx, canvasX, canvasY) {
+        const container = document.getElementById('canvas-container');
+        if (!container || !act) return false;
+        const cw = parseFloat(container.style.width) || container.offsetWidth || 1920;
+        const ch = parseFloat(container.style.height) || container.offsetHeight || 1080;
+        const localPt = unprojectCanvasPointToLocalContentPlane(act, canvasX, canvasY, cw, ch);
+        if (!localPt || !isFinite(localPt.x) || !isFinite(localPt.y)) return false;
+
+        const fmw = ensureLocal3DFreeMeshWarp(act);
+        if (!fmw) return false;
+
+        const applyCornerShift = (arr, targetIndex, nx, ny, fromStart) => {
+            const oldX = arr[targetIndex].x;
+            const oldY = arr[targetIndex].y;
+            const dx = nx - oldX;
+            const dy = ny - oldY;
+            arr[targetIndex].x = nx;
+            arr[targetIndex].y = ny;
+            for (let i = 1; i < arr.length - 1; i++) {
+                const w = fromStart ? (1 - (Number(arr[i].u) || 0)) : (Number(arr[i].u) || 0);
+                arr[i].x = Number((arr[i].x + dx * w).toFixed(2));
+                arr[i].y = Number((arr[i].y + dy * w).toFixed(2));
+            }
+        };
+
+        if (idx === 0) applyCornerShift(fmw.top, 0, localPt.x, localPt.y, true);
+        else if (idx === 1) applyCornerShift(fmw.top, fmw.top.length - 1, localPt.x, localPt.y, false);
+        else if (idx === 2) applyCornerShift(fmw.bot, fmw.bot.length - 1, localPt.x, localPt.y, false);
+        else if (idx === 3) applyCornerShift(fmw.bot, 0, localPt.x, localPt.y, true);
+
+        return applyFastCornerWarpToTextMesh(act);
+    }
+
     function attachCornerPinEvents(overlay) {
+        const stopPinBubble = (ev) => {
+            if (ev.target && ev.target.closest && ev.target.closest('.three-d-pin-node')) {
+                ev.stopPropagation();
+            }
+        };
+        overlay.addEventListener('mousedown', stopPinBubble);
+        overlay.addEventListener('click', stopPinBubble);
         const nodes = overlay.querySelectorAll('.three-d-pin-node');
         nodes.forEach(node => {
             const idx = parseInt(node.getAttribute('data-idx'));
@@ -5413,6 +6068,7 @@
             node.addEventListener('pointerdown', (e) => {
                 isDown = true;
                 hasDraggedPin = false;
+                window._suppressOutsideDeselectUntil = Date.now() + 60000;
                 startClientX = e.clientX;
                 startClientY = e.clientY;
                 startPinX = cornerPins[idx].x;
@@ -5424,6 +6080,7 @@
 
             node.addEventListener('pointermove', (e) => {
                 if (!isDown) return;
+                window._suppressOutsideDeselectUntil = Date.now() + 60000;
                 const sf = getEffectiveCanvasScale();
                 const dx = (e.clientX - startClientX) / sf;
                 const dy = (e.clientY - startClientY) / sf;
@@ -5432,18 +6089,36 @@
                 cornerPins[idx].y = Math.round(startPinY + dy);
 
                 renderCornerPinDOM();
-                solvePerspectiveFromCornerPins();
+                const act = getActiveElement();
+                if (canUseFreeCornerVertexWarp(act)) {
+                    applyFreeVertexCornerPinDrag(act, idx, cornerPins[idx].x, cornerPins[idx].y);
+                } else {
+                    solvePerspectiveFromCornerPins();
+                }
             });
 
             const onUp = (e) => {
                 if (!isDown) return;
                 isDown = false;
+                window._suppressOutsideDeselectUntil = Date.now() + 700;
                 try { node.releasePointerCapture(e.pointerId); } catch(ex){}
                 if (hasDraggedPin) {
-                    syncControlsUI();
-                    notifyExternalUpdates(true);
-                    if (typeof window.recordHistory === 'function') {
-                        window.recordHistory('4 Köşe Perspektifi Güncellendi', true);
+                    const act = getActiveElement();
+                    if (canUseFreeCornerVertexWarp(act)) {
+                        applyFastCornerWarpToTextMesh(act);
+                        if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
+                        if (typeof window.recordHistory === 'function') {
+                            window.recordHistory('3D Serbest Köşe Güncellendi', true);
+                        }
+                    } else {
+                        syncControlsUI();
+                        notifyExternalUpdates(true);
+                        if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.recalibrateDepthForPlane === 'function') {
+                            window.ThreeDSmartSun.recalibrateDepthForPlane();
+                        }
+                        if (typeof window.recordHistory === 'function') {
+                            window.recordHistory('4 Köşe Perspektifi Güncellendi', true);
+                        }
                     }
                 }
             };
@@ -5491,7 +6166,7 @@
         solvedYaw = Math.max(-80, Math.min(80, solvedYaw));
 
         const rollRad = Math.atan2(p2.y - p3.y, p2.x - p3.x);
-        const solvedRoll = Math.round(rollRad * (180 / Math.PI));
+        const solvedCssRoll = Math.round(rollRad * (180 / Math.PI));
 
         const act = getActiveElement();
         let targetWorldZ = (state.posZ || 0);
@@ -5513,27 +6188,28 @@
         if (act && isSelfPivotedElement(act)) {
             state.itemPitch = solvedPitch;
             state.planeLocalRot = solvedYaw;
-            state.itemRoll = solvedRoll;
+            state.itemRoll = solvedCssRoll;
             state.planePitch = 0;
             state.planeYaw = 0;
             state.planeRoll = 0;
             act.itemPitch = solvedPitch;
             act.planeLocalRot = solvedYaw;
-            act.itemRoll = solvedRoll;
+            act.itemRoll = solvedCssRoll;
             act.contentQuat = null;
-            act._gizmoAngles = { x: solvedPitch, y: solvedYaw, z: solvedRoll };
+            act._gizmoAngles = { x: solvedPitch, y: solvedYaw, z: solvedCssRoll };
             act.planePitch = 0;
             act.planeYaw = 0;
             act.planeRoll = 0;
             act.planeScale = state.planeScale;
         } else {
+            const solvedPlaneRoll = -solvedCssRoll;
             state.planePitch = solvedPitch;
             state.planeYaw = solvedYaw;
-            state.planeRoll = solvedRoll;
+            state.planeRoll = solvedPlaneRoll;
             if (act) {
                 act.planePitch = solvedPitch;
                 act.planeYaw = solvedYaw;
-                act.planeRoll = solvedRoll;
+                act.planeRoll = solvedPlaneRoll;
                 act.planeScale = state.planeScale;
             }
         }
@@ -5738,11 +6414,7 @@
             if (state.cornerPinActive) {
                 state.cornerPinActive = false;
                 if (cornerPinOverlayEl) cornerPinOverlayEl.style.display = 'none';
-                const pinBtn = document.getElementById('threeDCornerPinToggleBtn');
-                if (pinBtn) {
-                    pinBtn.classList.remove('active');
-                    pinBtn.innerHTML = '<i class="fas fa-crosshairs"></i> 4 Köşe Oturtma';
-                }
+                syncCornerPinButtonUI();
             }
             if (window.ThreeDBoxHandles && typeof window.ThreeDBoxHandles.hide === 'function') {
                 window.ThreeDBoxHandles.hide();
@@ -5809,6 +6481,16 @@
         const cw = parseFloat(container.style.width) || container.offsetWidth || 1920;
         const ch = parseFloat(container.style.height) || container.offsetHeight || 1080;
 
+        const svgEl = gizmoOverlayEl.querySelector('#threeDGizmoSvg');
+        if (svgEl) {
+            const vbStr = `0 0 ${cw} ${ch}`;
+            if (svgEl.getAttribute('viewBox') !== vbStr) {
+                svgEl.setAttribute('viewBox', vbStr);
+            }
+            svgEl.setAttribute('width', String(cw));
+            svgEl.setAttribute('height', String(ch));
+        }
+
         // 🔍 Çözünürlük ve Zoom Adaptasyonu:
         // canvas-container'ın scaleFactor ölçeklemesi nedeniyle yüksek çözünürlüklü fotoğraflarda
         // tutamaçların ekranda minicik kalmasını engeller, ekran boyutunu korur.
@@ -5833,6 +6515,26 @@
 
         const el = getActiveElement();
         if (!el || !el.contentGroup || !el.planeGroup) return;
+
+        el.planeGroup.updateMatrixWorld(true);
+        el.contentGroup.updateMatrixWorld(true);
+
+        // Taban hizalı ögelerde (isBaseAligned) mesh merkezi alt kenarda değil bounding-box merkezindedir
+        let localAnchorVec = new THREE.Vector3(0, 0, 0);
+        if (isSelfPivotedElement(el)) {
+            const mCenter = (el.badgeMesh || el.iconMesh || el.textMesh);
+            if (mCenter && mCenter.geometry) {
+                if (!mCenter.geometry.boundingBox) mCenter.geometry.computeBoundingBox();
+                const bbC = mCenter.geometry.boundingBox;
+                if (bbC && !bbC.isEmpty()) {
+                    localAnchorVec.set(
+                        (bbC.max.x + bbC.min.x) / 2,
+                        (bbC.max.y + bbC.min.y) / 2,
+                        (bbC.max.z + bbC.min.z) / 2
+                    );
+                }
+            }
+        }
 
         // 🌟 Yalnızca gerçek birleşik gruplarda (groupId) ortak grup merkezi kullan;
         // gruplanmamış geçici çoklu seçimlerde gizmo her zaman aktif ögenin (el) üzerinde kalır (boşlukta yüzmez).
@@ -5889,10 +6591,12 @@
             if (groupCenter) {
                 pWorld = new THREE.Vector3(groupCenter.x, groupCenter.y, groupCenter.z + (el.contentGroup ? el.contentGroup.position.z : 0));
             } else {
-                pWorld = new THREE.Vector3(0, 0, 0);
+                pWorld = localAnchorVec.clone();
                 if (el.contentGroup) {
-                    el.contentGroup.getWorldPosition(pWorld);
+                    el.contentGroup.updateWorldMatrix(true, false);
+                    pWorld.applyMatrix4(el.contentGroup.matrixWorld);
                 } else if (el.planeGroup) {
+                    el.planeGroup.updateWorldMatrix(true, false);
                     el.planeGroup.getWorldPosition(pWorld);
                 }
             }
@@ -5930,6 +6634,7 @@
         const pOrigin = projectWorldOffset(new THREE.Vector3(0, 0, 0));
         const cx = pOrigin.x;
         const cy = pOrigin.y;
+        if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
 
         // 🎯 Eksenlerin 1 dünya birimi başına tuvalde ürettiği gerçek 2D piksel vektörleri
         const pUnitX = projectWorldOffset(new THREE.Vector3(1, 0, 0));
@@ -6046,9 +6751,14 @@
                     (vStartDir.y * Math.cos(angle) + vEndDir.y * Math.sin(angle)) * ringR,
                     (vStartDir.z * Math.cos(angle) + vEndDir.z * Math.sin(angle)) * ringR
                 );
-                pts.push(projectLocalVecOffset(vLoc, useIsoZ, isoDir, avgPixelsPerUnit));
+                const pt = projectLocalVecOffset(vLoc, useIsoZ, isoDir, avgPixelsPerUnit);
+                if (Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+                    pts.push(pt);
+                }
             }
-            const d = 'M ' + pts.map(p => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ') + ' Z';
+            const d = pts.length > 1
+                ? ('M ' + pts.map(p => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ') + ' Z')
+                : '';
             const pU = projectLocalVecOffset(vStartDir.clone().multiplyScalar(ringR), useIsoZ, isoDir, avgPixelsPerUnit);
             const pV = projectLocalVecOffset(vEndDir.clone().multiplyScalar(ringR), useIsoZ, isoDir, avgPixelsPerUnit);
             const pAx = projectLocalVecOffset(vAxisDir.clone().multiplyScalar(ringR), useIsoZ, isoDir, avgPixelsPerUnit);
@@ -7190,6 +7900,9 @@
                     window.ThreeDGrouping.updateSelectionVisuals();
                 }
                 try { dotEl.releasePointerCapture(e.pointerId); } catch(ex){}
+                if (hasRotated && window.ThreeDSmartSun && typeof window.ThreeDSmartSun.recalibrateDepthForPlane === 'function') {
+                    window.ThreeDSmartSun.recalibrateDepthForPlane();
+                }
                 if (hasRotated && typeof window.recordHistory === 'function') {
                     window.recordHistory(recordLabel, true);
                 }
@@ -7318,6 +8031,9 @@
             let startSunZ = 0;
 
             sunEl.addEventListener('pointerdown', (e) => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 isDraggingSun = true;
                 state.dockTarget = 'sun';
                 updateDock3DControlsState();
@@ -7361,6 +8077,9 @@
 
             // Tekerlek ile Güneş Derinliği (Z)
             sunEl.addEventListener('wheel', (e) => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 e.preventDefault();
                 e.stopPropagation();
                 const delta = e.deltaY > 0 ? -30 : 30;
@@ -7427,13 +8146,15 @@
                 return el;
             }
 
-            // Harfler arası boşluklar için tolerans payı (Bounding box testi)
+            // Harfler arası küçük boşluklar için sıkı yönlendirilmiş yerel kutu testi (boş tuvalde taşma yapmaz)
             try {
+                el.contentGroup.updateMatrixWorld(true);
                 const lBox = getElementLocalBoundingBox(el);
                 if (lBox && !lBox.isEmpty()) {
-                    const box = lBox.clone().applyMatrix4(el.contentGroup.matrixWorld);
-                    box.expandByScalar(22);
-                    if (raycaster.ray.intersectsBox(box)) return el;
+                    const invMat = new THREE.Matrix4().copy(el.contentGroup.matrixWorld).invert();
+                    const localRay = raycaster.ray.clone().applyMatrix4(invMat);
+                    const tightBox = lBox.clone().expandByScalar(3);
+                    if (localRay.intersectsBox(tightBox)) return el;
                 }
             } catch (ex) {}
         }
@@ -7465,39 +8186,39 @@
             try {
                 el.contentGroup.updateMatrixWorld(true);
 
-                // 1. Önce doğrudan Three.js nesne dünya sınırlayıcı kutusunu (AABB) hesapla
+                // 1. Önce yerel kutunun 8 köşesini dünya matrisiyle çevir (eğik/döndürülmüş nesnelerde AABB şişmesini önler)
                 let corners = [];
                 try {
-                    const wBox = new THREE.Box3().setFromObject(el.contentGroup);
-                    if (wBox && !wBox.isEmpty() && isFinite(wBox.min.x) && isFinite(wBox.max.x)) {
+                    const lBox = getElementLocalBoundingBox(el);
+                    if (lBox && !lBox.isEmpty()) {
                         corners = [
-                            new THREE.Vector3(wBox.min.x, wBox.min.y, wBox.min.z),
-                            new THREE.Vector3(wBox.min.x, wBox.min.y, wBox.max.z),
-                            new THREE.Vector3(wBox.min.x, wBox.max.y, wBox.min.z),
-                            new THREE.Vector3(wBox.min.x, wBox.max.y, wBox.max.z),
-                            new THREE.Vector3(wBox.max.x, wBox.min.y, wBox.min.z),
-                            new THREE.Vector3(wBox.max.x, wBox.min.y, wBox.max.z),
-                            new THREE.Vector3(wBox.max.x, wBox.max.y, wBox.min.z),
-                            new THREE.Vector3(wBox.max.x, wBox.max.y, wBox.max.z)
+                            new THREE.Vector3(lBox.min.x, lBox.min.y, lBox.min.z),
+                            new THREE.Vector3(lBox.min.x, lBox.min.y, lBox.max.z),
+                            new THREE.Vector3(lBox.min.x, lBox.max.y, lBox.min.z),
+                            new THREE.Vector3(lBox.min.x, lBox.max.y, lBox.max.z),
+                            new THREE.Vector3(lBox.max.x, lBox.min.y, lBox.min.z),
+                            new THREE.Vector3(lBox.max.x, lBox.min.y, lBox.max.z),
+                            new THREE.Vector3(lBox.max.x, lBox.max.y, lBox.min.z),
+                            new THREE.Vector3(lBox.max.x, lBox.max.y, lBox.max.z)
                         ];
+                        corners.forEach(c => c.applyMatrix4(el.contentGroup.matrixWorld));
                     }
                 } catch (e) {}
 
-                // 2. Yedek: Eğer setFromObject boşsa yerel kutudan dünya matrisine çevir
+                // 2. Yedek: Eğer yerel kutu boşsa Three.js dünya sınırlayıcı kutusunu kullan
                 if (corners.length === 0) {
-                    const lBox = getElementLocalBoundingBox(el);
-                    if (!lBox || lBox.isEmpty()) continue;
+                    const wBox = new THREE.Box3().setFromObject(el.contentGroup);
+                    if (!wBox || wBox.isEmpty() || !isFinite(wBox.min.x) || !isFinite(wBox.max.x)) continue;
                     corners = [
-                        new THREE.Vector3(lBox.min.x, lBox.min.y, lBox.min.z),
-                        new THREE.Vector3(lBox.min.x, lBox.min.y, lBox.max.z),
-                        new THREE.Vector3(lBox.min.x, lBox.max.y, lBox.min.z),
-                        new THREE.Vector3(lBox.min.x, lBox.max.y, lBox.max.z),
-                        new THREE.Vector3(lBox.max.x, lBox.min.y, lBox.min.z),
-                        new THREE.Vector3(lBox.max.x, lBox.min.y, lBox.max.z),
-                        new THREE.Vector3(lBox.max.x, lBox.max.y, lBox.min.z),
-                        new THREE.Vector3(lBox.max.x, lBox.max.y, lBox.max.z)
+                        new THREE.Vector3(wBox.min.x, wBox.min.y, wBox.min.z),
+                        new THREE.Vector3(wBox.min.x, wBox.min.y, wBox.max.z),
+                        new THREE.Vector3(wBox.min.x, wBox.max.y, wBox.min.z),
+                        new THREE.Vector3(wBox.min.x, wBox.max.y, wBox.max.z),
+                        new THREE.Vector3(wBox.max.x, wBox.min.y, wBox.min.z),
+                        new THREE.Vector3(wBox.max.x, wBox.min.y, wBox.max.z),
+                        new THREE.Vector3(wBox.max.x, wBox.max.y, wBox.min.z),
+                        new THREE.Vector3(wBox.max.x, wBox.max.y, wBox.max.z)
                     ];
-                    corners.forEach(c => c.applyMatrix4(el.contentGroup.matrixWorld));
                 }
 
                 let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -7689,6 +8410,7 @@
                     updateCornerPinVisuals();
                 }
             }
+            syncCornerPinButtonUI();
 
             // 🎯 Panel sadece kullanıcı açıkça çift tıkladığında veya panel zaten açıkken güncellensin
             const panel = document.getElementById('threeDStudioPanel');
@@ -7727,6 +8449,8 @@
             if (sunRayLine) sunRayLine.visible = false;
             if (gizmoOverlayEl) gizmoOverlayEl.style.display = 'none';
             if (cornerPinOverlayEl) cornerPinOverlayEl.style.display = 'none';
+            const sideBtn = document.getElementById('btnTextFreeCorner');
+            if (sideBtn) sideBtn.classList.remove('active');
             if (window.ThreeDBoxHandles && typeof window.ThreeDBoxHandles.hide === 'function') {
                 window.ThreeDBoxHandles.hide();
             }
@@ -7919,9 +8643,7 @@
             if (window.spaceBarPressed || (e.type === 'pointerdown' && e.button === 1)) return; // Space veya orta tık tuval pan'e aittir
             const exactHitEl = check3DHit(e.clientX, e.clientY);
             const under2DPre = exactHitEl ? null : findVisible2DAtPoint(e.clientX, e.clientY);
-            const selectedBoundsHit = (!exactHitEl && state.selected) ? getSelected3DHitInBounds(e.clientX, e.clientY) : null;
-            const allowBoundsOver2D = !under2DPre || (under2DPre.classList && under2DPre.classList.contains('tb-image-frame'));
-            const hitEl = exactHitEl || (allowBoundsOver2D ? (selectedBoundsHit || (!under2DPre ? getSelected3DHitInBounds(e.clientX, e.clientY) : null)) : null);
+            const hitEl = exactHitEl;
             const isRotateModifier = (e.altKey || e.shiftKey);
             if (!hitEl && !isRotateModifier) {
                 // 🎯 3D hit yoksa arkadaki görünür 2D ögeyi kontrol et (ör. .tb-image-frame, .custom-text-el)
@@ -7956,7 +8678,7 @@
             }
 
             if (hitEl) {
-                const isMultiKey = !!(e && (e.ctrlKey || e.shiftKey));
+                const isMultiKey = !!(e && (e.ctrlKey || e.shiftKey || e.metaKey));
                 const currentMulti = (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function')
                     ? window.ThreeDGrouping.getSelected3DElements()
                     : [];
@@ -7964,20 +8686,42 @@
                 const isHitInMulti = currentMulti.some(m => m && String(m.id) === String(hitEl.id));
                 const keep2D = isMultiKey || (isHitInMulti && (currentMulti.length > 1 || has2DSelection)) || (state.selected && getActiveElement() === hitEl && has2DSelection);
 
+                const prevActiveEl = state.selected ? getActiveElement() : null;
+                let toggledOffHit = false;
                 if (isMultiKey) {
-                    if (window.ThreeDGrouping && typeof window.ThreeDGrouping.toggleSelect3DElement === 'function') {
-                        window.ThreeDGrouping.toggleSelect3DElement(hitEl);
+                    if (window.ThreeDGrouping) {
+                        if (currentMulti.length === 0 && prevActiveEl && String(prevActiveEl.id) !== String(hitEl.id) && typeof window.ThreeDGrouping.setSelected3DElements === 'function') {
+                            window.ThreeDGrouping.setSelected3DElements([prevActiveEl, hitEl], { keep2DSelection: keep2D });
+                        } else if (typeof window.ThreeDGrouping.toggleSelect3DElement === 'function') {
+                            window.ThreeDGrouping.toggleSelect3DElement(hitEl, { keep2DSelection: keep2D });
+                            const afterMulti = window.ThreeDGrouping.getSelected3DElements();
+                            toggledOffHit = !afterMulti.some(m => m && String(m.id) === String(hitEl.id));
+                        }
                     }
                 } else if (!hitEl.groupId && !isHitInMulti) {
                     if (window.ThreeDGrouping && typeof window.ThreeDGrouping.clearSelection === 'function') {
                         window.ThreeDGrouping.clearSelection();
                     }
                 }
-                if (hitEl.groupId) {
+                if (hitEl.groupId && !isMultiKey) {
                     const groupMembers = elements.filter(e => e.groupId === hitEl.groupId);
                     if (groupMembers.length > 1 && window.ThreeDGrouping && typeof window.ThreeDGrouping.setSelected3DElements === 'function') {
                         window.ThreeDGrouping.setSelected3DElements(groupMembers);
                     }
+                }
+                if (toggledOffHit) {
+                    const remaining = (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function')
+                        ? window.ThreeDGrouping.getSelected3DElements() : [];
+                    if (remaining.length > 0) {
+                        setActiveElement(remaining[remaining.length - 1]);
+                        setSelected(true, { silent: true, keep2DSelection: keep2D });
+                    } else {
+                        setSelected(false, { silent: true });
+                    }
+                    updateDock3DControlsState();
+                    e.stopPropagation();
+                    e.preventDefault();
+                    return;
                 }
                 const isGroupAll = (state.groupEditMode === 'all');
                 const targetEl = (isGroupAll && hitEl.attachedTo ? elements.find(e => e.id === hitEl.attachedTo) : null) || hitEl;
@@ -8361,6 +9105,22 @@
                     return;
                 }
                 const hit3DCtx = check3DHit(e.clientX, e.clientY);
+
+                // 🌟 ÇOKLU SEÇİM KONTROLÜ: 2+ 3D öge seçiliyse ve tıklama seçili öge üzerindeyse veya boş tuvaldeyse çoklu menüyü aç
+                if (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function') {
+                    const multi = window.ThreeDGrouping.getSelected3DElements();
+                    if (multi.length > 1) {
+                        if (!hit3DCtx || multi.some(m => m && m.id === hit3DCtx.id)) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            window.ThreeDGrouping.openMulti3DContextMenu(e.clientX, e.clientY);
+                            return;
+                        } else {
+                            window.ThreeDGrouping.clearSelection();
+                        }
+                    }
+                }
+
                 if (!hit3DCtx) {
                     const under2D = findVisible2DAtPoint(e.clientX, e.clientY);
                     if (under2D && typeof window.openObjectContextMenu === 'function') {
@@ -8375,24 +9135,6 @@
                         }
                         window.openObjectContextMenu(under2D, !isFrame, e.clientX, e.clientY);
                         return;
-                    }
-                }
-
-                // 🌟 ÇOKLU SEÇİM KONTROLÜ: Eğer 3D ögelerden birden fazlası seçilmişse (pencere/marquee ile), çoklu seçim menüsünü aç!
-                if (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function') {
-                    const multi = window.ThreeDGrouping.getSelected3DElements();
-                    if (multi.length > 1) {
-                        const hitEl = check3DHit(e.clientX, e.clientY);
-                        // Eğer tıklandığında seçili ögelerden birine tıklandıysa veya sahne/tuval alanına tıklandıysa çoklu menüyü aç
-                        if (!hitEl || multi.some(m => m.id === hitEl.id)) {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            window.ThreeDGrouping.openMulti3DContextMenu(e.clientX, e.clientY);
-                            return;
-                        } else {
-                            // Farklı bir ögeye tıklandıysa çoklu seçimi temizle
-                            window.ThreeDGrouping.clearSelection();
-                        }
                     }
                 }
 
@@ -8419,8 +9161,8 @@
                 if (e.button !== 0) return; // Yalnızca sol tık
                 if (window.spaceBarPressed) return;
 
-                // Panel, gizmo, dock kontrolleri veya popover tıklamalarına dokunma
-                if (e.target && e.target.closest && e.target.closest('#threeDStudioPanel, .three-d-panel, #threeDGizmoOverlay, #threeDCornerPinOverlay, #threeDCanvasBadge, #threeDDockControls, .dock-3d-controls, #canvasBottomDock, .canvas-bottom-dock, #dockFormatPopover, .dock-btn, .three-d-context-menu, #dock3DStepperPopover')) {
+                // Panel, gizmo, serbest köşe, dock kontrolleri veya popover tıklamalarına dokunma
+                if (e.target && e.target.closest && e.target.closest('#threeDStudioPanel, .three-d-panel, #threeDGizmoOverlay, #threeDCornerPinOverlay, .three-d-pin-node, #freeCornerWarpOverlay, .free-corner-overlay, .free-corner-dot, #threeDCanvasBadge, #threeDDockControls, .dock-3d-controls, #canvasBottomDock, .canvas-bottom-dock, #dockFormatPopover, .dock-btn, .three-d-context-menu, #dock3DStepperPopover')) {
                     return;
                 }
 
@@ -8446,11 +9188,9 @@
 
                 const exactHitEl = check3DHit(e.clientX, e.clientY);
                 const under2DPre = exactHitEl ? null : findVisible2DAtPoint(e.clientX, e.clientY);
-                const selectedBoundsHit = (!exactHitEl && state.selected) ? getSelected3DHitInBounds(e.clientX, e.clientY) : null;
-                const allowBoundsOver2D = !under2DPre || (under2DPre.classList && under2DPre.classList.contains('tb-image-frame'));
-                const hitEl = exactHitEl || (allowBoundsOver2D ? (selectedBoundsHit || (!under2DPre ? getSelected3DHitInBounds(e.clientX, e.clientY) : null)) : null);
+                const hitEl = exactHitEl;
                 if (hitEl) {
-                    const isMultiKey = !!(e && (e.ctrlKey || e.shiftKey));
+                    const isMultiKey = !!(e && (e.ctrlKey || e.shiftKey || e.metaKey));
                     const currentMulti = (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function')
                         ? window.ThreeDGrouping.getSelected3DElements()
                         : [];
@@ -8458,29 +9198,48 @@
                     const isHitInMulti = currentMulti.some(m => m && String(m.id) === String(hitEl.id));
                     const keep2D = isMultiKey || (isHitInMulti && (currentMulti.length > 1 || has2DSelection)) || (state.selected && getActiveElement() === hitEl && has2DSelection);
 
-                    if (!state.selected || getActiveElement() !== hitEl || isHitInMulti) {
+                    if (isMultiKey || !state.selected || getActiveElement() !== hitEl || isHitInMulti) {
                         e.stopPropagation();
                         e.preventDefault();
+                        const prevActiveEl = state.selected ? getActiveElement() : null;
+                        let toggledOffHit = false;
                         if (isMultiKey) {
-                            if (window.ThreeDGrouping && typeof window.ThreeDGrouping.toggleSelect3DElement === 'function') {
-                                window.ThreeDGrouping.toggleSelect3DElement(hitEl);
+                            if (window.ThreeDGrouping) {
+                                if (currentMulti.length === 0 && prevActiveEl && String(prevActiveEl.id) !== String(hitEl.id) && typeof window.ThreeDGrouping.setSelected3DElements === 'function') {
+                                    window.ThreeDGrouping.setSelected3DElements([prevActiveEl, hitEl], { keep2DSelection: keep2D });
+                                } else if (typeof window.ThreeDGrouping.toggleSelect3DElement === 'function') {
+                                    window.ThreeDGrouping.toggleSelect3DElement(hitEl, { keep2DSelection: keep2D });
+                                    const afterMulti = window.ThreeDGrouping.getSelected3DElements();
+                                    toggledOffHit = !afterMulti.some(m => m && String(m.id) === String(hitEl.id));
+                                }
                             }
                         } else if (!hitEl.groupId && !isHitInMulti) {
                             if (window.ThreeDGrouping && typeof window.ThreeDGrouping.clearSelection === 'function') {
                                 window.ThreeDGrouping.clearSelection();
                             }
                         }
-                        if (hitEl.groupId) {
+                        if (hitEl.groupId && !isMultiKey) {
                             const groupMembers = elements.filter(e => e.groupId === hitEl.groupId);
                             if (groupMembers.length > 1 && window.ThreeDGrouping && typeof window.ThreeDGrouping.setSelected3DElements === 'function') {
                                 window.ThreeDGrouping.setSelected3DElements(groupMembers);
                             }
                         }
+                        if (toggledOffHit) {
+                            const remaining = (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function')
+                                ? window.ThreeDGrouping.getSelected3DElements() : [];
+                            if (remaining.length > 0) {
+                                setActiveElement(remaining[remaining.length - 1]);
+                                setSelected(true, { autoLockPhoto: true, keep2DSelection: keep2D });
+                            } else {
+                                setSelected(false, { silent: true });
+                            }
+                            return;
+                        }
                         setActiveElement(hitEl);
                         setSelected(true, { autoLockPhoto: true, keep2DSelection: keep2D });
-                        if (!hitEl.locked) {
+                        if (!hitEl.locked && !isMultiKey) {
                             beginHybridCanvasDrag(e, `📍 Konum: X: ${Math.round(state.posX)}, Y: ${Math.round(state.posY)}`);
-                        } else {
+                        } else if (hitEl.locked) {
                             showGizmoHud('🔒 3D Öge Kilitli', e.clientX, e.clientY);
                         }
                     } else if (!hitEl.locked) {
@@ -8910,6 +9669,8 @@
             if (sunRayLine) sunRayLine.visible = false;
             if (gizmoOverlayEl) gizmoOverlayEl.style.display = 'none';
             if (cornerPinOverlayEl) cornerPinOverlayEl.style.display = 'none';
+            const sideBtn = document.getElementById('btnTextFreeCorner');
+            if (sideBtn) sideBtn.classList.remove('active');
             if (window.ThreeDBoxHandles && typeof window.ThreeDBoxHandles.hide === 'function') {
                 window.ThreeDBoxHandles.hide();
             }
@@ -9134,9 +9895,11 @@
         return true;
     }
 
-    function duplicate3DElement(targetEl) {
+    function duplicate3DElement(targetEl, opts = {}) {
         const src = targetEl || getActiveElement();
         if (!src) return null;
+        const skipHistory = !!(opts && opts.skipHistory);
+        const silent = !!(opts && opts.silent);
 
         // 🌟 Grup / Birlikte Çoğaltma: Eğer öge bir gruptaysa tüm grup üyelerini birlikte çoğalt
         if (src.groupId && state.groupEditMode === 'all') {
@@ -9178,7 +9941,7 @@
                 syncControlsUI();
                 update3DLayersOrder();
                 requestRender();
-                if (typeof window.recordHistory === 'function') window.recordHistory('3D Grup Çoğaltıldı', true);
+                if (!skipHistory && typeof window.recordHistory === 'function') window.recordHistory('3D Grup Çoğaltıldı', true);
                 return duplicatedGroup[0];
             }
         }
@@ -9216,8 +9979,8 @@
         syncControlsUI();
         update3DLayersOrder();
         requestRender();
-        if (typeof window.recordHistory === 'function') window.recordHistory('3D Öge Çoğaltıldı', true);
-        if (typeof window.showToast === 'function') window.showToast(`📋 "${newEl.name}" çoğaltıldı`, 'info');
+        if (!skipHistory && typeof window.recordHistory === 'function') window.recordHistory('3D Öge Çoğaltıldı', true);
+        if (!silent && typeof window.showToast === 'function') window.showToast(`📋 "${newEl.name}" çoğaltıldı`, 'info');
         return newEl;
     }
 
@@ -10045,8 +10808,10 @@
         const sunPosYInput = panel.querySelector('#threeDSunPosY');
         const sunPosZInput = panel.querySelector('#threeDSunPosZ');
         const lightIntInput = panel.querySelector('#threeDLightIntensity');
+        const frontFillInput = panel.querySelector('#threeDFrontFillInput');
         const shadowOp = panel.querySelector('#threeDShadowOpacity');
         const shadowSoft = panel.querySelector('#threeDShadowSoftness');
+        const shadowLenInput = panel.querySelector('#threeDShadowLengthInput');
         const elevInput = panel.querySelector('#threeDElevationInput');
         const localRotInput = panel.querySelector('#threeDLocalRotInput');
 
@@ -10171,6 +10936,12 @@
             lightIntInput.value = state.lightIntensity;
             panel.querySelector('#threeDLightIntensityVal').textContent = state.lightIntensity + 'x';
         }
+        if (frontFillInput) {
+            const fillPct = Math.round((state.frontFillIntensity !== undefined ? state.frontFillIntensity : 0.45) * 100);
+            frontFillInput.value = fillPct;
+            const fv = panel.querySelector('#threeDFrontFillVal');
+            if (fv) fv.textContent = fillPct + '%';
+        }
         if (shadowOp) {
             shadowOp.value = Math.round(state.shadowOpacity * 100);
             panel.querySelector('#threeDShadowVal').textContent = Math.round(state.shadowOpacity * 100) + '%';
@@ -10179,9 +10950,22 @@
             shadowSoft.value = state.shadowSoftness;
             panel.querySelector('#threeDShadowSoftVal').textContent = state.shadowSoftness + 'x';
         }
+        if (shadowLenInput) {
+            const sl = parseFloat(state.shadowLength) || 1.0;
+            shadowLenInput.value = sl;
+            const slv = panel.querySelector('#threeDShadowLengthVal');
+            if (slv) slv.textContent = sl.toFixed(1) + 'x';
+        }
         const sunToggleBtn = panel.querySelector('#threeDSunGizmoToggleBtn');
         if (sunToggleBtn) {
             sunToggleBtn.classList.toggle('active', !!state.sunGizmoVisible);
+        }
+        const shadowFloorBtn = panel.querySelector('#threeDShadowFloorBtn');
+        const shadowWallBtn = panel.querySelector('#threeDShadowWallBtn');
+        if (shadowFloorBtn || shadowWallBtn) {
+            const effSurface = resolveEffectiveShadowSurface(getActiveElement());
+            if (shadowFloorBtn) shadowFloorBtn.classList.toggle('active', effSurface === 'floor');
+            if (shadowWallBtn) shadowWallBtn.classList.toggle('active', effSurface === 'wall');
         }
 
         panel.querySelectorAll('.three-d-elem-btn[data-type]').forEach(btn => {
@@ -10269,7 +11053,7 @@
         }
         if (textRow) textRow.style.display = (isBadge || isExact || isIconOnly) ? 'none' : 'block';
         if (sizeRow) sizeRow.style.display = (isBadge || isExact || isIconOnly) ? 'none' : 'flex';
-        if (textSecTitle) textSecTitle.textContent = '📐 3D BOYUT, AÇI & KONUM';
+        if (textSecTitle) textSecTitle.innerHTML = '<i class="fa-solid fa-ruler-combined" style="color:#0284c7; margin-right:6px;"></i>3D BOYUT, AÇI &amp; KONUM';
 
         if (isBadge) {
             const bMainText = panel.querySelector('#threeDBadgeMainText');
@@ -10363,7 +11147,9 @@
                 }
                 if (subContent) {
                     const activeEl = getActiveElement();
-                    const hasSub = !!(state.show3DText || state.badgeSubtext || (activeEl && activeEl.badgeSubtext));
+                    const svgTextMatches = (activeEl && activeEl.sourceSvg) ? activeEl.sourceSvg.match(/<text\b/gi) : null;
+                    const hasTwoSvgTexts = !!(svgTextMatches && svgTextMatches.length >= 2);
+                    const hasSub = !!(state.show3DText || state.badgeSubtext || (activeEl && activeEl.badgeSubtext) || hasTwoSvgTexts);
                     subContent.style.display = hasSub ? 'block' : 'none';
                 }
 
@@ -10446,8 +11232,7 @@
             localRotGroup.style.display = showLocalRot ? 'block' : 'none';
         }
 
-        const pinBtn = panel.querySelector('#threeDCornerPinToggleBtn');
-        if (pinBtn) pinBtn.classList.toggle('active', !!state.cornerPinActive);
+        syncCornerPinButtonUI();
 
         const gizmoBtn = panel.querySelector('#threeDGizmoToggleBtn');
         if (gizmoBtn) {
@@ -11974,7 +12759,7 @@
                             <span class="three-d-slider-label"><i class="fas fa-arrow-up-from-bracket" style="color:#0ea5e9;"></i> Yerden Yükseklik:</span>
                             <span id="threeDElevationVal" class="three-d-slider-val">${state.planeElevation}px</span>
                         </div>
-                        <input type="range" id="threeDElevationInput" class="three-d-slider-range" min="0" max="500" value="${state.planeElevation}">
+                        <input type="range" id="threeDElevationInput" class="three-d-slider-range" min="-120" max="500" value="${state.planeElevation}">
                     </div>
 
                     <!-- 🌟 8. Yazı Font Boyutu (Sadece Metin Ögeleri İçin) -->
@@ -12030,12 +12815,12 @@
                     </div>
 
                     <div class="three-d-chips-row">
-                        <button type="button" class="three-d-chip" style="background:linear-gradient(135deg, #ef4444, #f59e0b, #10b981, #00d2ff, #6366f1);" data-reset="true" title="Orijinal Renk"></button>
-                        <button type="button" class="three-d-chip" style="background:#f59e0b;" data-front="#f59e0b" data-side="#92400e" title="Altın Sarısı"></button>
-                        <button type="button" class="three-d-chip" style="background:#ffffff;" data-front="#ffffff" data-side="#64748b" title="Mat Beyaz"></button>
-                        <button type="button" class="three-d-chip" style="background:#00d2ff;" data-front="#00d2ff" data-side="#0284c7" title="Neon Cyan"></button>
-                        <button type="button" class="three-d-chip" style="background:#ef4444;" data-front="#ef4444" data-side="#991b1b" title="Emlak Kırmızısı"></button>
-                        <button type="button" class="three-d-chip" style="background:#10b981;" data-front="#10b981" data-side="#065f46" title="Zümrüt Yeşili"></button>
+                        <button type="button" class="three-d-chip" style="background:linear-gradient(135deg, #ef4444, #f59e0b, #10b981, #00d2ff, #6366f1);" data-reset="true" title="Orijinal Renk" aria-label="Orijinal Renk"></button>
+                        <button type="button" class="three-d-chip" style="background:#f59e0b;" data-front="#f59e0b" data-side="#92400e" title="Altın Sarısı" aria-label="Altın Sarısı"></button>
+                        <button type="button" class="three-d-chip" style="background:#ffffff; border:1px solid #cbd5e1;" data-front="#ffffff" data-side="#64748b" title="Mat Beyaz" aria-label="Mat Beyaz"></button>
+                        <button type="button" class="three-d-chip" style="background:#00d2ff;" data-front="#00d2ff" data-side="#0284c7" title="Neon Cyan" aria-label="Neon Cyan"></button>
+                        <button type="button" class="three-d-chip" style="background:#ef4444;" data-front="#ef4444" data-side="#991b1b" title="Emlak Kırmızısı" aria-label="Emlak Kırmızısı"></button>
+                        <button type="button" class="three-d-chip" style="background:#10b981;" data-front="#10b981" data-side="#065f46" title="Zümrüt Yeşili" aria-label="Zümrüt Yeşili"></button>
                     </div>
                 </div>
 
@@ -12044,17 +12829,27 @@
 
                 <!-- 6. 3D GÜNEŞ & ODA IŞIK KAYNAĞI -->
                 <div class="three-d-section" id="threeDSunSection">
-                    <div class="three-d-section-title" style="display:flex; align-items:center; justify-content:space-between;">
+                    <div class="three-d-section-title">
                         <span><i class="fa-solid fa-sun" style="color:#f59e0b; margin-right:6px;"></i>3D GÜNEŞ & ODA IŞIK KAYNAĞI</span>
-                        <button type="button" id="threeDSunGizmoToggleBtn" class="three-d-action-subbtn ${state.sunGizmoVisible ? 'active' : ''}" style="padding:3px 9px; font-size:10.5px; border-radius:6px; cursor:pointer;" title="Tuvaldeki güneş yönlendirme tutamacını açar veya kapatır"><i class="fas fa-sun"></i> Tuval Güneşi</button>
+                    </div>
+
+                    <div style="display:flex; gap:6px; margin-bottom:8px;">
+                        <button type="button" id="threeDSmartSunBtn" class="three-d-preset-btn" style="flex:1 1 0; min-width:0; height:32px; margin:0; white-space:nowrap;" title="Fotoğraftaki gerçek güneş ve ışık açısına göre güneşi ve gölgeyi otomatik hizalar"><i class="fa-solid fa-wand-magic-sparkles"></i> Akıllı Güneş</button>
+                        <button type="button" id="threeDSunGizmoToggleBtn" class="three-d-preset-btn ${state.sunGizmoVisible ? 'active' : ''}" style="flex:1 1 0; min-width:0; height:32px; margin:0; white-space:nowrap;" title="Tuvaldeki güneş yönlendirme tutamacını açar veya kapatır"><i class="fa-solid fa-sun"></i> Tuval Güneşi</button>
                     </div>
                     
                     <!-- Hızlı Oda Işığı Presetleri -->
-                    <div class="three-d-presets-grid" style="margin-bottom:10px;">
+                    <div class="three-d-presets-grid" style="grid-template-columns:repeat(2, 1fr); margin-bottom:10px;">
                         <button class="three-d-preset-btn" id="threeDSunPresetRight" type="button" title="Sağ Pencere"><i class="fas fa-sun"></i> Sağ Pencere</button>
                         <button class="three-d-preset-btn" id="threeDSunPresetLeft" type="button" title="Sol Pencere"><i class="fas fa-sun"></i> Sol Pencere</button>
                         <button class="three-d-preset-btn" id="threeDSunPresetTop" type="button" title="Tavan / Tepe Işığı"><i class="fas fa-lightbulb"></i> Tavan</button>
                         <button class="three-d-preset-btn" id="threeDSunPresetFront" type="button" title="Karşı / Flaş Işık"><i class="fas fa-camera"></i> Karşı</button>
+                    </div>
+
+                    <!-- Gölge Yüzey Modu -->
+                    <div style="display:flex; gap:6px; margin-bottom:8px;">
+                        <button type="button" id="threeDShadowFloorBtn" class="three-d-preset-btn" style="flex:1 1 0; min-width:0; height:32px; margin:0; white-space:nowrap;" title="Gölgeyi harflerin veya modelin alt tabanına yatırılmış arazi üzerine düşürür"><i class="fa-solid fa-mountain"></i> Zemin Gölgesi</button>
+                        <button type="button" id="threeDShadowWallBtn" class="three-d-preset-btn" style="flex:1 1 0; min-width:0; height:32px; margin:0; white-space:nowrap;" title="Gölgeyi yazının veya rozetin hemen arkasındaki dikey duvara düşürür"><i class="fa-solid fa-square"></i> Duvar Gölgesi</button>
                     </div>
 
                     <!-- Gölge ve Işık Ayarları (Alt Alta) -->
@@ -12076,10 +12871,26 @@
 
                     <div class="three-d-slider-group">
                         <div class="three-d-slider-header">
+                            <span class="three-d-slider-label"><i class="fas fa-ruler-horizontal" style="color:#64748b;"></i> Gölge Boyu:</span>
+                            <span id="threeDShadowLengthVal" class="three-d-slider-val">${(parseFloat(state.shadowLength) || 1.0).toFixed(1)}x</span>
+                        </div>
+                        <input type="range" id="threeDShadowLengthInput" class="three-d-slider-range" min="0.3" max="2.5" step="0.1" value="${parseFloat(state.shadowLength) || 1.0}">
+                    </div>
+
+                    <div class="three-d-slider-group">
+                        <div class="three-d-slider-header">
                             <span class="three-d-slider-label"><i class="fas fa-bolt" style="color:#f59e0b;"></i> Işık Gücü:</span>
                             <span id="threeDLightIntensityVal" class="three-d-slider-val">${state.lightIntensity}x</span>
                         </div>
                         <input type="range" id="threeDLightIntensity" class="three-d-slider-range" min="0.5" max="3.0" step="0.1" value="${state.lightIntensity}">
+                    </div>
+
+                    <div class="three-d-slider-group">
+                        <div class="three-d-slider-header">
+                            <span class="three-d-slider-label"><i class="fas fa-lightbulb" style="color:#38bdf8;"></i> Ön Yüz Işığı:</span>
+                            <span id="threeDFrontFillVal" class="three-d-slider-val">${Math.round((state.frontFillIntensity !== undefined ? state.frontFillIntensity : 0.45) * 100)}%</span>
+                        </div>
+                        <input type="range" id="threeDFrontFillInput" class="three-d-slider-range" min="0" max="150" step="5" value="${Math.round((state.frontFillIntensity !== undefined ? state.frontFillIntensity : 0.45) * 100)}">
                     </div>
 
                     <!-- Gelişmiş Işık Konum Koordinatları (Akordeon) -->
@@ -12138,6 +12949,7 @@
         const el = targetEl || getActiveElement();
         if (!el || el.elementType !== 'element_3d' || el.customGltfModel) return;
         el.shapeMode = mode;
+        el.userForcedShapeMode = true;
         state.shapeMode = mode;
 
         if (mode === 'silhouette') {
@@ -12366,7 +13178,7 @@
                 }
                 const origText = panel.querySelector('#threeDTextInput');
                 if (origText) origText.value = state.text;
-                recreateContentMeshes();
+                applySvgOrMeshTextUpdate(el);
             });
         }
 
@@ -12380,7 +13192,7 @@
                     el.badgeSubtext = state.badgeSubtext;
                     el._userHasChangedText = true;
                 }
-                recreateContentMeshes();
+                applySvgOrMeshTextUpdate(el);
             });
         }
 
@@ -12629,7 +13441,7 @@
                 if (origText) origText.value = state.text;
                 const bMain = panel.querySelector('#threeDBadgeMainText');
                 if (bMain) bMain.value = state.text;
-                recreateContentMeshes();
+                applySvgOrMeshTextUpdate(el);
                 requestRender();
             });
         }
@@ -12651,7 +13463,7 @@
                 }
                 const bSub = panel.querySelector('#threeDBadgeSubText');
                 if (bSub) bSub.value = state.badgeSubtext;
-                recreateContentMeshes();
+                applySvgOrMeshTextUpdate(el);
                 requestRender();
             });
         }
@@ -12922,7 +13734,7 @@
                 const subMain = panel.querySelector('#threeDSubtextMainInput');
                 if (subMain) subMain.value = val;
 
-                recreateContentMeshes();
+                applySvgOrMeshTextUpdate(el);
                 updateElementSelectorUI();
                 requestRender();
             });
@@ -13104,6 +13916,11 @@
                 }
                 notifyExternalUpdates();
                 requestRender();
+            });
+            pitchInput.addEventListener('change', () => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.recalibrateDepthForPlane === 'function') {
+                    window.ThreeDSmartSun.recalibrateDepthForPlane();
+                }
             });
         }
 
@@ -13436,6 +14253,9 @@
                 updatePlaneTransform(t);
                 updateContentTransform(t);
             });
+            if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.recalibrateDepthForPlane === 'function') {
+                window.ThreeDSmartSun.recalibrateDepthForPlane();
+            }
             syncControlsUI();
             updateGizmoPositions();
             notifyExternalUpdates();
@@ -13448,6 +14268,9 @@
                 updatePlaneTransform(t);
                 updateContentTransform(t);
             });
+            if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.recalibrateDepthForPlane === 'function') {
+                window.ThreeDSmartSun.recalibrateDepthForPlane();
+            }
             syncControlsUI();
             updateGizmoPositions();
             notifyExternalUpdates();
@@ -13687,9 +14510,34 @@
         }
 
         // ☀️ 3D Güneş & Oda Işığı Dinleyicileri
+        const smartSunBtn = panel.querySelector('#threeDSmartSunBtn');
+        if (smartSunBtn) {
+            smartSunBtn.addEventListener('click', () => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.autoAlign === 'function') {
+                    window.ThreeDSmartSun.autoAlign({ force: true, showToast: true });
+                }
+            });
+        }
+
+        const shadowFloorBtn = panel.querySelector('#threeDShadowFloorBtn');
+        if (shadowFloorBtn) {
+            shadowFloorBtn.addEventListener('click', () => {
+                setShadowSurfaceMode('floor');
+            });
+        }
+        const shadowWallBtn = panel.querySelector('#threeDShadowWallBtn');
+        if (shadowWallBtn) {
+            shadowWallBtn.addEventListener('click', () => {
+                setShadowSurfaceMode('wall');
+            });
+        }
+
         const presetRight = panel.querySelector('#threeDSunPresetRight');
         if (presetRight) {
             presetRight.addEventListener('click', () => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 state.sunPosX = 350;
                 state.sunPosY = 600;
                 state.sunPosZ = 450;
@@ -13704,6 +14552,9 @@
         const presetLeft = panel.querySelector('#threeDSunPresetLeft');
         if (presetLeft) {
             presetLeft.addEventListener('click', () => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 state.sunPosX = -350;
                 state.sunPosY = 600;
                 state.sunPosZ = 450;
@@ -13718,6 +14569,9 @@
         const presetTop = panel.querySelector('#threeDSunPresetTop');
         if (presetTop) {
             presetTop.addEventListener('click', () => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 state.sunPosX = 0;
                 state.sunPosY = 750;
                 state.sunPosZ = 450;
@@ -13732,6 +14586,9 @@
         const presetFront = panel.querySelector('#threeDSunPresetFront');
         if (presetFront) {
             presetFront.addEventListener('click', () => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 state.sunPosX = 0;
                 state.sunPosY = 450;
                 state.sunPosZ = 650;
@@ -13746,6 +14603,9 @@
         const sunPosXInput = panel.querySelector('#threeDSunPosX');
         if (sunPosXInput) {
             sunPosXInput.addEventListener('input', (e) => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 state.sunPosX = parseInt(e.target.value) || 0;
                 panel.querySelector('#threeDSunPosXVal').textContent = state.sunPosX + 'px';
                 updateLighting();
@@ -13758,6 +14618,9 @@
         const sunPosYInput = panel.querySelector('#threeDSunPosY');
         if (sunPosYInput) {
             sunPosYInput.addEventListener('input', (e) => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 state.sunPosY = parseInt(e.target.value) || 0;
                 panel.querySelector('#threeDSunPosYVal').textContent = state.sunPosY + 'px';
                 updateLighting();
@@ -13770,6 +14633,9 @@
         const sunPosZInput = panel.querySelector('#threeDSunPosZ');
         if (sunPosZInput) {
             sunPosZInput.addEventListener('input', (e) => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 state.sunPosZ = parseInt(e.target.value) || 0;
                 panel.querySelector('#threeDSunPosZVal').textContent = state.sunPosZ + 'px';
                 updateLighting();
@@ -13794,6 +14660,33 @@
             lightIntensityInput.addEventListener('input', (e) => {
                 state.lightIntensity = parseFloat(e.target.value) || 1.3;
                 panel.querySelector('#threeDLightIntensityVal').textContent = state.lightIntensity + 'x';
+                updateLighting();
+                notifyExternalUpdates();
+                requestRender();
+            });
+        }
+
+        const frontFillInput = panel.querySelector('#threeDFrontFillInput');
+        if (frontFillInput) {
+            frontFillInput.addEventListener('input', (e) => {
+                const rawVal = parseFloat(e.target.value);
+                const pct = isNaN(rawVal) ? 45 : Math.max(0, Math.min(150, rawVal));
+                state.frontFillIntensity = pct / 100;
+                const fv = panel.querySelector('#threeDFrontFillVal');
+                if (fv) fv.textContent = Math.round(pct) + '%';
+                updateLighting();
+                notifyExternalUpdates();
+                requestRender();
+            });
+        }
+
+        const shadowLenInput = panel.querySelector('#threeDShadowLengthInput');
+        if (shadowLenInput) {
+            shadowLenInput.addEventListener('input', (e) => {
+                const val = Math.max(0.3, Math.min(2.5, parseFloat(e.target.value) || 1.0));
+                state.shadowLength = val;
+                const slv = panel.querySelector('#threeDShadowLengthVal');
+                if (slv) slv.textContent = val.toFixed(1) + 'x';
                 updateLighting();
                 notifyExternalUpdates();
                 requestRender();
@@ -14312,6 +15205,9 @@
         initCanvasBadge();
         initDock3DControls();
         updateDock3DControlsState();
+        if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.autoAlignIfNeeded === 'function') {
+            window.ThreeDSmartSun.autoAlignIfNeeded();
+        }
         if (canvasEl) canvasEl.style.display = 'block';
         if (state.gizmoActive && !state.cornerPinActive) {
             initGizmoOverlay();
@@ -14414,6 +15310,9 @@
         }
 
         const anyVisible = elements.some(e => e.visible !== false);
+        if (typeof window.syncDockHiddenElementsButton === 'function') {
+            window.syncDockHiddenElementsButton();
+        }
         if (canvasEl) {
             canvasEl.style.display = anyVisible ? 'block' : 'none';
         }
@@ -14430,6 +15329,34 @@
 
     function toggleVisibility(forceVisible) {
         toggleElementVisibility(activeElementId, forceVisible);
+    }
+
+    function setShadowSurfaceMode(mode, opts = {}) {
+        const nextMode = (mode === 'floor' || mode === 'wall') ? mode : 'auto';
+        state.shadowSurfaceMode = nextMode;
+        if (!opts.skipSunRecalib && (parseFloat(state.shadowOpacity) || 0) <= 0.02) {
+            state.shadowOpacity = 0.35;
+            const act = getActiveElement();
+            if (act) act.shadowOpacity = 0.35;
+        }
+        updatePlaneTransform();
+        updateContentTransform();
+        if (!opts.skipSunRecalib) {
+            if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.isAutoActive === 'function' && window.ThreeDSmartSun.isAutoActive()) {
+                window.ThreeDSmartSun.recalibrateDepthForPlane();
+            } else if (nextMode === 'wall' && (parseFloat(state.sunPosZ) || 0) < 80) {
+                state.sunPosZ = 280;
+            }
+        }
+        updateLighting();
+        updateGlobalShadowPlaneZ();
+        if (!opts.silent) {
+            syncControlsUI();
+            updateGizmoPositions();
+            notifyExternalUpdates();
+        }
+        requestRender();
+        return nextMode;
     }
 
     function toggleSunGizmo(forceState) {
@@ -14699,9 +15626,13 @@
         const serializeElement = (el) => ({
             id: el.id,
             name: el.name,
+            locked: !!el.locked,
             visible: el.visible !== false,
             behindMask: !!el.behindMask,
             elementType: el.elementType,
+            isMultiColorSvg: !!el.isMultiColorSvg,
+            useGradient: !!el.useGradient,
+            shapeType: el.shapeType || '',
             text: el.text,
             textSize: el.textSize,
             depth: el.depth,
@@ -14890,6 +15821,8 @@
             if (canvasBadgeEl) canvasBadgeEl.style.display = 'none';
             if (gizmoOverlayEl) gizmoOverlayEl.style.display = 'none';
             if (cornerPinOverlayEl) cornerPinOverlayEl.style.display = 'none';
+            const sideBtn = document.getElementById('btnTextFreeCorner');
+            if (sideBtn) sideBtn.classList.remove('active');
             if (window.ThreeDBoxHandles && typeof window.ThreeDBoxHandles.hide === 'function') {
                 window.ThreeDBoxHandles.hide();
             }
@@ -14974,8 +15907,10 @@
         data.elementsData.forEach(elData => {
             try {
                 const safeData = Object.assign({}, elData);
-                if (safeData.cachedSilhouette && (!safeData.cachedSilhouette.shape || typeof safeData.cachedSilhouette.shape.extractPoints !== 'function')) {
-                    safeData.cachedSilhouette = null;
+                if (safeData.cachedSilhouette) {
+                    const sh = safeData.cachedSilhouette.shape;
+                    const validSh = !!(sh && (typeof sh.extractPoints === 'function' || (Array.isArray(sh) && sh.length > 0 && typeof sh[0].extractPoints === 'function')));
+                    if (!validSh) safeData.cachedSilhouette = null;
                 }
                 const restoredEl = createDefaultElement(safeData);
                 Object.assign(restoredEl, safeData);
@@ -15540,6 +16475,7 @@
                         console.error('[ThreeDEngine] Toplu 3D dönüşüm hatası:', batchErr);
                     }
 
+                    document.querySelectorAll('.el-selected, .multi-selected').forEach(n => n.classList.remove('el-selected', 'multi-selected', 'selected'));
                     if (Array.isArray(window.selectedElements)) {
                         window.selectedElements = resolvedFrames.length > 0 ? resolvedFrames.slice() : [];
                     }
@@ -15548,10 +16484,14 @@
                         if (window.TemplateBuilder) {
                             window.TemplateBuilder.selectedFrame = resolvedFrames[0];
                         }
+                    } else {
+                        if (typeof window.removeCalloutControls === 'function') window.removeCalloutControls();
+                        document.querySelectorAll('.callout-select-border, .text-handle, .text-resize-handle, .text-rotate-handle, .text-delete-handle, .vertex-handle').forEach(h => h.remove());
                     }
-                    if (created3DEls.length > 1 && window.ThreeDGrouping && typeof window.ThreeDGrouping.setSelected3DElements === 'function') {
+                    if (created3DEls.length >= 1 && window.ThreeDGrouping && typeof window.ThreeDGrouping.setSelected3DElements === 'function') {
                         window.ThreeDGrouping.setSelected3DElements(created3DEls, { keep2DSelection: resolvedFrames.length > 0 });
-                    } else if (created3DEls.length === 1) {
+                    }
+                    if (created3DEls.length === 1) {
                         setActiveElement(created3DEls[0], { select: true });
                     }
                     if (meta && (meta.forceGizmo || meta.flat3D)) {
@@ -15575,10 +16515,18 @@
                         window.updateMultiSelectUI();
                     }
 
+                    if (created3DEls.some(it => it && it._pendingTextureReady)) {
+                        await Promise.race([
+                            Promise.all(created3DEls.map(it => it && it._pendingTextureReady).filter(Boolean)),
+                            new Promise(res => setTimeout(res, 400))
+                        ]).catch(() => {});
+                    }
                     update3DLayersOrder();
                     if (renderer && scene && camera) {
                         try { renderer.render(scene, camera); } catch (e) {}
                     }
+                    if (state.gizmoActive) updateGizmoPositions();
+                    else if (window.ThreeDBoxHandles && typeof window.ThreeDBoxHandles.sync === 'function') window.ThreeDBoxHandles.sync();
                     requestRender();
                     if (typeof window.renderLayers === 'function') window.renderLayers();
                     if (typeof window.recordHistory === 'function') window.recordHistory(`${created3DEls.length} Öge 3D Yapıldı`, true);
@@ -15614,11 +16562,15 @@
         }
 
         const classList = ((el.className || '') + ' ' + (root.className || '')).toLowerCase();
+        const isFlatMode = !!(meta && (meta.flat3D || (meta.depth !== undefined && parseFloat(meta.depth) <= 0)));
+        const badgeBridge = (typeof window !== 'undefined' && window.ThreeDBadgeBridge) ? window.ThreeDBadgeBridge : null;
 
         // 🌟 2D Şekil Tespiti (Ekstra Araçlar -> Şekiller: Dikdörtgen, Daire, Yıldız, Üçgen, Çizgi, Kalp, Ok vb.)
         const isShape = classList.includes('shape-el') || !!(el.dataset && el.dataset.shapeType) || !!(root.dataset && root.dataset.shapeType);
         let shapeType = '';
         let shapeGeneratedSvg = '';
+        let shapeAspectScaleX = 1.0;
+        let shapeAspectScaleY = 1.0;
         if (isShape) {
             shapeType = el.dataset?.shapeType || root.dataset?.shapeType || 'rectangle';
             const sBg = el.dataset?.bgColor || root.dataset?.bgColor || '#3b82f6';
@@ -15640,34 +16592,99 @@
             } else {
                 const innerSvg = (el || root).querySelector('svg');
                 if (innerSvg) {
-                    let sHtml = innerSvg.outerHTML;
-                    sHtml = sHtml.replace(/var\(--shape-bg\)/g, sBg);
-                    sHtml = sHtml.replace(/var\(--shape-border\)/g, sBorder);
-                    sHtml = sHtml.replace(/var\(--shape-border-width\)/g, sBw + 'px');
-                    sHtml = sHtml.replace(/style="[^"]*"/g, '');
-                    if (!sHtml.includes('xmlns=')) {
-                        sHtml = sHtml.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+                    if (badgeBridge && typeof badgeBridge.sanitizeShapeSvg === 'function') {
+                        shapeGeneratedSvg = badgeBridge.sanitizeShapeSvg(innerSvg, w, h, sBg, sBorder, sBw);
+                    } else {
+                        let sHtml = innerSvg.outerHTML;
+                        sHtml = sHtml.replace(/var\(--shape-bg\)/g, sBg);
+                        sHtml = sHtml.replace(/var\(--shape-border\)/g, sBorder);
+                        sHtml = sHtml.replace(/var\(--shape-border-width\)/g, sBw + 'px');
+                        sHtml = sHtml.replace(/style="[^"]*"/g, '');
+                        if (!sHtml.includes('xmlns=')) {
+                            sHtml = sHtml.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+                        }
+                        sHtml = sHtml.replace(/<svg\b([^>]*)>/i, (m, attrs) => `<svg${attrs.replace(/\s+(fill|stroke|stroke-width)="[^"]*"/gi, '')} fill="${sBg}" stroke="${sBorder}" stroke-width="${sBw}">`);
+                        sHtml = sHtml.replace(/<(polygon|path)\b([^>]*?)(\/?>)/gi, (m, tag, attrs, end) => {
+                            let a = attrs;
+                            if (!/\bfill=["']/.test(a)) a += ` fill="${sBg}"`;
+                            if (sBw > 0 && !/\bstroke=["']/.test(a)) a += ` stroke="${sBorder}" stroke-width="${sBw}"`;
+                            return `<${tag}${a}${end}`;
+                        });
+                        shapeGeneratedSvg = sHtml;
                     }
-                    sHtml = sHtml.replace(/<svg\b([^>]*)>/i, `<svg$1 fill="${sBg}" stroke="${sBorder}" stroke-width="${sBw}">`);
-                    sHtml = sHtml.replace(/<(polygon|path)\b([^>]*?)(\/?>)/gi, (m, tag, attrs, end) => {
-                        let a = attrs;
-                        if (!/fill=["']/.test(a)) a += ` fill="${sBg}"`;
-                        if (sBw > 0 && !/stroke=["']/.test(a)) a += ` stroke="${sBorder}" stroke-width="${sBw}"`;
-                        return `<${tag}${a}${end}`;
-                    });
-                    shapeGeneratedSvg = sHtml;
+                    if (Math.abs(w - h) > 2) {
+                        const gmS = Math.sqrt(w * h);
+                        shapeAspectScaleX = Number(Math.max(0.25, Math.min(4.0, w / gmS)).toFixed(3));
+                        shapeAspectScaleY = Number(Math.max(0.25, Math.min(4.0, h / gmS)).toFixed(3));
+                    }
                 }
             }
         }
 
-        // SVG Node ve ham SVG metni (Tutamaç, sil/boyutlandır kontrol butonlarının SVG'lerini ASLA alma!)
+        // SVG Node ve ham SVG metni (Tutamaç, ok ucu, sil/boyutlandır kontrol butonlarının SVG'lerini ASLA alma!)
         const allCandidateSvgs = Array.from((el || root).querySelectorAll('svg')).filter(s => {
-            return !s.closest('.callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-select-border, .cbtn-del, .text-handle, .text-resize-handle, .text-rotate-handle');
+            return !s.classList.contains('dco-leader-svg') &&
+                   !s.classList.contains('dco-ornaments') &&
+                   !s.closest('.callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-select-border, .cbtn-del, .callout-handle-width, .callout-handle-length, .dco-tip-handle, .text-handle, .text-resize-handle, .text-rotate-handle, .text-delete-handle, .text-lock-handle, .tb-frame-placeholder, .tb-floating-tools, .tb-frame-actions');
         });
         const svgNode = allCandidateSvgs.length > 0 ? allCandidateSvgs[0] : null;
-        let rawSvg = shapeGeneratedSvg || (meta && (meta.rawSvg || meta.svg)) || (svgNode ? svgNode.outerHTML : '');
+        let bridgeComposite = null;
+        let bridgeImageBadge = null;
+        if (!shapeGeneratedSvg && !(meta && (meta.rawSvg || meta.svg)) && badgeBridge) {
+            if (root.classList.contains('dynamic-callout-wrap') && typeof badgeBridge.buildDynamicCalloutSvg === 'function') {
+                bridgeComposite = badgeBridge.buildDynamicCalloutSvg(root);
+            } else if (root.classList.contains('dco-upgraded-wrap') && svgNode && typeof badgeBridge.buildUpgradedCalloutSvg === 'function') {
+                bridgeComposite = badgeBridge.buildUpgradedCalloutSvg(root, svgNode);
+            } else if (!svgNode && (classList.includes('custom-graphic-badge') || (el || root).querySelector('img.custom-badge-img, img')) && typeof badgeBridge.buildImageBadgeSvg === 'function') {
+                bridgeImageBadge = badgeBridge.buildImageBadgeSvg(el, root);
+            }
+        }
+        let rawSvg = shapeGeneratedSvg ||
+            (meta && (meta.rawSvg || meta.svg)) ||
+            (bridgeComposite && bridgeComposite.svg) ||
+            (bridgeImageBadge && bridgeImageBadge.svg) ||
+            (svgNode ? svgNode.outerHTML : '');
 
-        // 1. Pozisyon Tespiti: 2D elemanın tuvaldeki merkez ve oranını Three.js kamera düzlemine 1:1 aktar
+        // 1. Pozisyon, Dönüş Açısı ve Orijinal Boyut Tespiti: 2D elemanın tuvaldeki merkez, açı ve oranını Three.js kamera düzlemine 1:1 aktar
+        const extract2DRotationDeg = (node) => {
+            if (!node) return 0;
+            if (node.dataset && node.dataset.rotation !== undefined && node.dataset.rotation !== '') {
+                const dr = parseFloat(node.dataset.rotation);
+                if (isFinite(dr)) return dr;
+            }
+            const inlineT = (node.style && node.style.transform) ? node.style.transform : '';
+            if (inlineT) {
+                const rm = inlineT.match(/rotate\(\s*([+-]?\d*\.?\d+)\s*(deg|rad|turn)?\s*\)/i);
+                if (rm) {
+                    const v = parseFloat(rm[1]);
+                    const u = (rm[2] || 'deg').toLowerCase();
+                    if (isFinite(v)) return u === 'rad' ? (v * 180 / Math.PI) : (u === 'turn' ? v * 360 : v);
+                }
+            }
+            if (typeof window.getComputedStyle === 'function') {
+                try {
+                    const ct = window.getComputedStyle(node).transform;
+                    if (ct && ct !== 'none') {
+                        const mm = ct.match(/^matrix\(([^)]+)\)/);
+                        if (mm) {
+                            const p = mm[1].split(',').map(v => parseFloat(v.trim()));
+                            if (p.length >= 4 && p.every(isFinite)) return Math.atan2(p[1], p[0]) * 180 / Math.PI;
+                        }
+                    }
+                } catch (ex) {}
+            }
+            return 0;
+        };
+        let cssRotDeg = extract2DRotationDeg(root);
+        if (Math.abs(cssRotDeg) < 0.05 && el !== root) {
+            cssRotDeg = extract2DRotationDeg(el);
+        }
+        let initPlaneRoll = (meta && meta.planeRoll !== undefined)
+            ? (parseFloat(meta.planeRoll) || 0)
+            : -Math.round(cssRotDeg);
+        while (initPlaneRoll > 180) initPlaneRoll -= 360;
+        while (initPlaneRoll < -180) initPlaneRoll += 360;
+
         const container = document.getElementById('canvas-container');
         let initX = 0, initY = 0;
         let sourceNormW = 0, sourceNormH = 0;
@@ -15691,8 +16708,19 @@
                     const cCenterY = cRect.top + cRect.height / 2;
                     const normX = (rCenterX - cCenterX) / (cRect.width / 2);
                     const normY = -(rCenterY - cCenterY) / (cRect.height / 2);
-                    sourceNormW = rRect.width / cRect.width;
-                    sourceNormH = rRect.height / cRect.height;
+                    const cwLogical = parseFloat(container.style.width) || container.offsetWidth || cRect.width;
+                    const chLogical = parseFloat(container.style.height) || container.offsetHeight || cRect.height;
+                    const rawCssSx = Math.abs(parseFloat(el.dataset?.scaleX || root.dataset?.scaleX || el.dataset?.scale || root.dataset?.scale || '1') || 1);
+                    const rawCssSy = Math.abs(parseFloat(el.dataset?.scaleY || root.dataset?.scaleY || el.dataset?.scale || root.dataset?.scale || '1') || 1);
+                    const unrotW = (root.offsetWidth || 0) * rawCssSx;
+                    const unrotH = (root.offsetHeight || 0) * rawCssSy;
+                    if (Math.abs(cssRotDeg) > 0.5 && unrotW > 0 && unrotH > 0 && cwLogical > 0 && chLogical > 0) {
+                        sourceNormW = unrotW / cwLogical;
+                        sourceNormH = unrotH / chLogical;
+                    } else {
+                        sourceNormW = rRect.width / cRect.width;
+                        sourceNormH = rRect.height / cRect.height;
+                    }
                     initX = Math.round(Math.max(-viewHalfW * 0.90, Math.min(viewHalfW * 0.90, normX * viewHalfW)));
                     initY = Math.round(Math.max(-viewHalfH * 0.90, Math.min(viewHalfH * 0.90, normY * viewHalfH)));
                 }
@@ -15702,13 +16730,25 @@
             initX = (elements.length % 5) * 35;
             initY = (elements.length % 5) * -35;
         }
+        if (bridgeComposite && bridgeComposite.baseCardW > 0 && bridgeComposite.baseCardH > 0) {
+            const baseWorldW = sourceNormW * (viewHalfW * 2);
+            const baseWorldH = sourceNormH * (viewHalfH * 2);
+            const sxRatio = bridgeComposite.boundsW / bridgeComposite.baseCardW;
+            const syRatio = bridgeComposite.boundsH / bridgeComposite.baseCardH;
+            if (baseWorldW > 0 && baseWorldH > 0) {
+                initX = Math.round(initX + (bridgeComposite.centerShiftNormX / bridgeComposite.baseCardW) * baseWorldW);
+                initY = Math.round(initY - (bridgeComposite.centerShiftNormY / bridgeComposite.baseCardH) * baseWorldH);
+            }
+            sourceNormW = sourceNormW * sxRatio;
+            sourceNormH = sourceNormH * syRatio;
+        }
 
         // 2. Renk Çıkarımı (Öğe DOM'dayken doğru computed değerleri oku)
         let primaryColor = el.dataset?.coIconColor || el.dataset?.coTextColor || root.dataset?.coIconColor || root.dataset?.coTextColor || '';
         let bgCol = '#ffffff';
 
         // Çok renkli zengin illüstrasyon / vektör tespiti
-        let isMultiColorSvg = false;
+        let isMultiColorSvg = !!(bridgeComposite?.isMultiColor || bridgeImageBadge?.isMultiColor);
         if (svgNode) {
             const distinctFills = new Set();
             svgNode.querySelectorAll('*').forEach(n => {
@@ -15837,8 +16877,12 @@
                 }
             } catch(e) {}
             const isDefaultBg = !bgColCandidate || bgColCandidate === '#0f172a' || bgColCandidate === '#0d1b2e' || bgColCandidate === '#0a0e27' || bgColCandidate === '#162035' || bgColCandidate === '#1a2744';
-            const isTransparentSvgCheck = !!(rawSvg && rawSvg.includes('<svg') && !bgColCandidate && !domBgCol);
-            if ((meta && meta.flat3D && rawSvg && rawSvg.includes('<svg') && !bgColCandidate && !domBgCol) || isTransparentSvgCheck) {
+            const coBgOpacityRaw = el.dataset?.coBgOpacity ?? root.dataset?.coBgOpacity;
+            const isNeonTransparentBg = coBgOpacityRaw !== undefined && parseFloat(coBgOpacityRaw) <= 0;
+            const storedBgOpacityRaw = el.dataset?.storedBgOpacity ?? root.dataset?.storedBgOpacity;
+            const isStoredTransparentBg = storedBgOpacityRaw !== undefined && parseFloat(storedBgOpacityRaw) <= 0;
+            const isTransparentSvgCheck = !!(rawSvg && rawSvg.includes('<svg') && ((!bgColCandidate && !domBgCol) || isStoredTransparentBg));
+            if ((bridgeComposite && !isNeonTransparentBg) || bridgeImageBadge?.bgTransparent || isNeonTransparentBg || isStoredTransparentBg || (meta && meta.flat3D && rawSvg && rawSvg.includes('<svg') && !bgColCandidate && !domBgCol) || isTransparentSvgCheck) {
                 bgCol = 'transparent';
             } else if (isDefaultBg) {
                 let isDarkIcon = false;
@@ -15917,30 +16961,48 @@
         const itemName = (meta && meta.itemName ? meta.itemName : (el.dataset.name || el.dataset.itemName || root.dataset.name || root.dataset.itemName || '')).toLowerCase();
         const itemCategory = (meta && meta.catTitle ? meta.catTitle : (el.dataset.category || root.dataset.category || '')).toLowerCase();
 
-        const isPin = (meta && meta.isPin) || 
+        const isSvgCalloutCard = !!(
+            bridgeComposite ||
+            bridgeImageBadge ||
+            classList.includes('callout-wrap') ||
+            classList.includes('svg-callout') ||
+            classList.includes('dynamic-callout-wrap') ||
+            classList.includes('dco-upgraded-wrap') ||
+            classList.includes('custom-graphic-badge') ||
+            (rawSvg && /<text\b/i.test(rawSvg))
+        );
+
+        const isPureIcon = classList.includes('added-icon') || classList.includes('is-svg-icon') || classList.includes('canvas-icon');
+        if (isPureIcon) {
+            hasRealText = false;
+            label = '';
+        }
+        const hasRealSvgArtwork = !!(rawSvg && rawSvg.includes('<svg'));
+        const pinWordRx = /(^|[^a-zçğıöşü])(pin|konum|marker)([^a-zçğıöşü]|$)/i;
+        const arrowWordRx = /(^|[^a-zçğıöşü])(ok|oku|arrow|yön|yon)([^a-zçğıöşü]|$)/i;
+
+        // Kütüphanedeki gerçek SVG ikonlarının (il-7 Facebook, aj-18, map-pin vb.) doğal silüet şeklini asla hazır ok/iğne ile ezme
+        const isPin = !isSvgCalloutCard && !(isPureIcon && hasRealSvgArtwork && !(meta && meta.forceProcedural)) && (
+                      (meta && meta.isPin) || 
                       el.dataset?.isPin === 'true' || root.dataset?.isPin === 'true' ||
-                      classList.includes('pin') || classList.includes('konum') || classList.includes('marker') ||
-                      itemName.includes('pin') || itemName.includes('konum') || itemName.includes('marker') ||
-                      itemCategory.includes('pin') || itemCategory.includes('konum') ||
-                      (rawSvg && (
+                      pinWordRx.test(classList) || pinWordRx.test(itemName) || pinWordRx.test(itemCategory) ||
+                      (!hasRealSvgArtwork && rawSvg && (
                           (rawSvg.includes('190') && rawSvg.includes('80')) ||
                           /M\s*80\s*15\s*C/i.test(rawSvg) ||
                           /M\s*60\s*10\s*C/i.test(rawSvg) ||
                           /M\s*90\s*15\s*C/i.test(rawSvg) ||
-                          /M\s*60\s*20\s*C/i.test(rawSvg) ||
-                          /pin|marker|konum/i.test(rawSvg)
-                      ));
+                          /M\s*60\s*20\s*C/i.test(rawSvg)
+                      )));
 
-        const isArrow = (meta && meta.isArrow) ||
+        const isArrow = !isSvgCalloutCard && !(isPureIcon && hasRealSvgArtwork && !(meta && meta.forceProcedural)) && (
+                        (meta && meta.isArrow) ||
                         el.dataset?.isArrow === 'true' || root.dataset?.isArrow === 'true' ||
-                        classList.includes('arrow') || classList.includes('yön') || classList.includes('ok') ||
-                        itemName.includes('ok') || itemName.includes('arrow') || itemName.includes('yön') ||
-                        itemCategory.includes('ok') || itemCategory.includes('arrow') || itemCategory.includes('yön') ||
-                        (rawSvg && (
-                            /arrSh|neonArr|arrow|\b(ok|yön)\b/i.test(rawSvg) ||
+                        arrowWordRx.test(classList) || arrowWordRx.test(itemName) || arrowWordRx.test(itemCategory) ||
+                        (!hasRealSvgArtwork && rawSvg && (
+                            /arrSh|neonArr/i.test(rawSvg) ||
                             /M\s*0\s*50|L\s*50\s*256|L\s*60\s*274|points=["'][^"']*276/i.test(rawSvg) ||
                             /M\s*32\s*0|M\s*38\s*0|M\s*35\s*10/i.test(rawSvg)
-                        ));
+                        )));
 
         const isPlainTextItem = !rawSvg && (
             classList.includes('tb-layout-text') ||
@@ -15957,11 +17019,6 @@
             (el.style && el.style.border && el.style.border !== 'none' && !el.style.border.startsWith('0px') && !el.style.border.startsWith('none'))
         );
 
-        const isPureIcon = classList.includes('added-icon') || classList.includes('is-svg-icon') || classList.includes('canvas-icon');
-        if (isPureIcon) {
-            hasRealText = false;
-            label = '';
-        }
         // İkonlar artık asla yapay daire plaket (coin) yapılmaz; daima katı silüet olarak açılır
         const isRound = !isPureIcon && (root.style.borderRadius === '50%' || el.style.borderRadius === '50%');
 
@@ -15971,9 +17028,22 @@
         if (isNeon && typeof window.getNeonIconSvg === 'function') {
             neonSvg = window.getNeonIconSvg(neonIconClass, primaryColor || '#93c5fd');
         }
+        let isNeonFlatComposite = false;
+        if (isNeon && neonSvg && isFlatMode && badgeBridge && typeof badgeBridge.buildNeonBadgeCompositeSvg === 'function') {
+            const neonTextCol = el.dataset?.coTextColor || root.dataset?.coTextColor || '#ffffff';
+            const neonComp = badgeBridge.buildNeonBadgeCompositeSvg(root.classList.contains('co-neon-block') ? root : el, neonSvg, primaryColor || '#93c5fd', neonTextCol);
+            if (neonComp && neonComp.svg) {
+                rawSvg = neonComp.svg;
+                isNeonFlatComposite = true;
+                isMultiColorSvg = true;
+                if (neonComp.bgTransparent) bgCol = 'transparent';
+            }
+        }
 
         let elemType = 'text';
         if (isShape) {
+            elemType = 'element_3d';
+        } else if (isNeon && isNeonFlatComposite) {
             elemType = 'element_3d';
         } else if (isNeon && neonSvg) {
             rawSvg = neonSvg;
@@ -16025,9 +17095,12 @@
                                classList.includes('svg-callout') || 
                                classList.includes('callout-item') || 
                                classList.includes('custom-graphic-badge') ||
+                               classList.includes('dynamic-callout-wrap') ||
+                               classList.includes('dco-upgraded-wrap') ||
                                classList.includes('badge') ||
                                classList.includes('rozet');
         const hasSvgText = !!(rawSvg && /<text\b/i.test(rawSvg));
+        const hasTranslucentOrDashedSvg = !!(rawSvg && (/stroke-dasharray/i.test(rawSvg) || /fill-opacity\s*=\s*["']0?\.[0-4]/i.test(rawSvg) || /<image\b/i.test(rawSvg)));
         const svgDims = parseSvgDimensions(rawSvg || '');
         const hasSvgCircle = !!(rawSvg && (/<circle\b/i.test(rawSvg) || /r="[\d.]+"/i.test(rawSvg)));
         const isCircleBadge = isRound || (hasSvgCircle && Math.abs(svgDims.vbW - svgDims.vbH) <= 25);
@@ -16041,14 +17114,29 @@
             if (isShape) {
                 shapeMode = (shapeType === 'circle') ? 'coin' : ((shapeType === 'rectangle') ? 'card' : 'silhouette');
                 isSilhouette = (shapeType !== 'circle' && shapeType !== 'rectangle');
+            } else if (bridgeComposite || bridgeImageBadge || isNeonFlatComposite) {
+                shapeMode = isFlatMode ? 'plane' : (isCircleBadge ? 'coin' : 'card');
+                isSilhouette = false;
+            } else if (isFlatMode && isCalloutBadge && !isPureIcon && !isArrow && !isPin) {
+                // 3D Gizmo (kalınlıksız düzlem): Tüm rozet ve callout'ları şeffaf PlaneGeometry olarak 1:1 koru
+                shapeMode = isCircleBadge ? 'coin' : 'card';
+                isSilhouette = false;
+            } else if (isFlatMode && (isPureIcon || isArrow || isPin) && isSvgGraphic) {
+                shapeMode = 'plane';
+                isSilhouette = false;
             } else if (isPureIcon || isArrow || isPin) {
                 // Ok, pin, ikon ve yalın grafikler her zaman katı silüet (yalın 3D) açılır (asla plaket/karta hapsedilmez)
                 shapeMode = 'silhouette';
                 isSilhouette = true;
             } else if (isSvgGraphic && !isNeon && !isFramedBox) {
-                // SVG rozet ve callout'lar şeffaf dış konturlarını korumalıdır (dolu tabela/kart yapılmaz)
-                shapeMode = isCircleBadge ? 'coin' : 'silhouette';
-                isSilhouette = (shapeMode === 'silhouette');
+                // Metinli rozet veya kesikli/yarı saydam konturlu plan rozetleri (örn. Ölçülü Sınır) kesilip dağılmaz
+                if (hasSvgText || hasTranslucentOrDashedSvg) {
+                    shapeMode = isCircleBadge ? 'coin' : 'card';
+                    isSilhouette = false;
+                } else {
+                    shapeMode = isCircleBadge ? 'coin' : 'silhouette';
+                    isSilhouette = (shapeMode === 'silhouette');
+                }
             } else if ((hasSvgText || hasRealText) && isCalloutBadge) {
                 shapeMode = isCircleBadge ? 'coin' : 'card';
                 isSilhouette = false;
@@ -16067,7 +17155,7 @@
             isSilhouette = (shapeMode === 'silhouette');
         }
 
-        if (elemType === 'element_3d' && rawSvg && isSilhouette) {
+        if (elemType === 'element_3d' && rawSvg && isSilhouette && !isFlatMode) {
             try {
                 cachedSilhouette = await extractSvgSilhouetteShape(rawSvg, svgDims.targetW, svgDims.targetH, {
                     forceSilhouette: true
@@ -16084,16 +17172,26 @@
             if ((0.299 * tc.r + 0.587 * tc.g + 0.114 * tc.b) < 0.35) isDarkPrimary = true;
         } catch(e){}
 
+        const solidConvInfo = (elemType === 'element_3d' && rawSvg && !isFlatMode && window.ThreeDBadgeSolid && typeof window.ThreeDBadgeSolid.analyzeAndTightenSvg === 'function')
+            ? window.ThreeDBadgeSolid.analyzeAndTightenSvg(rawSvg, {
+                shapeMode: shapeMode,
+                isShape: isShape,
+                isPurePlane: isFlatMode
+            })
+            : null;
+
         let initialSideColor = null;
         if (isShape) {
             const sBw = parseFloat(el?.dataset?.borderWidth || root?.dataset?.borderWidth || '0') || 0;
             initialSideColor = sBw > 0 ? (bgCol || '#94a3b8') : autoGenerateSideColor(primaryColor);
+        } else if (solidConvInfo && solidConvInfo.dominantSideColor) {
+            initialSideColor = solidConvInfo.dominantSideColor;
         } else if (isMultiColorSvg) {
-            initialSideColor = '#334155'; // Çok renkli ögeler için nötr şık antrasit yan kalınlık
+            initialSideColor = '#1e293b'; // Çok renkli ögeler için koyu dengeli yan kalınlık
         } else if (isSilhouette) {
             initialSideColor = (primaryColor === '#ffffff' || primaryColor === '#f8fafc') ? '#0284c7' : autoGenerateSideColor(primaryColor);
         } else if (bgCol === '#ffffff' || primaryColor === '#000000' || isDarkPrimary) {
-            initialSideColor = '#94a3b8';
+            initialSideColor = '#cbd5e1';
         } else {
             initialSideColor = autoGenerateSideColor(bgCol || primaryColor);
         }
@@ -16103,11 +17201,10 @@
         // doğrudan aktarılmamalıdır; 3D sahnede devasa olmaması için standart boyuta (36) sabitlenir.
         const normal3DTextSize = 36;
 
-        const isFlatMode = !!(meta && (meta.flat3D || (meta.depth !== undefined && parseFloat(meta.depth) <= 0)));
         // 0 kalınlıklı düzlem (ShapeGeometry) 90° dik çevrildiğinde 0px incelikte görünmez olur; metinlerde minimum 3px kenar derinliği ver
         const resolvedDepth = isFlatMode
             ? (elemType === 'text' ? 3 : 0)
-            : ((meta && meta.depth !== undefined) ? Math.max(0, parseFloat(meta.depth) || 0) : (isShape ? 16 : (isSilhouette ? 20 : 16)));
+            : ((meta && meta.depth !== undefined) ? Math.max(0, parseFloat(meta.depth) || 0) : (isShape ? 16 : 20));
 
         let extractedFreeMeshWarp = null;
         if (el.dataset?.textWarpActive === 'true' || root.dataset?.textWarpActive === 'true') {
@@ -16154,7 +17251,10 @@
 
         let initScaleX = 1.0;
         let initScaleY = 1.0;
-        if (!extractedFreeMeshWarp && !isShape) {
+        if (isShape && (Math.abs(shapeAspectScaleX - 1.0) > 0.01 || Math.abs(shapeAspectScaleY - 1.0) > 0.01)) {
+            initScaleX = shapeAspectScaleX;
+            initScaleY = shapeAspectScaleY;
+        } else if (!extractedFreeMeshWarp && !isShape) {
             const rawSx = parseFloat(el.dataset?.scaleX || root.dataset?.scaleX || el.dataset?.scale || root.dataset?.scale || '1') || 1;
             const rawSy = parseFloat(el.dataset?.scaleY || root.dataset?.scaleY || el.dataset?.scale || root.dataset?.scale || '1') || 1;
             if (Math.abs(Math.abs(rawSx) - Math.abs(rawSy)) > 0.01 && Math.abs(rawSx) > 0.05 && Math.abs(rawSy) > 0.05) {
@@ -16186,6 +17286,8 @@
                     src: (targetDom.tagName === 'IMG') ? (targetDom.getAttribute('src') || targetDom.src || '') : '',
                     innerHTML: (targetDom.tagName === 'IMG') ? '' : cloneDom.innerHTML,
                     style: targetDom.getAttribute('style') || '',
+                    origWidth: targetDom.style.width || (targetDom.offsetWidth > 0 ? targetDom.offsetWidth + 'px' : ''),
+                    origHeight: targetDom.style.height || (targetDom.offsetHeight > 0 ? targetDom.offsetHeight + 'px' : ''),
                     dataset: Object.assign({}, targetDom.dataset || {}),
                     origPosX: initX,
                     origPosY: initY,
@@ -16215,16 +17317,16 @@
             textSize: normal3DTextSize,
             badgeSubtext: finalSubText,
             _userHasChangedText: false,
-            show3DText: isShape ? false : (isNeon ? !!(finalMainText || finalSubText) : false),
+            show3DText: isShape ? false : (isNeonFlatComposite ? false : (isNeon ? !!(finalMainText || finalSubText) : false)),
             text3DColor: (meta && meta.text3DColor) || primaryColor || (isNeon ? '#93c5fd' : '#ffffff'),
             text3DXOffset: 0,
             frontColor: (meta && meta.frontColor) || primaryColor || (isNeon ? '#93c5fd' : '#ffffff'),
-            badgeBgColor: isShape ? primaryColor : (isNeon ? (bgCol || '#0d1b2e') : bgCol),
+            badgeBgColor: isShape ? primaryColor : (isNeon && bgCol !== 'transparent' ? (bgCol || '#0d1b2e') : bgCol),
             sideColor: (meta && meta.sideColor) || (isNeon ? '#1e3a8a' : initialSideColor),
             useGradient: !!(meta && meta.useGradient),
             customFill: (meta && meta.customFill) ? meta.customFill : extractedCustomFill,
-            roughness: (meta && meta.roughness !== undefined) ? parseFloat(meta.roughness) : (isFlatMode ? 0.88 : 0.35),
-            metalness: (meta && meta.metalness !== undefined) ? parseFloat(meta.metalness) : (isFlatMode ? 0.0 : 0.40),
+            roughness: (meta && meta.roughness !== undefined) ? parseFloat(meta.roughness) : (isFlatMode ? 0.88 : (elemType === 'element_3d' ? 0.42 : 0.35)),
+            metalness: (meta && meta.metalness !== undefined) ? parseFloat(meta.metalness) : (isFlatMode ? 0.0 : (elemType === 'element_3d' ? 0.12 : 0.40)),
             emissiveColor: (meta && meta.emissiveColor) || '#000000',
             emissiveIntensity: (meta && meta.emissiveIntensity !== undefined) ? (parseFloat(meta.emissiveIntensity) || 0) : 0,
             isRound: isShape ? (shapeType === 'circle') : (shapeMode === 'coin'),
@@ -16232,11 +17334,11 @@
             bevelEnabled: !isFlatMode && resolvedDepth > 0,
             bevelThickness: (!isFlatMode && resolvedDepth > 0) ? 2 : 0,
             bevelSize: (!isFlatMode && resolvedDepth > 0) ? 1.5 : 0,
-            shadowOpacity: (meta && meta.shadowOpacity !== undefined) ? meta.shadowOpacity : ((isFlatMode || elemType === 'text') ? 0 : 0.20),
+            shadowOpacity: (meta && meta.shadowOpacity !== undefined) ? meta.shadowOpacity : (isFlatMode ? 0 : (elemType === 'text' ? 0.35 : 0.20)),
             orientation: orientation,
             planePitch: planePitch,
             planeYaw: planeYaw,
-            planeRoll: 0,
+            planeRoll: initPlaneRoll,
             posX: initX,
             posY: initY,
             posZ: 0,
@@ -16274,11 +17376,16 @@
         if (typeof window.removeCalloutControls === 'function') {
             window.removeCalloutControls();
         }
+        document.querySelectorAll('.callout-select-border, .text-handle, .text-resize-handle, .text-rotate-handle, .text-delete-handle, .vertex-handle').forEach(h => h.remove());
         const shapeSettingsPanelEl = document.getElementById('shapeSettingsPanel');
         if (shapeSettingsPanelEl) shapeSettingsPanelEl.style.display = 'none';
         if (typeof window.selectedCalloutEl !== 'undefined') window.selectedCalloutEl = null;
         if (typeof window.selectedEl !== 'undefined') window.selectedEl = null;
-        if (!meta._batchMode && Array.isArray(window.selectedElements)) window.selectedElements = [];
+        if (!meta._batchMode && Array.isArray(window.selectedElements)) {
+            window.selectedElements = [];
+            document.querySelectorAll('.el-selected, .multi-selected').forEach(n => n.classList.remove('el-selected', 'multi-selected', 'selected'));
+            if (typeof window.updateMultiSelectUI === 'function') window.updateMultiSelectUI();
+        }
 
         // 🌟 Önce yeni ögeyi koleksiyona ekle ve state'i yeni ögeyle eşitle ki varsayılan 'SATILIK...' metni sızmasın!
         elements.push(newEl);
@@ -16327,15 +17434,22 @@
                 const meshH = Math.max(1, lBox.max.y - lBox.min.y);
                 const effMeshW = meshW * (newEl.scaleX || 1);
                 const effMeshH = meshH * (newEl.scaleY || 1);
-                const maxFitScale = Math.min((viewHalfW * 1.65) / effMeshW, (viewHalfH * 1.50) / effMeshH);
+                const rollAbsRad = Math.abs((newEl.planeRoll || 0) * Math.PI / 180);
+                const cosR = Math.abs(Math.cos(rollAbsRad));
+                const sinR = Math.abs(Math.sin(rollAbsRad));
+                const rotMeshW = effMeshW * cosR + effMeshH * sinR;
+                const rotMeshH = effMeshW * sinR + effMeshH * cosR;
+                const maxFitScale = Math.min((viewHalfW * 1.85) / Math.max(1, rotMeshW), (viewHalfH * 1.85) / Math.max(1, rotMeshH));
+                const maxAllowedScale = (newEl.elementType === 'text') ? 2.8 : (isFlatMode ? Math.max(1.45, Math.min(4.0, maxFitScale)) : 1.45);
+                const minAllowedScale = isFlatMode ? 0.08 : 0.28;
                 let nextScale = newEl.planeScale || 1.0;
                 if (sourceNormW > 0 && sourceNormH > 0) {
                     const targetWorldW = sourceNormW * (viewHalfW * 2);
                     const targetWorldH = sourceNormH * (viewHalfH * 2);
                     const exactScale = Math.min(targetWorldW / effMeshW, targetWorldH / effMeshH);
-                    nextScale = Math.max(0.32, Math.min(1.45, exactScale, maxFitScale));
+                    nextScale = Math.max(minAllowedScale, Math.min(maxAllowedScale, exactScale, maxFitScale));
                 } else {
-                    nextScale = Math.max(0.32, Math.min(1.45, maxFitScale));
+                    nextScale = Math.max(minAllowedScale, Math.min(maxAllowedScale, maxFitScale));
                 }
                 newEl.planeScale = Number(nextScale.toFixed(3));
                 state.planeScale = newEl.planeScale;
@@ -16367,12 +17481,20 @@
                 window.DockContextManager.on3DElementSelected(getActiveElement());
             }
 
-            // 🌟 İlk kareyi anında senkron olarak tuvale boya (0ms gecikme garantisi)
+            // 🌟 İlk kareyi anında senkron olarak tuvale boya (SVG doku yüklemesi varsa önce tamamla)
+            if (newEl && newEl._pendingTextureReady) {
+                await Promise.race([
+                    newEl._pendingTextureReady,
+                    new Promise(res => setTimeout(res, 400))
+                ]).catch(() => {});
+            }
             if (renderer && scene && camera) {
                 try {
                     renderer.render(scene, camera);
                 } catch (e) {}
             }
+            if (state.gizmoActive) updateGizmoPositions();
+            else if (window.ThreeDBoxHandles && typeof window.ThreeDBoxHandles.sync === 'function') window.ThreeDBoxHandles.sync();
             requestRender();
 
             if (typeof window.renderLayers === 'function') window.renderLayers();
@@ -16416,8 +17538,9 @@
         } else {
             if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
                 restoredEl.innerHTML = window.DOMPurify.sanitize(snap.innerHTML || '', {
+                    USE_PROFILES: { html: true, svg: true, svgFilters: true },
                     ADD_TAGS: ['svg', 'g', 'defs', 'linearGradient', 'radialGradient', 'stop', 'filter', 'feDropShadow', 'feGaussianBlur', 'feOffset', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline', 'line', 'text', 'tspan', 'clipPath', 'mask', 'pattern', 'image'],
-                    ADD_ATTR: ['viewBox', 'preserveAspectRatio', 'xmlns', 'gradientUnits', 'offset', 'stop-color', 'stop-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'dominant-baseline', 'text-anchor', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'rx', 'ry', 'cx', 'cy', 'r', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'dx', 'dy', 'd', 'points', 'transform', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'filter', 'clip-path', 'href', 'xlink:href', 'stdDeviation', 'flood-color', 'flood-opacity', 'in', 'result']
+                    ADD_ATTR: ['id', 'class', 'style', 'width', 'height', 'shape-rendering', 'viewBox', 'preserveAspectRatio', 'xmlns', 'gradientUnits', 'offset', 'stop-color', 'stop-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'dominant-baseline', 'text-anchor', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'rx', 'ry', 'cx', 'cy', 'r', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'dx', 'dy', 'd', 'points', 'transform', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'opacity', 'filter', 'clip-path', 'href', 'xlink:href', 'stdDeviation', 'flood-color', 'flood-opacity', 'in', 'result']
                 });
             } else {
                 restoredEl.innerHTML = snap.innerHTML || '';
@@ -16428,6 +17551,14 @@
         if (snap.style) restoredEl.setAttribute('style', snap.style);
         if (snap.dataset) {
             Object.keys(snap.dataset).forEach(k => { restoredEl.dataset[k] = snap.dataset[k]; });
+        }
+        if (restoredEl.classList.contains('dynamic-callout-wrap')) {
+            const curW = parseFloat(restoredEl.style.width);
+            const curH = parseFloat(restoredEl.style.height);
+            const fbW = parseFloat(snap.origWidth) || parseFloat(snap.dataset?.customW) || parseFloat(snap.dataset?.origW) || 210;
+            const fbH = parseFloat(snap.origHeight) || parseFloat(snap.dataset?.customH) || parseFloat(snap.dataset?.origH) || 56;
+            if ((!curW || curW < 45) && fbW >= 45) restoredEl.style.width = Math.round(fbW) + 'px';
+            if ((!curH || curH < 24) && fbH >= 24) restoredEl.style.height = Math.round(fbH) + 'px';
         }
         delete restoredEl.dataset.dragBound;
         delete restoredEl.dataset.bound;
@@ -16493,6 +17624,10 @@
                 restoredEl.appendChild(mkBtn('callout-lock-btn', 'Kilitle', 'position:absolute; top:-8px; right:-8px; cursor:pointer; display:flex; z-index:100;', '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:block; pointer-events:none; flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>'));
             }
             if (typeof window.rebindSVGCallout === 'function') window.rebindSVGCallout(restoredEl);
+            if (restoredEl.classList.contains('dynamic-callout-wrap') && window.DynamicCallout) {
+                if (typeof window.DynamicCallout.applyCardVisuals === 'function') window.DynamicCallout.applyCardVisuals(restoredEl);
+                if (typeof window.DynamicCallout.renderLeader === 'function') window.DynamicCallout.renderLeader(restoredEl);
+            }
         } else if (restoredEl.classList.contains('co-neon-block') && typeof window.rebindNeonCallout === 'function') {
             window.rebindNeonCallout(restoredEl);
         }
@@ -16577,7 +17712,7 @@
             text: textVal,
             textSize: 36,
             depth: 16,
-            shadowOpacity: 0,
+            shadowOpacity: options.shadowOpacity !== undefined ? options.shadowOpacity : 0.35,
             showPanel: options.showPanel !== undefined ? options.showPanel : false
         }, options));
     }
@@ -16760,16 +17895,27 @@
             if ((0.299 * tc.r + 0.587 * tc.g + 0.114 * tc.b) < 0.35) isDarkPrimary = true;
         } catch(e){}
 
+        const solidAddInfo = (elemType === 'element_3d' && rawSvg && window.ThreeDBadgeSolid && typeof window.ThreeDBadgeSolid.analyzeAndTightenSvg === 'function')
+            ? window.ThreeDBadgeSolid.analyzeAndTightenSvg(rawSvg, {
+                shapeMode: shapeMode,
+                isEstate: !!options.estateItemId,
+                isFence: !!options.isFence,
+                isShape: !!options.isShape
+            })
+            : null;
+
         let initialSideColor = options.sideColor;
         if (!initialSideColor) {
             if (options.isShape) {
                 initialSideColor = autoGenerateSideColor(primaryColor);
+            } else if (solidAddInfo && solidAddInfo.dominantSideColor) {
+                initialSideColor = solidAddInfo.dominantSideColor;
             } else if (isMultiColorSvg) {
-                initialSideColor = '#334155';
+                initialSideColor = '#1e293b';
             } else if (isSilhouette) {
                 initialSideColor = (primaryColor === '#ffffff' || primaryColor === '#f8fafc') ? '#0284c7' : autoGenerateSideColor(primaryColor);
             } else if (bgCol === '#ffffff' || primaryColor === '#000000' || isDarkPrimary) {
-                initialSideColor = '#94a3b8';
+                initialSideColor = '#cbd5e1';
             } else {
                 initialSideColor = autoGenerateSideColor(bgCol || primaryColor);
             }
@@ -16803,10 +17949,13 @@
             badgeBgColor: bgCol,
             sideColor: initialSideColor,
             isRound: (shapeMode === 'coin'),
-            depth: options.depth !== undefined ? options.depth : (isSilhouette ? 20 : 16),
+            depth: options.depth !== undefined ? options.depth : 20,
             bevelEnabled: options.bevelEnabled !== undefined ? !!options.bevelEnabled : true,
             bevelThickness: options.bevelThickness !== undefined ? options.bevelThickness : 2,
             bevelSize: options.bevelSize !== undefined ? options.bevelSize : 1.5,
+            roughness: options.roughness !== undefined ? options.roughness : (elemType === 'element_3d' ? 0.42 : 0.35),
+            metalness: options.metalness !== undefined ? options.metalness : (elemType === 'element_3d' ? 0.12 : 0.40),
+            shadowOpacity: options.shadowOpacity !== undefined ? options.shadowOpacity : (elemType === 'text' ? 0.35 : 0.20),
             orientation: orientation,
             planePitch: planePitch,
             planeYaw: planeYaw,
@@ -17618,7 +18767,22 @@
         getActiveElement: getActiveElement,
         setActiveElement: setActiveElement,
         getElementDimensions: getElementEstimatedDimensions,
-        selectElement: (id) => { setActiveElement(id); setSelected(true); updateDock3DControlsState(); },
+        selectElement: (id, options = {}) => {
+            setActiveElement(id);
+            setSelected(true, options);
+            updateDock3DControlsState();
+        },
+        toggleElementLock: (id) => {
+            const el = elements.find(e => e && String(e.id) === String(id));
+            if (!el) return false;
+            el.locked = !el.locked;
+            if (el === getActiveElement()) syncStateFromActiveElement();
+            if (typeof window.recordHistory === 'function') {
+                window.recordHistory(el.locked ? '3D Öge Kilitlendi' : '3D Öge Kilidi Açıldı');
+            }
+            requestRender();
+            return el.locked;
+        },
         updatePlaneTransform: updatePlaneTransform,
         updateContentTransform: updateContentTransform,
         setElementPosition: setElementPosition,
@@ -17857,6 +19021,13 @@
             syncControlsUI();
             requestRender();
         },
+        getShadowPlaneNormal: () => {
+            if (globalShadowPlane && typeof THREE !== 'undefined') {
+                const n = new THREE.Vector3(0, 0, 1).applyQuaternion(globalShadowPlane.quaternion).normalize();
+                return { x: n.x, y: n.y, z: n.z };
+            }
+            return { x: 0, y: 0, z: 1 };
+        },
         setSunPosition: (x, y, z) => {
             if (x !== undefined) state.sunPosX = parseFloat(x) || 0;
             if (y !== undefined) state.sunPosY = parseFloat(y) || 0;
@@ -17868,6 +19039,22 @@
         },
         setLightIntensity: (i) => {
             state.lightIntensity = parseFloat(i) || 1.2;
+            updateLighting();
+            syncControlsUI();
+            requestRender();
+        },
+        setFrontFillIntensity: (pctOrRatio) => {
+            const parsed = parseFloat(pctOrRatio);
+            if (!isNaN(parsed)) {
+                state.frontFillIntensity = parsed > 2.5 ? Math.max(0, Math.min(1.5, parsed / 100)) : Math.max(0, Math.min(1.5, parsed));
+            }
+            updateLighting();
+            syncControlsUI();
+            requestRender();
+        },
+        setShadowLength: (len) => {
+            const parsed = parseFloat(len);
+            state.shadowLength = isNaN(parsed) ? 1.0 : Math.max(0.3, Math.min(2.5, parsed));
             updateLighting();
             syncControlsUI();
             requestRender();
@@ -17890,6 +19077,8 @@
         toggleSunGizmo: toggleSunGizmo,
         isSunGizmoVisible: () => !!state.sunGizmoVisible,
         toggleGroundShadow: toggleGroundShadow,
+        setShadowSurfaceMode: setShadowSurfaceMode,
+        getShadowSurfaceMode: () => state.shadowSurfaceMode || 'auto',
         toggleGrid: (show) => { 
             state.showPlaneGrid = (show !== undefined) ? !!show : !state.showPlaneGrid;
             if (gridHelper) gridHelper.visible = !!state.selected && state.showPlaneGrid;

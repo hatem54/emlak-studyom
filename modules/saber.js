@@ -30,7 +30,7 @@ window.SaberEngine = (function() {
     // ⚡ PRESET TANIMLARI
     const presets = {
         'fully-lit': {
-            name: 'Fully Lit',
+            name: 'Tam Parlak',
             icon: '✨',
             settings: { 
                 glowSize: 22, intensity: 2.4, flickerAmount: 0.02, 
@@ -40,7 +40,7 @@ window.SaberEngine = (function() {
             }
         },
         'full-neon': {
-            name: 'Full Neon',
+            name: 'Tam Neon',
             icon: '💧',
             settings: { 
                 glowSize: 35, intensity: 3.2, flickerAmount: 0.02, 
@@ -50,7 +50,7 @@ window.SaberEngine = (function() {
             }
         },
         'electric': {
-            name: 'Electric',
+            name: 'Elektrik',
             icon: '⚡',
             settings: { 
                 glowSize: 28, intensity: 3, flickerAmount: 0.08, 
@@ -60,7 +60,7 @@ window.SaberEngine = (function() {
             }
         },
         'fire': {
-            name: 'Fire',
+            name: 'Ateş',
             icon: '🔥',
             settings: { 
                 glowSize: 38, intensity: 3.2, flickerAmount: 0.08, 
@@ -70,7 +70,7 @@ window.SaberEngine = (function() {
             }
         },
         'sparks': {
-            name: 'Sparks',
+            name: 'Kıvılcım',
             icon: '💫',
             settings: { 
                 glowSize: 22, intensity: 3.5, flickerAmount: 0.1, 
@@ -80,7 +80,7 @@ window.SaberEngine = (function() {
             }
         },
         'energize': {
-            name: 'Energize',
+            name: 'Enerji',
             icon: '🎯',
             settings: { 
                 glowSize: 35, intensity: 3, flickerAmount: 0.05, 
@@ -90,7 +90,7 @@ window.SaberEngine = (function() {
             }
         },
         'sine': {
-            name: 'Sine Wave',
+            name: 'Sinüs Dalgası',
             icon: '🌊',
             settings: { 
                 glowSize: 28, intensity: 2.8, flickerAmount: 0.03, 
@@ -100,7 +100,7 @@ window.SaberEngine = (function() {
             }
         },
         'vortex': {
-            name: 'Vortex',
+            name: 'Girdap',
             icon: '🌪️',
             settings: { 
                 glowSize: 32, intensity: 3.2, flickerAmount: 0.05, 
@@ -110,7 +110,7 @@ window.SaberEngine = (function() {
             }
         },
         'liquid': {
-            name: 'Liquid',
+            name: 'Akışkan',
             icon: '💧',
             settings: { 
                 glowSize: 40, intensity: 2.5, flickerAmount: 0.01, 
@@ -120,7 +120,7 @@ window.SaberEngine = (function() {
             }
         },
         'lightning': {
-            name: 'Lightning',
+            name: 'Şimşek',
             icon: '⚡',
             settings: { 
                 glowSize: 25, intensity: 3.8, flickerAmount: 0.15, 
@@ -130,7 +130,7 @@ window.SaberEngine = (function() {
             }
         },
         'rainbow': {
-            name: 'Rainbow',
+            name: 'Gökkuşağı',
             icon: '🌈',
             settings: { 
                 glowSize: 35, intensity: 3, flickerAmount: 0.03, 
@@ -416,7 +416,12 @@ window.SaberEngine = (function() {
     let _isExportFilterActive = false;
 
     function _isObjBehindMask(obj) {
-        return !!(obj && obj.el && obj.el.dataset && obj.el.dataset.behindMask === 'true');
+        if (!obj) return false;
+        let domEl = obj.el || (obj.pathRef && obj.pathRef.el) || null;
+        if (!domEl && obj.pathId && typeof document !== 'undefined') {
+            domEl = document.querySelector(`.editable-draw[data-path-id="${obj.pathId}"]`);
+        }
+        return !!(domEl && domEl.dataset && domEl.dataset.behindMask === 'true');
     }
 
     function _setSaberItemVisible(item, vis) {
@@ -2034,6 +2039,7 @@ window.SaberEngine = (function() {
         defaults: defaults,
         getApp: () => app,
         getSabers: () => sabers,
+        getAllItems: _collectAllSaberItems,
         setSaberTransform: setSaberTransform,
         setSaberVisibility: setSaberVisibility,
         setTextSaberVisibility: setTextSaberVisibility,
@@ -2379,11 +2385,12 @@ window.applySaberToPath = function(pathIndex, saberOptions) {
     // Path tipine göre noktalar
     let points = [];
     if (path.type === 'free' || path.type === 'polygon') {
+        const isClosedPoly = path.closed !== false;
         if (path.type === 'polygon' && window.BezierCurves && typeof window.BezierCurves.samplePathWithCurves === 'function' && path.points) {
-            points = window.BezierCurves.samplePathWithCurves(path.points, true);
+            points = window.BezierCurves.samplePathWithCurves(path.points, isClosedPoly);
         } else {
             points = path.points ? path.points.slice() : [];
-            if (path.type === 'polygon' && points.length > 2) {
+            if (path.type === 'polygon' && isClosedPoly && points.length > 2) {
                 const first = points[0];
                 const last = points[points.length - 1];
                 if (Math.hypot(first.x - last.x, first.y - last.y) > 2) {
@@ -2466,6 +2473,8 @@ window.applySaberToPath = function(pathIndex, saberOptions) {
     if (saberObj) {
         saberObj.pathId = path.id || path.pathId || ('path_' + pathIndex);
         saberObj.pathIndex = pathIndex;
+        saberObj.el = path.el || null;
+        saberObj.pathRef = path;
         path.saberRef = saberObj;
         path.hasSaber = true;
         path.saber = true;

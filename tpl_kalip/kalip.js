@@ -54,11 +54,14 @@ function renderKTemplate(id){
     document.querySelectorAll('.template-btn').forEach(b => b.classList.remove('active'));
     
     if(typeof elLogo !== 'undefined' && elLogo && elLogo.src && elLogo.src !== window.location.href) {
+        elLogo.style.display = 'block';
         elLogo.style.visibility = 'visible'; 
-        elLogo.style.top = 'auto'; 
-        elLogo.style.left = 'auto'; 
-        elLogo.style.bottom = '50px'; 
-        elLogo.style.right = '50px';
+        if (elLogo.dataset.userDragged !== '1') {
+            elLogo.style.top = 'auto'; 
+            elLogo.style.left = 'auto'; 
+            elLogo.style.bottom = '50px'; 
+            elLogo.style.right = '50px';
+        }
     }
     
     if(typeof photoLayer !== 'undefined' && photoLayer) photoLayer.style.display = 'none';
@@ -110,88 +113,105 @@ function renderKTemplate(id){
     const canvasSize = typeof getCanvasSize === 'function' ? getCanvasSize() : { w: 1080, h: 1080 };
     const fullW = canvasSize.w;
     const fullH = canvasSize.h;
-    const scaleMin = v => v * (Math.min(fullW, fullH) / 1080);
+    const scaleMin = v => (typeof window.canvaScaleFont === 'function') ? window.canvaScaleFont(v, fullW, fullH, 1080, 1080) : (v * (Math.min(fullW, fullH) / 1080));
+    const aspect = fullW / fullH;
+    const isPortrait = aspect < 0.85;
+    const isSquare = aspect >= 0.85 && aspect <= 1.15;
+    const isStacked = isPortrait || isSquare;
+    const kalipCleanLine = (raw) => String(raw || '').replace(/^\s*(?:[•\-\*]+|\d+\))\s*/, '').trim();
+    const kalipSpec = (idx, defLabel, defVal) => {
+        const line = kalipCleanLine(featsArr[idx]);
+        if (!line) return { label: defLabel, value: defVal, full: defVal ? `${defLabel}: ${defVal}` : defLabel };
+        if (line.includes(':')) {
+            const parts = line.split(':');
+            const lbl = parts[0].trim();
+            const val = parts.slice(1).join(':').trim();
+            return { label: lbl || defLabel, value: val || defVal, full: line };
+        }
+        const low = line.toLocaleLowerCase('tr-TR');
+        if (/(brüt|net|m²|m2)/.test(low)) return { label: defLabel || 'ALAN', value: line, full: line };
+        if (/(\d+\s*\+\s*\d+|\boda\b|salon)/.test(low)) return { label: 'ODA SAYISI', value: line, full: line };
+        if (/(sıfır|yaş|bina)/.test(low)) return { label: 'BİNA YAŞI', value: line, full: line };
+        if (/\bkat\b|katı/.test(low)) return { label: 'KAT DURUMU', value: line, full: line };
+        if (/(kombi|doğalgaz|ısıtma|yerden|klima)/.test(low)) return { label: 'ISITMA', value: line, full: line };
+        if (/(banyo|wc|ebeveyn)/.test(low)) return { label: 'BANYO', value: line, full: line };
+        if (/(arsa|bahçe|müstakil)/.test(low)) return { label: 'ARSA / ALAN', value: line, full: line };
+        if (defLabel) return { label: defLabel, value: line, full: line };
+        const words = line.split(/\s+/);
+        if (words.length >= 2) {
+            return { label: words.slice(0, 1).join(' ').toUpperCase(), value: words.slice(1).join(' '), full: line };
+        }
+        return { label: defLabel, value: line, full: line };
+    };
+    const kalipLine = (idx, fallback) => kalipCleanLine(featsArr[idx]) || fallback;
+    const escKalip = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
     // ============================================================
-    // 1. ŞABLON: Ovacık Gold Afiş (Örnek Görsel 1 - Çarpıcı İlan Kurgusu)
+    // 1. ŞABLON: İstanbul Gold Afiş (Örnek Görsel 1 - Çarpıcı İlan Kurgusu)
     // ============================================================
     if (id === 'canvaK1') {
-        const featPillsHtml = featsArr.slice(0, 5).map(f => `
-            <div style="background:rgba(255,255,255,0.1); border-left:5px solid #f59e0b; border-radius:8px; padding:${scaleMin(7)}px ${scaleMin(14)}px; display:flex; align-items:center; justify-content:space-between; margin-bottom:${scaleMin(7)}px; backdrop-filter:blur(5px); box-shadow:0 3px 10px rgba(0,0,0,0.3);">
-                <span class="editable-text" style="color:#ffffff; font-size:${scaleMin(18)}px; font-weight:800; letter-spacing:0.5px;">${f}</span>
-                <span style="background:#10b981; color:#fff; border-radius:50%; width:${scaleMin(24)}px; height:${scaleMin(24)}px; display:flex; align-items:center; justify-content:center; font-size:${scaleMin(13)}px; font-weight:900;">✓</span>
+        const featPillsHtml = featsArr.slice(0, isStacked ? 3 : 4).map(f => `
+            <div style="background:rgba(255,255,255,0.1); border-left:5px solid #f59e0b; border-radius:8px; padding:${scaleMin(6)}px ${scaleMin(14)}px; display:flex; align-items:center; justify-content:space-between; margin-bottom:${scaleMin(6)}px; backdrop-filter:blur(5px); box-shadow:0 3px 10px rgba(0,0,0,0.3);">
+                <span class="editable-text" style="color:#ffffff; font-size:${scaleMin(17)}px; font-weight:800; letter-spacing:0.5px;">${f}</span>
+                <span style="background:#10b981; color:#fff; border-radius:50%; width:${scaleMin(24)}px; height:${scaleMin(24)}px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:${scaleMin(13)}px; font-weight:900;">✓</span>
             </div>
         `).join('');
 
         canvaRenderLayer.innerHTML = `
-        <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:radial-gradient(circle at 30% 30%, #0c2352 0%, #020a1a 100%);font-family:'Montserrat',sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:${scaleMin(24)}px;">
+        <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:radial-gradient(circle at 30% 30%, #0c2352 0%, #020a1a 100%);font-family:'Montserrat',sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;gap:${scaleMin(12)}px;padding:${scaleMin(22)}px;">
             
-            <!-- Üst Gövde: Sol Metinler + Sağ Çoklu Fotoğraf -->
-            <div style="display:flex; width:100%; height:75%; gap:${scaleMin(18)}px;">
-                <!-- Sol Kolon -->
-                <div style="flex:1.15; display:flex; flex-direction:column; justify-content:space-between;">
+            <div style="display:flex; ${isStacked ? 'flex-direction:column;' : ''} width:100%; flex:1; min-height:0; gap:${scaleMin(isStacked ? 10 : 18)}px;">
+                <div style="flex:${isStacked ? '0 0 auto' : '0.88'}; display:flex; flex-direction:column; justify-content:space-between;">
                     <div>
-                        <div style="font-family:'Great Vibes',cursive; font-size:${scaleMin(64)}px; color:#ffffff; line-height:1; text-shadow:0 4px 15px rgba(0,0,0,0.9);"><span class="editable-text">Ayrıcalıklı Yaşam</span></div>
-                        <div style="background:linear-gradient(90deg, #f59e0b, #d97706); color:#000; padding:${scaleMin(5)}px ${scaleMin(16)}px; border-radius:20px; font-size:${scaleMin(15.5)}px; font-weight:900; display:inline-flex; align-items:center; gap:6px; margin-top:${scaleMin(4)}px; box-shadow:0 4px 12px rgba(245,158,11,0.4);">
+                        ${isStacked ? '' : `<div style="font-family:'Great Vibes',cursive; font-size:${scaleMin(56)}px; color:#ffffff; line-height:1; text-shadow:0 4px 15px rgba(0,0,0,0.9);"><span class="editable-text">Ayrıcalıklı Yaşam</span></div>`}
+                        <div style="background:linear-gradient(90deg, #f59e0b, #d97706); color:#000; padding:${scaleMin(5)}px ${scaleMin(16)}px; border-radius:20px; font-size:${scaleMin(16)}px; font-weight:900; display:inline-flex; align-items:center; gap:6px; margin-top:${scaleMin(4)}px; box-shadow:0 4px 12px rgba(245,158,11,0.4);">
                             <span>📍</span><span class="editable-text">${sub}</span>
                         </div>
-                        <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(64)}px; color:#fbbf24; line-height:0.95; margin-top:${scaleMin(10)}px; text-shadow:2px 2px 0 #fff, 4px 4px 0 #b45309, 0 10px 25px rgba(0,0,0,0.9); letter-spacing:-1px;">
+                        <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(isStacked ? 40 : 52)}px; color:#fbbf24; line-height:1.08; margin-top:${scaleMin(6)}px; text-shadow:2px 2px 0 #fff, 4px 4px 0 #b45309, 0 10px 25px rgba(0,0,0,0.9); letter-spacing:-0.5px;">
                             <span class="editable-text">${title}</span>
                         </div>
-                        <div style="font-family:'Dancing Script',cursive; font-size:${scaleMin(26)}px; color:#e0f2fe; margin-top:${scaleMin(6)}px; font-style:italic;">
-                            Panoramik Manzara, Ferah Teras ve Eşsiz Konfor!
-                        </div>
+                        ${isStacked ? '' : `<div style="font-family:'Dancing Script',cursive; font-size:${scaleMin(23)}px; color:#e0f2fe; margin-top:${scaleMin(8)}px; font-style:italic; line-height:1.25;"><span class="editable-text">Panoramik Manzara, Ferah Teras ve Eşsiz Konfor!</span></div>`}
                     </div>
 
-                    <!-- Özellik Maddeleri -->
-                    <div style="margin-top:${scaleMin(8)}px;">
+                    <div style="margin-top:${scaleMin(6)}px; ${isSquare ? 'display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;' : ''}">
                         ${featPillsHtml}
                     </div>
 
-                    <!-- Fiyat Kutusu -->
-                    <div style="background:linear-gradient(135deg, #020c24, #0f172a); border:3px solid #f59e0b; border-radius:14px; padding:${scaleMin(10)}px ${scaleMin(20)}px; display:inline-flex; align-items:center; gap:${scaleMin(12)}px; width:fit-content; box-shadow:0 8px 25px rgba(0,0,0,0.7);">
-                        <span style="font-size:${scaleMin(34)}px;">🏠</span>
-                        <span class="editable-text" style="font-size:${scaleMin(38)}px; font-weight:900; color:#fbbf24; letter-spacing:1px;">${price}</span>
-                        <span style="background:#f59e0b; color:#000; font-size:${scaleMin(13)}px; font-weight:900; padding:3px 8px; border-radius:4px;">FIRSAT</span>
+                    <div style="background:linear-gradient(135deg, #020c24, #0f172a); border:3px solid #f59e0b; border-radius:14px; padding:${scaleMin(7)}px ${scaleMin(16)}px; display:inline-flex; align-items:center; gap:${scaleMin(10)}px; width:fit-content; box-shadow:0 8px 25px rgba(0,0,0,0.7); margin-top:${scaleMin(4)}px;">
+                        <span style="font-size:${scaleMin(26)}px;">🏠</span>
+                        <span class="editable-text" style="font-size:${scaleMin(isStacked ? 30 : 34)}px; font-weight:900; color:#fbbf24; letter-spacing:1px; white-space:nowrap;">${price}</span>
+                        <span class="editable-text" style="background:#f59e0b; color:#000; font-size:${scaleMin(13)}px; font-weight:900; padding:3px 8px; border-radius:4px;">FIRSAT</span>
                     </div>
                 </div>
 
-                <!-- Sağ Kolon: Çoklu Fotoğraf Vitrini -->
-                <div style="flex:0.85; position:relative; display:flex; gap:${scaleMin(8)}px;">
-                    <!-- Sol Ana Foto -->
-                    <div class="photo-panel" style="flex:1.2; height:100%; border:3.5px solid #f59e0b; border-radius:14px; box-shadow:0 10px 30px rgba(0,0,0,0.6); ${getSlotBg(0)};"></div>
-                    <!-- Sağ İki Küçük Foto -->
+                <div style="flex:${isStacked ? '1' : '1.25'}; min-height:0; position:relative; display:flex; gap:${scaleMin(8)}px;">
+                    <div style="flex:1.25; height:100%; position:relative;">
+                        <div class="photo-panel" style="width:100%; height:100%; border:3.5px solid #f59e0b; border-radius:14px; box-shadow:0 10px 30px rgba(0,0,0,0.6); box-sizing:border-box; ${getSlotBg(0)};"></div>
+                        <div style="position:absolute; bottom:${scaleMin(10)}px; left:50%; transform:translateX(-50%); background:linear-gradient(135deg, #f59e0b 0%, #fbbf24 50%, #d97706 100%); color:#000; padding:${scaleMin(5)}px ${scaleMin(14)}px; border-radius:30px; font-size:${scaleMin(14)}px; font-weight:900; border:2px solid #ffffff; box-shadow:0 6px 20px rgba(0,0,0,0.8); text-align:center; white-space:nowrap; max-width:90%; overflow:hidden; text-overflow:ellipsis; z-index:10;">
+                            <span class="editable-text">${badge}</span>
+                        </div>
+                    </div>
                     <div style="flex:0.8; display:flex; flex-direction:column; gap:${scaleMin(8)}px;">
                         <div class="photo-panel" style="flex:1; border:3px solid #f59e0b; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,0.5); ${getSlotBg(1)};"></div>
                         <div class="photo-panel" style="flex:1; border:3px solid #f59e0b; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,0.5); ${getSlotBg(2)};"></div>
                     </div>
-
-                    <!-- Ortadaki Altın Rozet -->
-                    <div style="position:absolute; bottom:${scaleMin(12)}px; left:50%; transform:translateX(-50%); background:linear-gradient(135deg, #f59e0b 0%, #fbbf24 50%, #d97706 100%); color:#000; padding:${scaleMin(8)}px ${scaleMin(18)}px; border-radius:30px; font-size:${scaleMin(14.5)}px; font-weight:900; border:2px solid #ffffff; box-shadow:0 6px 20px rgba(0,0,0,0.8); text-align:center; white-space:nowrap; z-index:10;">
-                        <span class="editable-text">${badge}</span>
-                    </div>
                 </div>
             </div>
 
-            <!-- Alt Gövde: 6'lı İkon Şeridi + Slogan & İletişim -->
-            <div style="height:22%; display:flex; flex-direction:column; justify-content:space-between;">
-                <!-- 6'lı İkon Şeridi -->
-                <div style="background:rgba(255,255,255,0.96); border-radius:12px; padding:${scaleMin(8)}px ${scaleMin(10)}px; display:grid; grid-template-columns:repeat(6, 1fr); gap:${scaleMin(6)}px; border:2.5px solid #f59e0b; box-shadow:0 6px 20px rgba(0,0,0,0.5);">
-                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(24)}px;">📍</div><div style="font-size:${scaleMin(14)}px; font-weight:900;">MERKEZİ</div><div style="font-size:${scaleMin(11.5)}px; color:#475569; font-weight:700;">SEÇKİN KONUM</div></div>
-                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(24)}px;">🛏️</div><div style="font-size:${scaleMin(14)}px; font-weight:900;">4+1 PLAN</div><div style="font-size:${scaleMin(11.5)}px; color:#475569; font-weight:700;">220 M² BRÜT</div></div>
-                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(24)}px;">🚿</div><div style="font-size:${scaleMin(14)}px; font-weight:900;">EBEVEYN</div><div style="font-size:${scaleMin(11.5)}px; color:#475569; font-weight:700;">JAKUZİLİ</div></div>
-                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(24)}px;">🚗</div><div style="font-size:${scaleMin(14)}px; font-weight:900;">2 OTOPARK</div><div style="font-size:${scaleMin(11.5)}px; color:#475569; font-weight:700;">KAPALI & VALE</div></div>
-                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(24)}px;">📦</div><div style="font-size:${scaleMin(14)}px; font-weight:900;">ÖZEL KİLER</div><div style="font-size:${scaleMin(11.5)}px; color:#475569; font-weight:700;">DEPO ALANI</div></div>
-                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(24)}px;">🏢</div><div style="font-size:${scaleMin(14)}px; font-weight:900;">KAT MÜLK.</div><div style="font-size:${scaleMin(11.5)}px; color:#475569; font-weight:700;">HEMEN TESLİM</div></div>
+            <div style="flex-shrink:0; display:flex; flex-direction:column; gap:${scaleMin(8)}px;">
+                <div style="background:rgba(255,255,255,0.96); border-radius:12px; padding:${scaleMin(7)}px ${scaleMin(10)}px; display:grid; grid-template-columns:repeat(${isPortrait ? 3 : 6}, 1fr); gap:${scaleMin(6)}px; border:2.5px solid #f59e0b; box-shadow:0 6px 20px rgba(0,0,0,0.5); font-family:'Inter','Montserrat',sans-serif;">
+                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(19)}px;">📍</div><div style="font-size:${scaleMin(14)}px; font-weight:900;"><span class="editable-text">${escKalip(kalipSpec(0, 'KONUM', sub.split(/[•|,]/)[0].trim()).value || 'MERKEZİ')}</span></div><div style="font-size:${scaleMin(12)}px; color:#475569; font-weight:700;"><span class="editable-text">${escKalip(kalipSpec(0, 'KONUM', 'SEÇKİN').label)}</span></div></div>
+                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(19)}px;">📐</div><div style="font-size:${scaleMin(14)}px; font-weight:900;"><span class="editable-text">${escKalip(kalipSpec(1, 'BRÜT', '220 m²').value)}</span></div><div style="font-size:${scaleMin(12)}px; color:#475569; font-weight:700;"><span class="editable-text">${escKalip(kalipSpec(1, 'BRÜT', 'NET ALAN').label)}</span></div></div>
+                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(19)}px;">🛏️</div><div style="font-size:${scaleMin(14)}px; font-weight:900;"><span class="editable-text">${escKalip(kalipSpec(2, 'PLAN', '4+1 ODA').value)}</span></div><div style="font-size:${scaleMin(12)}px; color:#475569; font-weight:700;"><span class="editable-text">${escKalip(kalipSpec(2, 'PLAN', 'FERAH YAŞAM').label)}</span></div></div>
+                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(19)}px;">🌿</div><div style="font-size:${scaleMin(14)}px; font-weight:900;"><span class="editable-text">${escKalip(kalipSpec(3, 'ARSA', 'MÜSTAKİL').value)}</span></div><div style="font-size:${scaleMin(12)}px; color:#475569; font-weight:700;"><span class="editable-text">${escKalip(kalipSpec(3, 'ARSA', 'BAHÇELİ').label)}</span></div></div>
+                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(19)}px;">🚿</div><div style="font-size:${scaleMin(14)}px; font-weight:900;"><span class="editable-text">${escKalip(kalipSpec(4, 'BANYO', 'EBEVEYN').value)}</span></div><div style="font-size:${scaleMin(12)}px; color:#475569; font-weight:700;"><span class="editable-text">${escKalip(kalipSpec(4, 'BANYO', 'KONFOR').label)}</span></div></div>
+                    <div style="text-align:center; color:#0f172a;"><div style="font-size:${scaleMin(19)}px;">🏢</div><div style="font-size:${scaleMin(14)}px; font-weight:900;"><span class="editable-text">KAT MÜLK.</span></div><div style="font-size:${scaleMin(12)}px; color:#475569; font-weight:700;"><span class="editable-text">HEMEN TESLİM</span></div></div>
                 </div>
 
-                <!-- Slogan & İletişim -->
-                <div style="display:flex; justify-content:space-between; align-items:center; padding:0 ${scaleMin(6)}px;">
-                    <div style="font-size:${scaleMin(15.5)}px; color:#fef08a; font-style:italic; font-weight:600;">
-                        Hayallerinizdeki lüks yaşama bugün adım atın... Kaçırılmayacak fırsat portföy! 🔑
-                    </div>
-                    <div style="font-size:${scaleMin(17)}px; font-weight:900; color:#ffffff; background:rgba(0,0,0,0.65); padding:${scaleMin(6)}px ${scaleMin(16)}px; border-radius:25px; border:1.5px solid #f59e0b;">
-                        <span class="editable-text">${contact}</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:0 ${scaleMin(6)}px;">
+                    ${isStacked ? '' : `<div style="font-family:'Inter','Montserrat',sans-serif; font-size:${scaleMin(15)}px; color:#fef08a; font-style:italic; font-weight:600;"><span class="editable-text">${escKalip(badge)}</span></div>`}
+                    <div style="font-family:'Inter','Montserrat',sans-serif; font-size:${scaleMin(17)}px; font-weight:900; color:#ffffff; background:rgba(0,0,0,0.65); padding:${scaleMin(6)}px ${scaleMin(16)}px; border-radius:25px; border:1.5px solid #f59e0b; ${isStacked ? 'margin:0 auto;' : ''}">
+                        <span class="editable-text" style="white-space:nowrap;">${contact}</span>
                     </div>
                 </div>
             </div>
@@ -205,105 +225,103 @@ function renderKTemplate(id){
         canvaRenderLayer.innerHTML = `
         <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#faf7f2;font-family:'Montserrat',sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;">
             
-            <!-- Üst & Orta İçerik -->
-            <div style="display:flex; flex:1; padding:${scaleMin(26)}px; gap:${scaleMin(22)}px; overflow:hidden;">
+            <div style="display:flex; ${isStacked ? 'flex-direction:column-reverse;' : ''} flex:1; min-height:0; padding:${scaleMin(24)}px ${scaleMin(26)}px; gap:${scaleMin(20)}px; overflow:hidden;">
                 
-                <!-- Sol Kolon: İnfografik Emlak Maddeleri -->
-                <div style="flex:1.2; display:flex; flex-direction:column; justify-content:space-between;">
+                <div style="flex:${isStacked ? '0 0 auto' : '0.92'}; display:flex; flex-direction:column; justify-content:space-between; gap:${scaleMin(12)}px;">
                     <div>
-                        <div style="color:#78350f; font-size:${scaleMin(15)}px; font-weight:900; letter-spacing:2px; text-transform:uppercase;">
-                            🔥 EN DOĞRU ZAMANDA EN GÜVENLİ YATIRIM FIRSATI!
+                        <div style="color:#78350f; font-size:${scaleMin(15.5)}px; font-weight:900; letter-spacing:2.5px; text-transform:uppercase;">
+                            <span class="editable-text">${escKalip(badge)}</span>
                         </div>
-                        <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(42)}px; color:#4a1525; line-height:1.05; margin:${scaleMin(6)}px 0;">
-                            <span class="editable-text">PRESTİJLİ VE AYRICALIKLI YAŞAM ZİRVESİ</span>
+                        <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(isStacked ? 36 : 50)}px; color:#4a1525; line-height:1.05; margin:${scaleMin(6)}px 0;">
+                            <span class="editable-text">${title}</span>
                         </div>
-                        <div style="color:#44403c; font-size:${scaleMin(15.5)}px; line-height:1.4; margin-bottom:${scaleMin(10)}px; font-weight:600;">
-                            <span class="editable-text">Değeri her gün katlanan seçkin lokasyonda, A+ malzeme kalitesi ve kusursuz konfor mimarisi!</span>
+                        <div style="color:#44403c; font-size:${scaleMin(18)}px; line-height:1.35; font-weight:700;">
+                            📍 <span class="editable-text">${sub}</span>
                         </div>
+                        <div style="width:${scaleMin(78)}px; height:3px; background:#4a1525; margin-top:${scaleMin(12)}px; border-radius:2px;"></div>
                     </div>
 
-                    <!-- 4 İnfografik Özellik Kapsülü -->
-                    <div style="display:flex; flex-direction:column; gap:${scaleMin(10)}px;">
-                        <div style="display:flex; align-items:center; gap:${scaleMin(12)}px;">
-                            <div style="width:${scaleMin(46)}px; height:${scaleMin(46)}px; border-radius:50%; background:#4a1525; color:#fff; display:flex; align-items:center; justify-content:center; font-size:${scaleMin(22)}px; flex-shrink:0; box-shadow:0 4px 10px rgba(74,21,37,0.3);">🛡️</div>
-                            <div>
-                                <div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#4a1525;">DEPREME TAM GÜVENLİ C35 RADYE TEMEL</div>
-                                <div style="font-size:${scaleMin(13)}px; color:#57534e; font-weight:600;">Zemin etüdü onaylı, yüksek mukavemetli çelik donatılı statik proje.</div>
+                    <div style="${isSquare ? 'display:grid; grid-template-columns:1fr 1fr; gap:10px 14px;' : 'display:flex; flex-direction:column; gap:' + scaleMin(12) + 'px;'}">
+                        <div style="display:flex; align-items:center; gap:${scaleMin(12)}px; background:rgba(74,21,37,0.035); border:1px solid rgba(74,21,37,0.1); border-radius:10px; padding:${scaleMin(8)}px ${scaleMin(12)}px;">
+                            <div style="width:${scaleMin(44)}px; height:${scaleMin(44)}px; border-radius:50%; background:#4a1525; color:#fff; display:flex; align-items:center; justify-content:center; font-size:${scaleMin(20)}px; flex-shrink:0; box-shadow:0 4px 10px rgba(74,21,37,0.28);">📐</div>
+                            <div style="min-width:0;">
+                                <div style="font-size:${scaleMin(17)}px; font-weight:900; color:#4a1525;"><span class="editable-text">${escKalip(kalipLine(0, 'DEPREME TAM GÜVENLİ C35 RADYE TEMEL'))}</span></div>
+                                ${isSquare ? '' : `<div style="font-size:${scaleMin(14.5)}px; color:#57534e; font-weight:600; margin-top:2px;"><span class="editable-text">${escKalip(kalipLine(1, 'Onaylı statik proje ve yüksek yapı standartları.'))}</span></div>`}
                             </div>
                         </div>
 
-                        <div style="display:flex; align-items:center; gap:${scaleMin(12)}px;">
-                            <div style="width:${scaleMin(46)}px; height:${scaleMin(46)}px; border-radius:50%; background:#4a1525; color:#fff; display:flex; align-items:center; justify-content:center; font-size:${scaleMin(22)}px; flex-shrink:0; box-shadow:0 4px 10px rgba(74,21,37,0.3);">🌡️</div>
-                            <div>
-                                <div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#4a1525;">1. SINIF YERDEN ISITMA & ISI YALITIMI</div>
-                                <div style="font-size:${scaleMin(13)}px; color:#57534e; font-weight:600;">Taş yünü dış mantolama, konfor cam ve minimum enerji gideri.</div>
+                        <div style="display:flex; align-items:center; gap:${scaleMin(12)}px; background:rgba(74,21,37,0.035); border:1px solid rgba(74,21,37,0.1); border-radius:10px; padding:${scaleMin(8)}px ${scaleMin(12)}px;">
+                            <div style="width:${scaleMin(44)}px; height:${scaleMin(44)}px; border-radius:50%; background:#4a1525; color:#fff; display:flex; align-items:center; justify-content:center; font-size:${scaleMin(20)}px; flex-shrink:0; box-shadow:0 4px 10px rgba(74,21,37,0.28);">🛏️</div>
+                            <div style="min-width:0;">
+                                <div style="font-size:${scaleMin(17)}px; font-weight:900; color:#4a1525;"><span class="editable-text">${escKalip(kalipLine(2, '1. SINIF YERDEN ISITMA & ISI YALITIMI'))}</span></div>
+                                ${isSquare ? '' : `<div style="font-size:${scaleMin(14.5)}px; color:#57534e; font-weight:600; margin-top:2px;"><span class="editable-text">Ferah iç planlama ve yüksek konfor mimarisi.</span></div>`}
                             </div>
                         </div>
 
-                        <div style="display:flex; align-items:center; gap:${scaleMin(12)}px;">
-                            <div style="width:${scaleMin(46)}px; height:${scaleMin(46)}px; border-radius:50%; background:#4a1525; color:#fff; display:flex; align-items:center; justify-content:center; font-size:${scaleMin(22)}px; flex-shrink:0; box-shadow:0 4px 10px rgba(74,21,37,0.3);">📹</div>
-                            <div>
-                                <div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#4a1525;">7/24 FİZİKİ GÜVENLİK & AKILLI EV</div>
-                                <div style="font-size:${scaleMin(13)}px; color:#57534e; font-weight:600;">Yüz tanıma, akıllı cep otomasyonu, görüntülü diafon ve kamera.</div>
+                        <div style="display:flex; align-items:center; gap:${scaleMin(12)}px; background:rgba(74,21,37,0.035); border:1px solid rgba(74,21,37,0.1); border-radius:10px; padding:${scaleMin(8)}px ${scaleMin(12)}px;">
+                            <div style="width:${scaleMin(44)}px; height:${scaleMin(44)}px; border-radius:50%; background:#4a1525; color:#fff; display:flex; align-items:center; justify-content:center; font-size:${scaleMin(20)}px; flex-shrink:0; box-shadow:0 4px 10px rgba(74,21,37,0.28);">🏡</div>
+                            <div style="min-width:0;">
+                                <div style="font-size:${scaleMin(17)}px; font-weight:900; color:#4a1525;"><span class="editable-text">${escKalip(kalipLine(3, '7/24 GÜVENLİK & AKILLI EV'))}</span></div>
+                                ${isSquare ? '' : `<div style="font-size:${scaleMin(14.5)}px; color:#57534e; font-weight:600; margin-top:2px;"><span class="editable-text">Prestijli lokasyon ve yüksek yaşam kalitesi.</span></div>`}
                             </div>
                         </div>
 
-                        <div style="display:flex; align-items:center; gap:${scaleMin(12)}px;">
-                            <div style="width:${scaleMin(46)}px; height:${scaleMin(46)}px; border-radius:50%; background:#4a1525; color:#fff; display:flex; align-items:center; justify-content:center; font-size:${scaleMin(22)}px; flex-shrink:0; box-shadow:0 4px 10px rgba(74,21,37,0.3);">📑</div>
-                            <div>
-                                <div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#4a1525;">KAT MÜLKİYETLİ & YÜKSEK KREDİYE UYGUN</div>
-                                <div style="font-size:${scaleMin(13)}px; color:#57534e; font-weight:600;">Eksiksiz iskan belgesi, sorunsuz tek tapu ve yüksek kredi limiti.</div>
+                        <div style="display:flex; align-items:center; gap:${scaleMin(12)}px; background:rgba(74,21,37,0.035); border:1px solid rgba(74,21,37,0.1); border-radius:10px; padding:${scaleMin(8)}px ${scaleMin(12)}px;">
+                            <div style="width:${scaleMin(44)}px; height:${scaleMin(44)}px; border-radius:50%; background:#4a1525; color:#fff; display:flex; align-items:center; justify-content:center; font-size:${scaleMin(20)}px; flex-shrink:0; box-shadow:0 4px 10px rgba(74,21,37,0.28);">📑</div>
+                            <div style="min-width:0;">
+                                <div style="font-size:${scaleMin(17)}px; font-weight:900; color:#4a1525;"><span class="editable-text">${escKalip(kalipLine(4, 'KAT MÜLKİYETLİ & KREDİYE UYGUN'))}</span></div>
+                                ${isSquare ? '' : `<div style="font-size:${scaleMin(14.5)}px; color:#57534e; font-weight:600; margin-top:2px;"><span class="editable-text">Eksiksiz iskan belgesi ve sorunsuz tapu devri.</span></div>`}
                             </div>
                         </div>
                     </div>
 
-                    <!-- Fark & Değerlendirme Kutusu -->
-                    <div style="background:rgba(74,21,37,0.05); border:2px solid #4a1525; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(14)}px; margin-top:${scaleMin(8)}px;">
-                        <div style="font-size:${scaleMin(14)}px; font-weight:900; color:#4a1525;">💡 BU MÜLKÜN EMSALLERİNDEN FARKI:</div>
-                        <div style="font-size:${scaleMin(12.5)}px; color:#292524; font-weight:600; line-height:1.35; margin-top:2px;">Bölgedeki emsallerine göre %25 daha geniş net metrekare, özel iç mimari ve en hızlı prim yapan cadde konumu.</div>
-                    </div>
-
-                    <!-- Alıntı / Broker Mesajı -->
-                    <div style="border-left:4px solid #78350f; padding-left:${scaleMin(12)}px; margin-top:${scaleMin(8)}px;">
-                        <div style="font-size:${scaleMin(13.5)}px; font-style:italic; color:#78350f; font-weight:800; line-height:1.35;">
-                            “ Gayrimenkul sadece bir ev değil; ailenizin geleceğini inşa eden en karlı finansal kaledir. ”
+                    ${isStacked ? `
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; background:rgba(74,21,37,0.06); border:1.5px solid rgba(74,21,37,0.22); border-radius:12px; padding:${scaleMin(10)}px ${scaleMin(16)}px;">
+                        <div style="background:#4a1525; color:#fff; font-size:${scaleMin(30)}px; font-weight:900; padding:${scaleMin(7)}px ${scaleMin(20)}px; border-radius:30px; box-shadow:0 6px 18px rgba(74,21,37,0.3);">
+                            <span class="editable-text" style="white-space:nowrap;">${price}</span>
+                        </div>
+                        <div style="font-size:${scaleMin(17)}px; font-weight:900; color:#4a1525;">
+                            <span class="editable-text" style="white-space:nowrap;">${contact}</span>
                         </div>
                     </div>
+                    ` : `
+                    <div style="background:rgba(74,21,37,0.06); border:2px solid #4a1525; border-radius:12px; padding:${scaleMin(12)}px ${scaleMin(16)}px;">
+                        <div style="font-size:${scaleMin(15)}px; font-weight:900; color:#4a1525;">💡 <span class="editable-text">BU MÜLKÜN EMSALLERİNDEN FARKI:</span></div>
+                        <div style="font-size:${scaleMin(14)}px; color:#292524; font-weight:600; line-height:1.4; margin-top:4px;"><span class="editable-text">Bölgedeki emsallerine göre %25 daha geniş net metrekare, özel iç mimari ve en hızlı prim yapan cadde konumu.</span></div>
+                    </div>
+                    `}
                 </div>
 
-                <!-- Sağ Kolon: Vurgulu Mülk Fotoğrafı -->
-                <div style="flex:0.8; display:flex; flex-direction:column; justify-content:space-between; align-items:center; position:relative;">
-                    <!-- Fotoğraf Çerçevesi -->
-                    <div class="photo-panel" style="width:100%; height:72%; border-radius:20px; border:4px solid #ffffff; box-shadow:0 15px 35px rgba(0,0,0,0.18); ${bgPos}; position:relative;">
-                        <!-- Üst Sağ Rozet -->
-                        <div style="position:absolute; top:${scaleMin(14)}px; right:${scaleMin(14)}px; background:#4a1525; color:#fff; border-radius:12px; padding:${scaleMin(8)}px ${scaleMin(16)}px; text-align:center; box-shadow:0 6px 15px rgba(74,21,37,0.4);">
-                            <div style="font-size:${scaleMin(14)}px; font-weight:900;">ÖZEL MİMARİ</div>
-                            <div style="font-size:${scaleMin(11)}px; color:#fde047; font-weight:700;">PANORAMİK CEPHE</div>
+                <div style="flex:${isStacked ? '1; min-height:' + (isSquare ? '44%' : '48%') + ';' : '1.22'}; display:flex; flex-direction:column; justify-content:space-between; align-items:center; position:relative;">
+                    <div class="photo-panel" style="width:100%; ${isStacked ? 'flex:1; height:100%;' : 'flex:1;'} border-radius:20px; border:4px solid #ffffff; box-shadow:0 15px 35px rgba(0,0,0,0.18); ${bgPos}; position:relative;">
+                        <div style="position:absolute; bottom:${scaleMin(14)}px; left:${scaleMin(14)}px; background:rgba(74,21,37,0.92); color:#fff; border-radius:12px; padding:${scaleMin(8)}px ${scaleMin(16)}px; text-align:left; box-shadow:0 6px 15px rgba(74,21,37,0.4); border:1px solid rgba(253,224,71,0.35);">
+                            <div style="font-size:${scaleMin(14)}px; font-weight:900;"><span class="editable-text">ÖZEL MİMARİ</span></div>
+                            <div style="font-size:${scaleMin(12)}px; color:#fde047; font-weight:700;"><span class="editable-text">PANORAMİK CEPHE</span></div>
                         </div>
                     </div>
 
-                    <!-- Fiyat ve İletişim Kartı -->
-                    <div style="width:100%; text-align:center; margin-top:${scaleMin(10)}px;">
-                        <div style="background:#4a1525; color:#fff; font-size:${scaleMin(34)}px; font-weight:900; padding:${scaleMin(10)}px ${scaleMin(24)}px; border-radius:35px; display:inline-block; box-shadow:0 8px 25px rgba(74,21,37,0.35);">
-                            <span class="editable-text">${price}</span>
+                    ${isStacked ? '' : `
+                    <div style="width:100%; display:flex; justify-content:space-between; align-items:center; margin-top:${scaleMin(10)}px; gap:10px;">
+                        <div style="background:#4a1525; color:#fff; font-size:${scaleMin(30)}px; font-weight:900; padding:${scaleMin(7)}px ${scaleMin(20)}px; border-radius:35px; display:inline-block; box-shadow:0 8px 25px rgba(74,21,37,0.35);">
+                            <span class="editable-text" style="white-space:nowrap;">${price}</span>
                         </div>
-                        <div style="font-size:${scaleMin(16)}px; font-weight:900; color:#4a1525; margin-top:${scaleMin(8)}px;">
-                            <span class="editable-text">${contact}</span>
+                        <div style="font-size:${scaleMin(16)}px; font-weight:900; color:#4a1525;">
+                            <span class="editable-text" style="white-space:nowrap;">${contact}</span>
                         </div>
                     </div>
+                    `}
                 </div>
             </div>
 
-            <!-- Alt Bant: 4 Güvence Sütunu + İmza -->
-            <div style="background:#3b111f; color:#ffffff; padding:${scaleMin(12)}px ${scaleMin(24)}px;">
-                <div style="display:flex; justify-content:space-around; font-size:${scaleMin(14.5)}px; font-weight:900; border-bottom:1px solid rgba(255,255,255,0.25); padding-bottom:${scaleMin(8)}px;">
-                    <div>🛡️ TAM İSKANLI</div>
-                    <div>🌿 DOĞA & ŞEHİR MANZARALI</div>
-                    <div>📈 YÜKSEK PRİM POTANSİYELİ</div>
-                    <div>🚗 NUMARALI KAPALI OTOPARK</div>
+            <div style="background:#3b111f; color:#ffffff; padding:${scaleMin(10)}px ${scaleMin(22)}px;">
+                <div style="display:${isPortrait ? 'grid; grid-template-columns:1fr 1fr; gap:6px;' : 'flex; justify-content:space-around;'} font-size:${scaleMin(14.5)}px; font-weight:900; border-bottom:1px solid rgba(255,255,255,0.25); padding-bottom:${scaleMin(8)}px;">
+                    <div>🛡️ <span class="editable-text">TAM İSKANLI</span></div>
+                    <div>🌿 <span class="editable-text">DOĞA &amp; ŞEHİR MANZARALI</span></div>
+                    <div>📈 <span class="editable-text">YÜKSEK PRİM POTANSİYELİ</span></div>
+                    <div>🚗 <span class="editable-text">NUMARALI KAPALI OTOPARK</span></div>
                 </div>
                 <div style="text-align:center; font-size:${scaleMin(13.5)}px; color:#fef08a; font-style:italic; margin-top:${scaleMin(6)}px; font-weight:600;">
-                    — Değer Katan Gayrimenkuller, Güven Veren Profesyonel Hizmet —
+                    <span class="editable-text">— Değer Katan Gayrimenkuller, Güven Veren Profesyonel Hizmet —</span>
                 </div>
             </div>
         </div>`;
@@ -314,50 +332,64 @@ function renderKTemplate(id){
     // ============================================================
     else if (id === 'canvaK3') {
         canvaRenderLayer.innerHTML = `
-        <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#faf8f5;font-family:'Playfair Display',serif;display:flex;box-sizing:border-box;">
+        <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#faf8f5;font-family:'Playfair Display',serif;display:flex;${isPortrait ? 'flex-direction:column;' : ''}box-sizing:border-box;">
             
-            <!-- Sol %52: Boydan Boya Fotoğraf + Altın Çerçeve -->
-            <div style="flex:1.1; position:relative; overflow:hidden;">
+            <div style="flex:${isPortrait ? '0 0 45%' : '1.08'}; position:relative; overflow:hidden;">
                 <div class="photo-panel" style="width:100%; height:100%; ${bgPos};"></div>
-                <!-- İnce İç Çerçeve -->
-                <div style="position:absolute; inset:${scaleMin(18)}px; border:1.5px solid rgba(212,175,55,0.8); pointer-events:none; z-index:2;"></div>
-                <div style="position:absolute; top:${scaleMin(32)}px; left:${scaleMin(32)}px; background:rgba(0,0,0,0.7); color:#d4af37; padding:${scaleMin(6)}px ${scaleMin(16)}px; font-family:'Montserrat',sans-serif; font-size:${scaleMin(13)}px; font-weight:800; letter-spacing:2px; border-radius:4px;">
-                    VIP PORTFÖY • ÖZEL DOSYA
+                <div style="position:absolute; inset:${scaleMin(18)}px; border:1.5px solid rgba(212,175,55,0.85); pointer-events:none; z-index:2;"></div>
+                <div style="position:absolute; top:${scaleMin(32)}px; left:${scaleMin(32)}px; background:rgba(15,23,42,0.84); color:#facc15; padding:${scaleMin(7)}px ${scaleMin(18)}px; font-family:'Montserrat',sans-serif; font-size:${scaleMin(14)}px; font-weight:800; letter-spacing:2px; border:1px solid rgba(212,175,55,0.55); border-radius:4px; z-index:10;">
+                    <span class="editable-text">VIP PORTFÖY • ÖZEL DOSYA</span>
                 </div>
             </div>
 
-            <!-- Sağ %48: Editoryal Tipografi Kartı -->
-            <div style="flex:0.9; padding:${scaleMin(40)}px ${scaleMin(32)}px; display:flex; flex-direction:column; justify-content:space-between; box-sizing:border-box; font-family:'Montserrat',sans-serif;">
+            <div style="flex:${isPortrait ? '1' : '0.92'}; padding:${scaleMin(isPortrait ? 24 : 44)}px ${scaleMin(isPortrait ? 28 : 42)}px; display:flex; flex-direction:column; justify-content:space-between; box-sizing:border-box; font-family:'Montserrat',sans-serif; background:linear-gradient(180deg, #fcfaf6 0%, #f5f0e6 100%); border-${isPortrait ? 'top' : 'left'}:1.5px solid #e7decb;">
                 <div>
-                    <div style="color:#854d0e; font-size:${scaleMin(14)}px; font-weight:900; letter-spacing:3px; text-transform:uppercase;">
-                        PORTFOLIO NO: #2026-VIP
+                    <div style="display:inline-block; background:rgba(212,175,55,0.16); border-left:3.5px solid #b45309; color:#854d0e; font-size:${scaleMin(14)}px; font-weight:900; letter-spacing:3px; text-transform:uppercase; padding:${scaleMin(5)}px ${scaleMin(12)}px; border-radius:0 6px 6px 0;">
+                        <span class="editable-text">${escKalip(badge)}</span>
                     </div>
-                    <div style="font-family:'Playfair Display',serif; font-size:${scaleMin(48)}px; color:#1e293b; line-height:1.05; margin-top:${scaleMin(10)}px; font-weight:900;">
-                        <span class="editable-text">VİLLA BELLA VISTA</span>
+                    <div style="font-family:'Playfair Display',serif; font-size:${scaleMin(isPortrait ? 48 : 58)}px; color:#0f172a; line-height:1.06; margin-top:${scaleMin(12)}px; font-weight:900; letter-spacing:-0.5px;">
+                        <span class="editable-text">${title}</span>
                     </div>
-                    <div style="color:#475569; font-size:${scaleMin(16)}px; margin-top:${scaleMin(8)}px; letter-spacing:1px; font-weight:600;">
-                        <span class="editable-text">Doğanın Koynunda, Sonsuzluk Havuzlu Müstakil Malikane</span>
+                    <div style="color:#475569; font-size:${scaleMin(isPortrait ? 18 : 20)}px; margin-top:${scaleMin(10)}px; letter-spacing:0.6px; font-weight:700;">
+                        📍 <span class="editable-text">${sub}</span>
                     </div>
-                    <div style="width:${scaleMin(80)}px; height:3px; background:#d4af37; margin:${scaleMin(16)}px 0;"></div>
-                    
-                    <!-- 2x3 Özellik Izgarası -->
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:${scaleMin(14)}px; margin-top:${scaleMin(14)}px;">
-                        <div style="border-bottom:1.5px solid #e2e8f0; padding-bottom:6px;"><span style="color:#64748b; font-size:${scaleMin(13)}px; font-weight:700;">ARSA PAYI:</span> <span style="font-weight:900; font-size:${scaleMin(16)}px; color:#0f172a;">850 m²</span></div>
-                        <div style="border-bottom:1.5px solid #e2e8f0; padding-bottom:6px;"><span style="color:#64748b; font-size:${scaleMin(13)}px; font-weight:700;">NET ALAN:</span> <span style="font-weight:900; font-size:${scaleMin(16)}px; color:#0f172a;">380 m²</span></div>
-                        <div style="border-bottom:1.5px solid #e2e8f0; padding-bottom:6px;"><span style="color:#64748b; font-size:${scaleMin(13)}px; font-weight:700;">PLAN:</span> <span style="font-weight:900; font-size:${scaleMin(16)}px; color:#0f172a;">5+2 Triplex</span></div>
-                        <div style="border-bottom:1.5px solid #e2e8f0; padding-bottom:6px;"><span style="color:#64748b; font-size:${scaleMin(13)}px; font-weight:700;">BANYO:</span> <span style="font-weight:900; font-size:${scaleMin(16)}px; color:#0f172a;">5 Ebeveyn</span></div>
-                        <div style="border-bottom:1.5px solid #e2e8f0; padding-bottom:6px;"><span style="color:#64748b; font-size:${scaleMin(13)}px; font-weight:700;">HAVUZ:</span> <span style="font-weight:900; font-size:${scaleMin(16)}px; color:#0f172a;">Isıtmalı</span></div>
-                        <div style="border-bottom:1.5px solid #e2e8f0; padding-bottom:6px;"><span style="color:#64748b; font-size:${scaleMin(13)}px; font-weight:700;">DURUM:</span> <span style="font-weight:900; font-size:${scaleMin(16)}px; color:#0f172a;">Sıfır Teslim</span></div>
+                    <div style="width:${scaleMin(96)}px; height:3.5px; background:linear-gradient(90deg, #b45309, #eab308); margin-top:${scaleMin(16)}px; border-radius:2px;"></div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:${scaleMin(isPortrait ? 10 : 14)}px; margin:${scaleMin(isPortrait ? 12 : 18)}px 0;">
+                    <div style="background:#ffffff; border:1px solid #e7e0d2; border-left:3.5px solid #ca8a04; border-radius:8px; padding:${scaleMin(10)}px ${scaleMin(14)}px; box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+                        <div style="color:#854d0e; font-size:${scaleMin(11.5)}px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase;"><span class="editable-text">${escKalip(kalipSpec(0, 'BRÜT ALAN', '320 m²').label)}</span></div>
+                        <div style="font-weight:900; font-size:${scaleMin(19)}px; color:#0f172a; margin-top:3px;"><span class="editable-text">${escKalip(kalipSpec(0, 'BRÜT ALAN', '320 m²').value)}</span></div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e7e0d2; border-left:3.5px solid #ca8a04; border-radius:8px; padding:${scaleMin(10)}px ${scaleMin(14)}px; box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+                        <div style="color:#854d0e; font-size:${scaleMin(11.5)}px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase;"><span class="editable-text">${escKalip(kalipSpec(1, 'ODA PLANI', '4+1').label)}</span></div>
+                        <div style="font-weight:900; font-size:${scaleMin(19)}px; color:#0f172a; margin-top:3px;"><span class="editable-text">${escKalip(kalipSpec(1, 'ODA PLANI', '4+1').value)}</span></div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e7e0d2; border-left:3.5px solid #ca8a04; border-radius:8px; padding:${scaleMin(10)}px ${scaleMin(14)}px; box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+                        <div style="color:#854d0e; font-size:${scaleMin(11.5)}px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase;"><span class="editable-text">${escKalip(kalipSpec(2, 'BİNA YAŞI', 'Sıfır').label)}</span></div>
+                        <div style="font-weight:900; font-size:${scaleMin(19)}px; color:#0f172a; margin-top:3px;"><span class="editable-text">${escKalip(kalipSpec(2, 'BİNA YAŞI', 'Sıfır').value)}</span></div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e7e0d2; border-left:3.5px solid #ca8a04; border-radius:8px; padding:${scaleMin(10)}px ${scaleMin(14)}px; box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+                        <div style="color:#854d0e; font-size:${scaleMin(11.5)}px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase;"><span class="editable-text">${escKalip(kalipSpec(3, 'KAT DURUMU', '5. Kat').label)}</span></div>
+                        <div style="font-weight:900; font-size:${scaleMin(19)}px; color:#0f172a; margin-top:3px;"><span class="editable-text">${escKalip(kalipSpec(3, 'KAT DURUMU', '5. Kat').value)}</span></div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e7e0d2; border-left:3.5px solid #ca8a04; border-radius:8px; padding:${scaleMin(10)}px ${scaleMin(14)}px; box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+                        <div style="color:#854d0e; font-size:${scaleMin(11.5)}px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase;"><span class="editable-text">${escKalip(kalipSpec(4, 'ISITMA', 'Kombi').label)}</span></div>
+                        <div style="font-weight:900; font-size:${scaleMin(19)}px; color:#0f172a; margin-top:3px;"><span class="editable-text">${escKalip(kalipSpec(4, 'ISITMA', 'Kombi').value)}</span></div>
+                    </div>
+                    <div style="background:#ffffff; border:1px solid #e7e0d2; border-left:3.5px solid #ca8a04; border-radius:8px; padding:${scaleMin(10)}px ${scaleMin(14)}px; box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+                        <div style="color:#854d0e; font-size:${scaleMin(11.5)}px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase;"><span class="editable-text">TAPU DURUMU</span></div>
+                        <div style="font-weight:900; font-size:${scaleMin(19)}px; color:#0f172a; margin-top:3px;"><span class="editable-text">Hemen Teslim</span></div>
                     </div>
                 </div>
 
-                <!-- Alt Bölüm: Fiyat & İletişim -->
                 <div>
-                    <div style="font-family:'Playfair Display',serif; font-size:${scaleMin(46)}px; color:#1e293b; font-weight:900;">
-                        <span class="editable-text">${price}</span>
+                    <div style="background:#0f172a; border-left:5px solid #eab308; border-radius:10px; padding:${scaleMin(14)}px ${scaleMin(22)}px; display:flex; align-items:center; justify-content:space-between; gap:${scaleMin(12)}px; box-shadow:0 10px 28px rgba(15,23,42,0.14);">
+                        <span class="editable-text" style="font-size:${scaleMin(13)}px; font-weight:800; color:#fde047; letter-spacing:2px; text-transform:uppercase;">SATIŞ BEDELİ</span>
+                        <span class="editable-text" style="font-family:'Playfair Display',serif; font-size:${scaleMin(isPortrait ? 40 : 46)}px; color:#ffffff; font-weight:900; white-space:nowrap;">${price}</span>
                     </div>
-                    <div style="margin-top:${scaleMin(10)}px; font-size:${scaleMin(16)}px; font-weight:800; color:#475569; border-top:1.5px solid #cbd5e1; padding-top:${scaleMin(10)}px;">
-                        <span class="editable-text">${contact}</span>
+                    <div style="margin-top:${scaleMin(14)}px; padding-top:${scaleMin(12)}px; padding-right:${scaleMin(160)}px; border-top:1.5px solid #d6cbb5; font-size:${scaleMin(18)}px; font-weight:800; color:#334155;">
+                        <span class="editable-text" style="white-space:nowrap;">${contact}</span>
                     </div>
                 </div>
             </div>
@@ -371,55 +403,50 @@ function renderKTemplate(id){
         canvaRenderLayer.innerHTML = `
         <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#ffffff;font-family:'Montserrat',sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:${scaleMin(20)}px;">
             
-            <!-- Üst Acil Satılık Şeridi -->
             <div style="background:linear-gradient(90deg, #dc2626, #991b1b); color:#ffffff; padding:${scaleMin(10)}px ${scaleMin(20)}px; border-radius:10px; display:flex; justify-content:space-between; align-items:center; box-shadow:0 4px 14px rgba(220,38,38,0.4);">
-                <span style="font-size:${scaleMin(17)}px; font-weight:900; letter-spacing:1px;">⚡ ACİL SATILIK • EMSALLERİNE GÖRE ÇOK UYGUN FİYAT</span>
-                <span style="font-size:${scaleMin(14)}px; font-weight:800; background:rgba(0,0,0,0.3); padding:3px 10px; border-radius:6px;">TEK YETKİLİ</span>
+                <span class="editable-text" style="font-size:${scaleMin(17)}px; font-weight:900; letter-spacing:1px;">${escKalip(badge)}</span>
+                <span class="editable-text" style="font-size:${scaleMin(14)}px; font-weight:800; background:rgba(0,0,0,0.3); padding:3px 10px; border-radius:6px;">TEK YETKİLİ</span>
             </div>
 
-            <!-- Başlık & Muhit -->
-            <div style="margin:${scaleMin(8)}px 0 0 0;">
-                <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(42)}px; color:#0f172a; line-height:1.05;">
-                    <span class="editable-text">3+1 ARA KAT MASRAFSIZ LÜKS DAİRE</span>
+            <div style="margin:${scaleMin(6)}px 0 0 0;">
+                <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(isPortrait ? 36 : 42)}px; color:#0f172a; line-height:1.05;">
+                    <span class="editable-text">${title}</span>
                 </div>
                 <div style="font-size:${scaleMin(17)}px; color:#475569; font-weight:800; margin-top:3px;">
-                    📍 <span class="editable-text">Metroya 2 Dakika • Okullar ve AVM Bölgesinde</span>
+                    📍 <span class="editable-text">${sub}</span>
                 </div>
             </div>
 
-            <!-- Orta Bölüm: 3 Fotoğraflı Grid -->
-            <div style="display:flex; gap:${scaleMin(10)}px; height:45%; margin:${scaleMin(8)}px 0;">
+            <div style="display:flex; gap:${scaleMin(10)}px; flex:1; min-height:${isPortrait ? '48%' : '50%'}; margin:${scaleMin(6)}px 0;">
                 <div class="photo-panel" style="flex:1.4; height:100%; border-radius:10px; border:2.5px solid #cbd5e1; ${getSlotBg(0)}; position:relative;">
-                    <div style="position:absolute; bottom:8px; left:8px; background:rgba(0,0,0,0.75); color:#fff; font-size:${scaleMin(12)}px; font-weight:900; padding:3px 8px; border-radius:4px; pointer-events:none;">ANA SALON</div>
+                    <div style="position:absolute; bottom:8px; left:8px; background:rgba(0,0,0,0.75); color:#fff; font-size:${scaleMin(13)}px; font-weight:900; padding:3px 8px; border-radius:4px; z-index:10;"><span class="editable-text">ANA GÖRSEL</span></div>
                 </div>
                 <div style="flex:0.8; display:flex; flex-direction:column; gap:${scaleMin(10)}px;">
                     <div class="photo-panel" style="flex:1; border-radius:10px; border:2.5px solid #cbd5e1; ${getSlotBg(1)}; position:relative;">
-                        <div style="position:absolute; bottom:8px; left:8px; background:rgba(0,0,0,0.75); color:#fff; font-size:${scaleMin(12)}px; font-weight:900; padding:3px 8px; border-radius:4px; pointer-events:none;">LAKE MUTFAK</div>
+                        <div style="position:absolute; bottom:8px; left:8px; background:rgba(0,0,0,0.75); color:#fff; font-size:${scaleMin(13)}px; font-weight:900; padding:3px 8px; border-radius:4px; z-index:10;"><span class="editable-text">DETAY 1</span></div>
                     </div>
                     <div class="photo-panel" style="flex:1; border-radius:10px; border:2.5px solid #cbd5e1; ${getSlotBg(2)}; position:relative;">
-                        <div style="position:absolute; bottom:8px; left:8px; background:rgba(0,0,0,0.75); color:#fff; font-size:${scaleMin(12)}px; font-weight:900; padding:3px 8px; border-radius:4px; pointer-events:none;">MANZARA</div>
+                        <div style="position:absolute; bottom:8px; left:8px; background:rgba(0,0,0,0.75); color:#fff; font-size:${scaleMin(13)}px; font-weight:900; padding:3px 8px; border-radius:4px; z-index:10;"><span class="editable-text">DETAY 2</span></div>
                     </div>
                 </div>
             </div>
 
-            <!-- 6'lı Veri Matrisi (Büyük Renkli Kutular) -->
-            <div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:${scaleMin(8)}px; height:14%;">
-                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;">KAT</div><div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#0f172a;">3. Ara Kat</div></div>
-                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;">NET M²</div><div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#0f172a;">155 m² Net</div></div>
-                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;">ODA</div><div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#0f172a;">3+1 Ferah</div></div>
-                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;">ISITMA</div><div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#0f172a;">Kombi</div></div>
-                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;">OTOPARK</div><div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#0f172a;">Kapalı Alan</div></div>
-                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;">DURUM</div><div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#16a34a;">Boş & Masrafsız</div></div>
+            <div style="display:grid; grid-template-columns:repeat(${isPortrait ? 3 : 6}, 1fr); gap:${scaleMin(8)}px; height:auto;">
+                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;"><span class="editable-text">${escKalip(kalipSpec(0, 'BRÜT', '175 m²').label)}</span></div><div style="font-size:${scaleMin(16)}px; font-weight:900; color:#0f172a;"><span class="editable-text">${escKalip(kalipSpec(0, 'BRÜT', '175 m²').value)}</span></div></div>
+                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;"><span class="editable-text">${escKalip(kalipSpec(1, 'NET', '155 m²').label)}</span></div><div style="font-size:${scaleMin(16)}px; font-weight:900; color:#0f172a;"><span class="editable-text">${escKalip(kalipSpec(1, 'NET', '155 m²').value)}</span></div></div>
+                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;"><span class="editable-text">${escKalip(kalipSpec(2, 'ARSA', '500 m²').label)}</span></div><div style="font-size:${scaleMin(16)}px; font-weight:900; color:#0f172a;"><span class="editable-text">${escKalip(kalipSpec(2, 'ARSA', '500 m²').value)}</span></div></div>
+                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;"><span class="editable-text">${escKalip(kalipSpec(3, 'ODA', '3+1').label)}</span></div><div style="font-size:${scaleMin(16)}px; font-weight:900; color:#0f172a;"><span class="editable-text">${escKalip(kalipSpec(3, 'ODA', '3+1').value)}</span></div></div>
+                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;"><span class="editable-text">${escKalip(kalipSpec(4, 'BANYO', '2 Banyo').label)}</span></div><div style="font-size:${scaleMin(16)}px; font-weight:900; color:#0f172a;"><span class="editable-text">${escKalip(kalipSpec(4, 'BANYO', '2 Banyo').value)}</span></div></div>
+                <div style="background:#f1f5f9; border-radius:8px; padding:${scaleMin(8)}px; text-align:center;"><div style="font-size:${scaleMin(12)}px; color:#64748b; font-weight:700;"><span class="editable-text">DURUM</span></div><div style="font-size:${scaleMin(16)}px; font-weight:900; color:#16a34a;"><span class="editable-text">Satışa Hazır</span></div></div>
             </div>
 
-            <!-- Alt Fiyat ve İletişim Şeridi -->
-            <div style="display:flex; justify-content:space-between; align-items:center; background:#0f172a; padding:${scaleMin(12)}px ${scaleMin(20)}px; border-radius:10px; margin-top:${scaleMin(8)}px;">
-                <div style="background:#facc15; color:#000; font-size:${scaleMin(36)}px; font-weight:900; padding:${scaleMin(6)}px ${scaleMin(20)}px; border-radius:8px; display:inline-flex; align-items:center; gap:8px;">
-                    <span>🏠</span><span class="editable-text">${price}</span>
+            <div style="display:flex; ${isPortrait ? 'flex-direction:column; gap:10px; align-items:stretch; text-align:center;' : 'justify-content:space-between; align-items:center;'} background:#0f172a; padding:${scaleMin(12)}px ${scaleMin(20)}px; border-radius:10px; margin-top:${scaleMin(6)}px;">
+                <div style="background:#facc15; color:#000; font-size:${scaleMin(isPortrait ? 30 : 36)}px; font-weight:900; padding:${scaleMin(6)}px ${scaleMin(18)}px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
+                    <span>🏠</span><span class="editable-text" style="white-space:nowrap;">${price}</span>
                 </div>
-                <div style="text-align:right;">
-                    <div style="color:#facc15; font-size:${scaleMin(13)}px; font-weight:800;">PAZARLIK PAYI VARDIR • HEMEN ARAYIN</div>
-                    <div style="color:#ffffff; font-size:${scaleMin(18)}px; font-weight:900;"><span class="editable-text">${contact}</span></div>
+                <div style="text-align:${isPortrait ? 'center' : 'right'};">
+                    <div style="color:#facc15; font-size:${scaleMin(13)}px; font-weight:800;"><span class="editable-text">PAZARLIK PAYI VARDIR • HEMEN ARAYIN</span></div>
+                    <div style="color:#ffffff; font-size:${scaleMin(18)}px; font-weight:900;"><span class="editable-text" style="white-space:nowrap;">${contact}</span></div>
                 </div>
             </div>
         </div>`;
@@ -431,46 +458,40 @@ function renderKTemplate(id){
     else if (id === 'canvaK5') {
         canvaRenderLayer.innerHTML = `
         <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#0f172a;font-family:'Montserrat',sans-serif;box-sizing:border-box;">
-            <!-- Geniş Panoramik Fotoğraf -->
             <div class="photo-panel" style="width:100%; height:100%; ${bgPos};"></div>
             
-            <!-- Üst Rozetler -->
-            <div style="position:absolute; top:${scaleMin(24)}px; left:${scaleMin(24)}px; right:${scaleMin(24)}px; display:flex; justify-content:space-between; z-index:10;">
-                <div style="background:rgba(15,23,42,0.88); backdrop-filter:blur(10px); color:#fff; font-size:${scaleMin(15)}px; font-weight:900; padding:${scaleMin(8)}px ${scaleMin(20)}px; border-radius:25px; border:1.5px solid rgba(255,255,255,0.25);">
-                    ⭐ GÜNÜN FIRSAT İLANI
+            <div style="position:absolute; top:${scaleMin(24)}px; left:${scaleMin(24)}px; right:${scaleMin(24)}px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; z-index:10;">
+                <div style="background:rgba(15,23,42,0.88); backdrop-filter:blur(10px); color:#fff; font-size:${scaleMin(15)}px; font-weight:900; padding:${scaleMin(8)}px ${scaleMin(18)}px; border-radius:25px; border:1.5px solid rgba(255,255,255,0.25);">
+                    <span class="editable-text">${escKalip(badge)}</span>
                 </div>
-                <div style="background:rgba(15,23,42,0.88); backdrop-filter:blur(10px); color:#38bdf8; font-size:${scaleMin(15)}px; font-weight:900; padding:${scaleMin(8)}px ${scaleMin(20)}px; border-radius:25px; border:1.5px solid rgba(255,255,255,0.25);">
-                    🌊 KESİNTİSİZ ŞEHİR & GÖL MANZARASI
+                <div style="background:rgba(15,23,42,0.88); backdrop-filter:blur(10px); color:#38bdf8; font-size:${scaleMin(15)}px; font-weight:900; padding:${scaleMin(8)}px ${scaleMin(18)}px; border-radius:25px; border:1.5px solid rgba(255,255,255,0.25);">
+                    📍 <span class="editable-text">${escKalip(sub)}</span>
                 </div>
             </div>
 
-            <!-- Alt Yüzen Cam Panel (Glass Deck) -->
-            <div style="position:absolute; bottom:${scaleMin(24)}px; left:${scaleMin(24)}px; right:${scaleMin(24)}px; background:rgba(15,23,42,0.92); backdrop-filter:blur(25px); border:1.5px solid rgba(255,255,255,0.25); border-radius:22px; padding:${scaleMin(22)}px ${scaleMin(28)}px; display:flex; justify-content:space-between; align-items:center; box-shadow:0 25px 60px rgba(0,0,0,0.7); z-index:10;">
-                <!-- Sol Başlık & Muhit -->
-                <div style="flex:1.2;">
-                    <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(38)}px; color:#ffffff; line-height:1.05;">
-                        <span class="editable-text">PANORAMİK TERASLI 4+1 REZİDANS</span>
+            <div style="position:absolute; bottom:${scaleMin(24)}px; left:${scaleMin(24)}px; right:${scaleMin(24)}px; background:rgba(15,23,42,0.92); backdrop-filter:blur(25px); border:1.5px solid rgba(255,255,255,0.25); border-radius:22px; padding:${scaleMin(20)}px ${scaleMin(26)}px; display:flex; ${isPortrait ? 'flex-direction:column; align-items:stretch; gap:14px;' : 'justify-content:space-between; align-items:center; gap:16px;'} box-shadow:0 25px 60px rgba(0,0,0,0.7); z-index:10;">
+                <div style="flex:1.2; min-width:0;">
+                    <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(isPortrait ? 34 : 38)}px; color:#ffffff; line-height:1.05;">
+                        <span class="editable-text">${title}</span>
                     </div>
                     <div style="font-size:${scaleMin(16)}px; color:#cbd5e1; font-weight:700; margin-top:${scaleMin(6)}px;">
-                        📍 <span class="editable-text">Bulvar Cepheli • A+ Yaşam Kompleksi</span>
+                        📍 <span class="editable-text">${sub}</span>
                     </div>
                 </div>
 
-                <!-- Orta 4 Sayaç -->
-                <div style="flex:1; display:flex; justify-content:space-around; border-left:1.5px solid rgba(255,255,255,0.2); border-right:1.5px solid rgba(255,255,255,0.2); padding:0 ${scaleMin(18)}px;">
-                    <div style="text-align:center;"><div style="font-size:${scaleMin(24)}px; font-weight:900; color:#38bdf8;">240</div><div style="font-size:${scaleMin(12.5)}px; color:#e2e8f0; font-weight:800;">M² BRÜT</div></div>
-                    <div style="text-align:center;"><div style="font-size:${scaleMin(24)}px; font-weight:900; color:#38bdf8;">4+1</div><div style="font-size:${scaleMin(12.5)}px; color:#e2e8f0; font-weight:800;">PLAN</div></div>
-                    <div style="text-align:center;"><div style="font-size:${scaleMin(24)}px; font-weight:900; color:#38bdf8;">2</div><div style="font-size:${scaleMin(12.5)}px; color:#e2e8f0; font-weight:800;">BANYO</div></div>
-                    <div style="text-align:center;"><div style="font-size:${scaleMin(24)}px; font-weight:900; color:#38bdf8;">0</div><div style="font-size:${scaleMin(12.5)}px; color:#e2e8f0; font-weight:800;">SIFIR BİNA</div></div>
+                <div style="flex:1.15; display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:${scaleMin(10)}px; align-items:center; ${isPortrait ? 'border-top:1.5px solid rgba(255,255,255,0.2); border-bottom:1.5px solid rgba(255,255,255,0.2); padding:10px 0;' : 'border-left:1.5px solid rgba(255,255,255,0.2); border-right:1.5px solid rgba(255,255,255,0.2); padding:0 ' + scaleMin(16) + 'px;'}">
+                    <div style="text-align:center;"><div style="font-size:${scaleMin(13)}px; font-weight:900; color:#38bdf8; letter-spacing:0.8px; white-space:nowrap;"><span class="editable-text">ALAN</span></div><div style="font-size:${scaleMin(15)}px; color:#f8fafc; font-weight:800; margin-top:4px; line-height:1.25;"><span class="editable-text">${escKalip(kalipSpec(0, 'BRÜT', '240 m²').value)}</span></div></div>
+                    <div style="text-align:center;"><div style="font-size:${scaleMin(13)}px; font-weight:900; color:#38bdf8; letter-spacing:0.8px; white-space:nowrap;"><span class="editable-text">ODA</span></div><div style="font-size:${scaleMin(15)}px; color:#f8fafc; font-weight:800; margin-top:4px; line-height:1.25;"><span class="editable-text">${escKalip(kalipSpec(1, 'ODA', '3+1').value)}</span></div></div>
+                    <div style="text-align:center;"><div style="font-size:${scaleMin(13)}px; font-weight:900; color:#38bdf8; letter-spacing:0.8px; white-space:nowrap;"><span class="editable-text">KAT</span></div><div style="font-size:${scaleMin(15)}px; color:#f8fafc; font-weight:800; margin-top:4px; line-height:1.25;"><span class="editable-text">${escKalip(kalipSpec(3, 'KAT', '5. Kat').value)}</span></div></div>
+                    <div style="text-align:center;"><div style="font-size:${scaleMin(13)}px; font-weight:900; color:#38bdf8; letter-spacing:0.8px; white-space:nowrap;"><span class="editable-text">ISITMA</span></div><div style="font-size:${scaleMin(15)}px; color:#f8fafc; font-weight:800; margin-top:4px; line-height:1.25;"><span class="editable-text">${escKalip(kalipSpec(4, 'ISITMA', 'Kombi').value)}</span></div></div>
                 </div>
 
-                <!-- Sağ Fiyat & İletişim Butonu -->
-                <div style="flex:0.9; text-align:right;">
-                    <div style="font-size:${scaleMin(38)}px; font-weight:900; color:#38bdf8; text-shadow:0 0 25px rgba(56,189,248,0.6);">
-                        <span class="editable-text">${price}</span>
+                <div style="flex:0.9; ${isPortrait ? 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;' : 'text-align:right;'}">
+                    <div style="font-size:${scaleMin(isPortrait ? 32 : 36)}px; font-weight:900; color:#38bdf8; text-shadow:0 0 25px rgba(56,189,248,0.6);">
+                        <span class="editable-text" style="white-space:nowrap;">${price}</span>
                     </div>
-                    <div style="background:#38bdf8; color:#0f172a; font-size:${scaleMin(15)}px; font-weight:900; padding:${scaleMin(8)}px ${scaleMin(18)}px; border-radius:25px; display:inline-block; margin-top:${scaleMin(6)}px;">
-                        <span class="editable-text">${contact}</span>
+                    <div style="background:#38bdf8; color:#0f172a; font-size:${scaleMin(16)}px; font-weight:900; padding:${scaleMin(8)}px ${scaleMin(18)}px; border-radius:25px; display:inline-block; margin-top:${isPortrait ? '0' : scaleMin(6) + 'px'};">
+                        <span class="editable-text" style="white-space:nowrap;">${contact}</span>
                     </div>
                 </div>
             </div>
@@ -481,46 +502,57 @@ function renderKTemplate(id){
     // 6. ŞABLON: Çapraz Dinamik Kesim (Diagonal Geometric)
     // ============================================================
     else if (id === 'canvaK6') {
-        canvaRenderLayer.innerHTML = `
-        <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#064e3b;font-family:'Montserrat',sans-serif;box-sizing:border-box;">
-            <!-- Fotoğraf Katmanı (Çapraz Maskelenmiş) -->
-            <div class="photo-panel" style="width:100%; height:100%; position:absolute; left:0; top:0; ${bgPos}; clip-path:polygon(30% 0, 100% 0, 100% 100%, 0% 100%);"></div>
-            
-            <!-- Sol Ön Yeşil Katman -->
-            <div style="position:absolute; left:0; top:0; width:56%; height:100%; background:linear-gradient(135deg, #064e3b 0%, #022c22 100%); clip-path:polygon(0 0, 100% 0, 62% 100%, 0 100%); z-index:2;"></div>
-            
-            <!-- Sol İçerik -->
-            <div style="position:absolute; left:${scaleMin(32)}px; top:${scaleMin(32)}px; bottom:${scaleMin(32)}px; width:48%; z-index:5; display:flex; flex-direction:column; justify-content:space-between;">
-                <div>
-                    <div style="background:#fbbf24; color:#000; font-size:${scaleMin(13)}px; font-weight:900; padding:5px 14px; border-radius:5px; display:inline-block; letter-spacing:1.5px;">
-                        // 2026 PRESTİJ KOLEKSİYONU //
+        if (isPortrait) {
+            canvaRenderLayer.innerHTML = `
+            <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#064e3b;font-family:'Montserrat',sans-serif;box-sizing:border-box;">
+                <div class="photo-panel" style="width:100%; height:56%; position:absolute; left:0; top:0; ${bgPos}; clip-path:polygon(0 0, 100% 0, 100% 88%, 0 100%);"></div>
+                <div style="position:absolute; left:0; bottom:0; width:100%; height:48%; background:linear-gradient(135deg, #064e3b 0%, #022c22 100%); clip-path:polygon(0 12%, 100% 0, 100% 100%, 0 100%); z-index:2;"></div>
+                <div style="position:absolute; left:${scaleMin(28)}px; right:${scaleMin(28)}px; bottom:${scaleMin(24)}px; top:52%; z-index:5; display:flex; flex-direction:column; justify-content:space-evenly;">
+                    <div>
+                        <div style="background:#fbbf24; color:#000; font-size:${scaleMin(14)}px; font-weight:900; padding:5px 14px; border-radius:5px; display:inline-block; letter-spacing:1.5px;"><span class="editable-text">${escKalip(badge)}</span></div>
+                        <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(42)}px; color:#ffffff; line-height:1.05; margin-top:${scaleMin(8)}px;"><span class="editable-text">${title}</span></div>
+                        <div style="font-size:${scaleMin(16)}px; color:#a7f3d0; margin-top:${scaleMin(4)}px; font-weight:700;">📍 <span class="editable-text">${sub}</span></div>
+                        <div style="display:flex; flex-direction:column; gap:${scaleMin(8)}px; margin-top:${scaleMin(12)}px;">
+                            <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(16)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> <span class="editable-text">${escKalip(kalipLine(0, '450 m² Özel Peyzajlı Bahçe'))}</span></div>
+                            <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(16)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> <span class="editable-text">${escKalip(kalipLine(1, 'Entegre Akıllı Ev Otomasyonu'))}</span></div>
+                            <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(16)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> <span class="editable-text">${escKalip(kalipLine(2, 'Yerden Isıtma & Döküm Şömine'))}</span></div>
+                            <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(16)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> <span class="editable-text">${escKalip(kalipLine(3, 'Kat Mülkiyetli & Masrafsız Sıfır'))}</span></div>
+                        </div>
                     </div>
-                    <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(48)}px; color:#ffffff; line-height:1.05; margin-top:${scaleMin(14)}px;">
-                        <span class="editable-text">HAYALİNİZDEKİ MÜSTAKİL YAŞAM</span>
-                    </div>
-                    <div style="font-size:${scaleMin(17)}px; color:#a7f3d0; margin-top:${scaleMin(8)}px; font-weight:700;">
-                        <span class="editable-text">Geniş Bahçeli, Şömineli ve Özel Tasarım Akıllı Villa</span>
-                    </div>
-                    
-                    <!-- 4 Geometrik Madde -->
-                    <div style="display:flex; flex-direction:column; gap:${scaleMin(12)}px; margin-top:${scaleMin(22)}px;">
-                        <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(17)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> 450 m² Özel Peyzajlı Bahçe</div>
-                        <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(17)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> Entegre Akıllı Ev Otomasyonu</div>
-                        <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(17)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> Yerden Isıtma & Döküm Şömine</div>
-                        <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(17)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> Kat Mülkiyetli & Masrafsız Sıfır</div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                        <div style="background:#fbbf24; color:#000; font-size:${scaleMin(32)}px; font-weight:900; padding:${scaleMin(8)}px ${scaleMin(18)}px; border-radius:10px; display:inline-block;"><span class="editable-text" style="white-space:nowrap;">${price}</span></div>
+                        <div style="color:#ffffff; font-size:${scaleMin(16)}px; font-weight:900;"><span class="editable-text" style="white-space:nowrap;">${contact}</span></div>
                     </div>
                 </div>
-
-                <div>
-                    <div style="background:#fbbf24; color:#000; font-size:${scaleMin(38)}px; font-weight:900; padding:${scaleMin(10)}px ${scaleMin(22)}px; border-radius:10px; display:inline-block; box-shadow:0 8px 25px rgba(0,0,0,0.6);">
-                        <span class="editable-text">${price}</span>
+            </div>`;
+        } else {
+            canvaRenderLayer.innerHTML = `
+            <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#064e3b;font-family:'Montserrat',sans-serif;box-sizing:border-box;">
+                <div class="photo-panel" style="width:100%; height:100%; position:absolute; left:0; top:0; ${bgPos}; clip-path:polygon(30% 0, 100% 0, 100% 100%, 0% 100%);"></div>
+                <div style="position:absolute; left:0; top:0; width:56%; height:100%; background:linear-gradient(135deg, #064e3b 0%, #022c22 100%); clip-path:polygon(0 0, 100% 0, 62% 100%, 0 100%); z-index:2;"></div>
+                <div style="position:absolute; left:${scaleMin(32)}px; top:${scaleMin(32)}px; bottom:${scaleMin(32)}px; width:48%; z-index:5; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <div style="background:#fbbf24; color:#000; font-size:${scaleMin(13)}px; font-weight:900; padding:5px 14px; border-radius:5px; display:inline-block; letter-spacing:1.5px;"><span class="editable-text">${escKalip(badge)}</span></div>
+                        <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(48)}px; color:#ffffff; line-height:1.05; margin-top:${scaleMin(14)}px;"><span class="editable-text">${title}</span></div>
+                        <div style="font-size:${scaleMin(17)}px; color:#a7f3d0; margin-top:${scaleMin(8)}px; font-weight:700;">📍 <span class="editable-text">${sub}</span></div>
+                        <div style="display:flex; flex-direction:column; gap:${scaleMin(12)}px; margin-top:${scaleMin(22)}px;">
+                            <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(17)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> <span class="editable-text">${escKalip(kalipLine(0, '450 m² Özel Peyzajlı Bahçe'))}</span></div>
+                            <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(17)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> <span class="editable-text">${escKalip(kalipLine(1, 'Entegre Akıllı Ev Otomasyonu'))}</span></div>
+                            <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(17)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> <span class="editable-text">${escKalip(kalipLine(2, 'Yerden Isıtma & Döküm Şömine'))}</span></div>
+                            <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:${scaleMin(17)}px; font-weight:800;"><span style="color:#fbbf24;">◆</span> <span class="editable-text">${escKalip(kalipLine(3, 'Kat Mülkiyetli & Masrafsız Sıfır'))}</span></div>
+                        </div>
                     </div>
-                    <div style="margin-top:${scaleMin(12)}px; color:#ffffff; font-size:${scaleMin(17)}px; font-weight:900;">
-                        <span class="editable-text">${contact}</span>
+                    <div>
+                        <div style="background:#fbbf24; color:#000; font-size:${scaleMin(36)}px; font-weight:900; padding:${scaleMin(10)}px ${scaleMin(22)}px; border-radius:10px; display:inline-block; box-shadow:0 8px 25px rgba(0,0,0,0.6);">
+                            <span class="editable-text" style="white-space:nowrap;">${price}</span>
+                        </div>
+                        <div style="margin-top:${scaleMin(12)}px; color:#ffffff; font-size:${scaleMin(17)}px; font-weight:900;">
+                            <span class="editable-text" style="white-space:nowrap;">${contact}</span>
+                        </div>
                     </div>
                 </div>
-            </div>
-        </div>`;
+            </div>`;
+        }
     }
 
     // ============================================================
@@ -530,56 +562,50 @@ function renderKTemplate(id){
         canvaRenderLayer.innerHTML = `
         <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#0a192f;font-family:'Space Grotesk',sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:${scaleMin(24)}px;">
             
-            <!-- Üst Teknik Başlık -->
-            <div style="border-bottom:2.5px solid #38bdf8; padding-bottom:${scaleMin(12)}px; display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                    <div style="font-size:${scaleMin(14)}px; color:#38bdf8; letter-spacing:2px; font-weight:900;">📐 RESMİ İMAR & KADASTRAL DOSYA</div>
-                    <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(40)}px; color:#ffffff; line-height:1.05; margin-top:4px;">
-                        <span class="editable-text">YATIRIMLIK TİCARİ + KONUT İMARLI PARSEL</span>
+            <div style="border-bottom:2.5px solid #38bdf8; padding-bottom:${scaleMin(10)}px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
+                <div style="min-width:0; flex:1;">
+                    <div style="font-size:${scaleMin(14)}px; color:#38bdf8; letter-spacing:2px; font-weight:900;"><span class="editable-text">${escKalip(badge)}</span></div>
+                    <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(isPortrait ? 32 : 40)}px; color:#ffffff; line-height:1.05; margin-top:4px;">
+                        <span class="editable-text">${title}</span>
                     </div>
                 </div>
-                <div style="background:rgba(56,189,248,0.18); border:1.5px solid #38bdf8; border-radius:8px; padding:${scaleMin(8)}px ${scaleMin(16)}px; text-align:right;">
-                    <div style="font-size:${scaleMin(11)}px; color:#cbd5e1; font-weight:700;">LOKASYON:</div>
-                    <div style="font-size:${scaleMin(16)}px; font-weight:900; color:#38bdf8;"><span class="editable-text">Gelişen Sanayi & Lojistik Aksı</span></div>
+                <div style="background:rgba(56,189,248,0.18); border:1.5px solid #38bdf8; border-radius:8px; padding:${scaleMin(8)}px ${scaleMin(14)}px; text-align:right; flex-shrink:0;">
+                    <div style="font-size:${scaleMin(12)}px; color:#cbd5e1; font-weight:700;"><span class="editable-text">LOKASYON:</span></div>
+                    <div style="font-size:${scaleMin(15)}px; font-weight:900; color:#38bdf8;"><span class="editable-text">${sub}</span></div>
                 </div>
             </div>
 
-            <!-- Orta Bölüm: CAD Çerçeveli Fotoğraf + Teknik Tablo -->
-            <div style="display:flex; gap:${scaleMin(18)}px; height:62%; margin:${scaleMin(10)}px 0;">
-                <!-- Sol Fotoğraf -->
-                <div class="photo-panel" style="flex:1.1; height:100%; border:2.5px solid #38bdf8; border-radius:10px; ${bgPos}; position:relative;">
+            <div style="display:flex; ${isStacked ? 'flex-direction:column;' : ''} flex:1; min-height:0; gap:${scaleMin(14)}px; margin:${scaleMin(6)}px 0;">
+                <div class="photo-panel" style="flex:${isStacked ? '1.35; min-height:46%;' : '1.4'}; width:100%; height:100%; border:2.5px solid #38bdf8; border-radius:10px; ${bgPos}; position:relative;">
                     <div style="position:absolute; top:8px; left:8px; color:#38bdf8; font-size:${scaleMin(18)}px;">+</div>
                     <div style="position:absolute; top:8px; right:8px; color:#38bdf8; font-size:${scaleMin(18)}px;">+</div>
                     <div style="position:absolute; bottom:8px; left:8px; color:#38bdf8; font-size:${scaleMin(18)}px;">+</div>
                     <div style="position:absolute; bottom:8px; right:8px; color:#38bdf8; font-size:${scaleMin(18)}px;">+</div>
                 </div>
 
-                <!-- Sağ Teknik Çizelge -->
-                <div style="flex:0.9; background:rgba(15,23,42,0.85); border:1.5px solid rgba(56,189,248,0.35); border-radius:10px; padding:${scaleMin(16)}px; display:flex; flex-direction:column; justify-content:space-between;">
-                    <div style="font-size:${scaleMin(16)}px; font-weight:900; color:#38bdf8; border-bottom:1.5px dashed #38bdf8; padding-bottom:8px;">TEKNİK İMAR BİLGİLERİ</div>
+                <div style="flex:${isStacked ? '0 0 auto' : '0.8'}; background:rgba(15,23,42,0.85); border:1.5px solid rgba(56,189,248,0.35); border-radius:10px; padding:${scaleMin(12)}px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div style="font-size:${scaleMin(16)}px; font-weight:900; color:#38bdf8; border-bottom:1.5px dashed #38bdf8; padding-bottom:6px;"><span class="editable-text">MÜLK &amp; TEKNİK BİLGİLER</span></div>
                     
-                    <div style="display:flex; flex-direction:column; gap:${scaleMin(10)}px;">
-                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px;"><span style="color:#94a3b8; font-weight:700;">📌 ADA / PARSEL:</span><span style="color:#fff; font-weight:900;">204 Ada / 12 Parsel</span></div>
-                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px;"><span style="color:#94a3b8; font-weight:700;">📐 YÜZÖLÇÜMÜ:</span><span style="color:#fff; font-weight:900;">2.450 m² Müstakil</span></div>
-                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px;"><span style="color:#94a3b8; font-weight:700;">🏗️ İMAR DURUMU:</span><span style="color:#fff; font-weight:900;">Emsal: 1.60 • Hmax: Serbest</span></div>
-                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px;"><span style="color:#94a3b8; font-weight:700;">🛣️ YOLA CEPHE:</span><span style="color:#fff; font-weight:900;">35 Metre Ana Bulvara Cephe</span></div>
-                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px;"><span style="color:#94a3b8; font-weight:700;">⚡ ALTYAPI:</span><span style="color:#10b981; font-weight:900;">Elektrik, Su, Fiber Hazır</span></div>
-                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px;"><span style="color:#94a3b8; font-weight:700;">📑 TAPU TÜRÜ:</span><span style="color:#10b981; font-weight:900;">Sorunsuz Tek Tapu Devir</span></div>
+                    <div style="display:flex; flex-direction:column; gap:${scaleMin(isSquare ? 5 : 8)}px; margin:${scaleMin(6)}px 0;">
+                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px; gap:8px;"><span style="color:#94a3b8; font-weight:700;">📌 <span class="editable-text">ÖZELLİK 1:</span></span><span class="editable-text" style="color:#fff; font-weight:900; text-align:right;">${escKalip(kalipLine(0, '204 Ada / 12 Parsel'))}</span></div>
+                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px; gap:8px;"><span style="color:#94a3b8; font-weight:700;">📐 <span class="editable-text">ÖZELLİK 2:</span></span><span class="editable-text" style="color:#fff; font-weight:900; text-align:right;">${escKalip(kalipLine(1, '2.450 m² Müstakil'))}</span></div>
+                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px; gap:8px;"><span style="color:#94a3b8; font-weight:700;">🏗️ <span class="editable-text">ÖZELLİK 3:</span></span><span class="editable-text" style="color:#fff; font-weight:900; text-align:right;">${escKalip(kalipLine(2, 'Emsal: 1.60 • Hmax: Serbest'))}</span></div>
+                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px; gap:8px;"><span style="color:#94a3b8; font-weight:700;">🛣️ <span class="editable-text">ÖZELLİK 4:</span></span><span class="editable-text" style="color:#fff; font-weight:900; text-align:right;">${escKalip(kalipLine(3, 'Ana Bulvara Cephe'))}</span></div>
+                        <div style="display:flex; justify-content:space-between; font-size:${scaleMin(15)}px; gap:8px;"><span style="color:#94a3b8; font-weight:700;">⚡ <span class="editable-text">ÖZELLİK 5:</span></span><span class="editable-text" style="color:#10b981; font-weight:900; text-align:right;">${escKalip(kalipLine(4, 'Elektrik, Su, Fiber Hazır'))}</span></div>
                     </div>
 
-                    <div style="background:rgba(56,189,248,0.12); border-radius:6px; padding:${scaleMin(8)}px; text-align:center; font-size:${scaleMin(13)}px; color:#38bdf8; font-weight:900;">
-                        ✓ HEMEN İNŞAATA UYGUN YATIRIMLIK ARSA
+                    <div style="background:rgba(56,189,248,0.12); border-radius:6px; padding:${scaleMin(6)}px; text-align:center; font-size:${scaleMin(13.5)}px; color:#38bdf8; font-weight:900;">
+                        ✓ <span class="editable-text">${escKalip(sub)}</span>
                     </div>
                 </div>
             </div>
 
-            <!-- Alt Fiyat ve İletişim Şeridi -->
-            <div style="background:#0284c7; color:#fff; border-radius:10px; padding:${scaleMin(12)}px ${scaleMin(22)}px; display:flex; justify-content:space-between; align-items:center;">
-                <div style="font-size:${scaleMin(36)}px; font-weight:900;">
-                    <span class="editable-text">${price}</span>
+            <div style="background:#0284c7; color:#fff; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(20)}px; display:flex; ${isPortrait ? 'flex-direction:column; gap:6px; text-align:center;' : 'justify-content:space-between; align-items:center;'}">
+                <div style="font-size:${scaleMin(isPortrait ? 30 : 36)}px; font-weight:900;">
+                    <span class="editable-text" style="white-space:nowrap;">${price}</span>
                 </div>
                 <div style="font-size:${scaleMin(17)}px; font-weight:900; letter-spacing:1px;">
-                    <span class="editable-text">${contact}</span>
+                    <span class="editable-text" style="white-space:nowrap;">${contact}</span>
                 </div>
             </div>
         </div>`;
@@ -590,52 +616,46 @@ function renderKTemplate(id){
     // ============================================================
     else if (id === 'canvaK8') {
         canvaRenderLayer.innerHTML = `
-        <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#08080a;font-family:'Montserrat',sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:${scaleMin(30)}px;">
+        <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#08080a;font-family:'Montserrat',sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:${scaleMin(26)}px;">
             
-            <!-- Üst Minimalist Lüks Başlık -->
             <div style="text-align:center;">
-                <div style="color:#e5c07b; font-size:${scaleMin(14)}px; letter-spacing:6px; text-transform:uppercase; font-weight:800;">
-                    THE RESIDENCE COLLECTION • SKY VILLA
+                <div style="color:#e5c07b; font-size:${scaleMin(14)}px; letter-spacing:5px; text-transform:uppercase; font-weight:800;">
+                    <span class="editable-text">${escKalip(badge)}</span>
                 </div>
-                <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(44)}px; color:#ffffff; line-height:1.05; margin-top:${scaleMin(8)}px;">
-                    <span class="editable-text">KULE REZİDANS PENTHOUSE SUITE</span>
+                <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(isPortrait ? 38 : 44)}px; color:#ffffff; line-height:1.05; margin-top:${scaleMin(6)}px;">
+                    <span class="editable-text">${title}</span>
                 </div>
                 <div style="color:#cbd5e1; font-size:${scaleMin(16)}px; margin-top:4px; letter-spacing:2px; font-weight:600;">
-                    <span class="editable-text">Şehrin Işıkları Ayaklarınızın Altında • 36. Kat Zirve Yaşamı</span>
+                    📍 <span class="editable-text">${sub}</span>
                 </div>
             </div>
 
-            <!-- Orta Bölüm: Kemerli Lüks Fotoğraf + İkincil Yuvarlak Detay -->
-            <div style="height:50%; position:relative; margin:${scaleMin(10)}px 0;">
-                <!-- Kemerli Ana Foto -->
+            <div style="flex:1; min-height:52%; position:relative; margin:${scaleMin(6)}px 0;">
                 <div class="photo-panel" style="width:100%; height:100%; border-radius:${scaleMin(90)}px ${scaleMin(90)}px 14px 14px; border:2.5px solid #e5c07b; box-shadow:0 20px 50px rgba(0,0,0,0.85); ${getSlotBg(0)};"></div>
-                <!-- Yuvarlak İkincil Detay Foto -->
-                <div class="photo-panel" style="position:absolute; bottom:-${scaleMin(18)}px; right:${scaleMin(24)}px; width:${scaleMin(100)}px; height:${scaleMin(100)}px; border-radius:50%; border:3.5px solid #e5c07b; box-shadow:0 10px 30px rgba(0,0,0,0.9); ${getSlotBg(1)};"></div>
+                <div class="photo-panel" style="position:absolute; bottom:${scaleMin(12)}px; right:${scaleMin(16)}px; width:${scaleMin(138)}px; height:${scaleMin(138)}px; border-radius:50%; border:3.5px solid #e5c07b; box-shadow:0 12px 32px rgba(0,0,0,0.9); ${getSlotBg(1)}; z-index:4;"></div>
             </div>
 
-            <!-- 3 Lüks Metrik Çubuğu -->
-            <div style="display:flex; justify-content:space-between; gap:${scaleMin(16)}px;">
-                <div style="flex:1; background:#18181b; border:1px solid #3f3f46; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(14)}px; text-align:center;">
-                    <div style="color:#e5c07b; font-size:${scaleMin(12)}px; font-weight:800;">MANZARA</div>
-                    <div style="color:#fff; font-size:${scaleMin(16)}px; font-weight:900; margin-top:2px;">360° Kesintisiz</div>
+            <div style="display:flex; justify-content:space-between; gap:${scaleMin(14)}px;">
+                <div style="flex:1; background:#18181b; border:1px solid #3f3f46; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(12)}px; text-align:center;">
+                    <div style="color:#e5c07b; font-size:${scaleMin(13)}px; font-weight:800;"><span class="editable-text">${escKalip(kalipSpec(0, 'BRÜT', '320 m²').label)}</span></div>
+                    <div style="color:#fff; font-size:${scaleMin(16)}px; font-weight:900; margin-top:2px;"><span class="editable-text">${escKalip(kalipSpec(0, 'BRÜT', '320 m²').value)}</span></div>
                 </div>
-                <div style="flex:1; background:#18181b; border:1px solid #3f3f46; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(14)}px; text-align:center;">
-                    <div style="color:#e5c07b; font-size:${scaleMin(12)}px; font-weight:800;">DONANIM</div>
-                    <div style="color:#fff; font-size:${scaleMin(16)}px; font-weight:900; margin-top:2px;">A+ Akıllı Otomasyon</div>
+                <div style="flex:1; background:#18181b; border:1px solid #3f3f46; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(12)}px; text-align:center;">
+                    <div style="color:#e5c07b; font-size:${scaleMin(13)}px; font-weight:800;"><span class="editable-text">${escKalip(kalipSpec(1, 'NET', '250 m²').label)}</span></div>
+                    <div style="color:#fff; font-size:${scaleMin(16)}px; font-weight:900; margin-top:2px;"><span class="editable-text">${escKalip(kalipSpec(1, 'NET', '250 m²').value)}</span></div>
                 </div>
-                <div style="flex:1; background:#18181b; border:1px solid #3f3f46; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(14)}px; text-align:center;">
-                    <div style="color:#e5c07b; font-size:${scaleMin(12)}px; font-weight:800;">AYRICALIK</div>
-                    <div style="color:#fff; font-size:${scaleMin(16)}px; font-weight:900; margin-top:2px;">7/24 Concierge & SPA</div>
+                <div style="flex:1; background:#18181b; border:1px solid #3f3f46; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(12)}px; text-align:center;">
+                    <div style="color:#e5c07b; font-size:${scaleMin(13)}px; font-weight:800;"><span class="editable-text">${escKalip(kalipSpec(3, 'ODA', '5+1').label)}</span></div>
+                    <div style="color:#fff; font-size:${scaleMin(16)}px; font-weight:900; margin-top:2px;"><span class="editable-text">${escKalip(kalipSpec(3, 'ODA', '5+1').value)}</span></div>
                 </div>
             </div>
 
-            <!-- Alt Fiyat ve İletişim -->
-            <div style="display:flex; justify-content:space-between; align-items:center; border-top:1.5px solid #27272a; padding-top:${scaleMin(14)}px;">
-                <div style="font-size:${scaleMin(40)}px; font-weight:900; color:#e5c07b; text-shadow:0 0 25px rgba(229,192,123,0.5);">
-                    <span class="editable-text">${price}</span>
+            <div style="display:flex; ${isPortrait ? 'flex-direction:column; gap:10px; align-items:center;' : 'justify-content:space-between; align-items:center;'} border-top:1.5px solid #27272a; padding-top:${scaleMin(12)}px;">
+                <div style="font-size:${scaleMin(isPortrait ? 34 : 40)}px; font-weight:900; color:#e5c07b; text-shadow:0 0 25px rgba(229,192,123,0.5);">
+                    <span class="editable-text" style="white-space:nowrap;">${price}</span>
                 </div>
-                <div style="background:#e5c07b; color:#000; font-size:${scaleMin(16)}px; font-weight:900; padding:${scaleMin(8)}px ${scaleMin(22)}px; border-radius:25px;">
-                    <span class="editable-text">${contact}</span>
+                <div style="background:#e5c07b; color:#000; font-size:${scaleMin(16)}px; font-weight:900; padding:${scaleMin(8)}px ${scaleMin(20)}px; border-radius:25px;">
+                    <span class="editable-text" style="white-space:nowrap;">${contact}</span>
                 </div>
             </div>
         </div>`;
@@ -646,54 +666,49 @@ function renderKTemplate(id){
     // ============================================================
     else if (id === 'canvaK9') {
         canvaRenderLayer.innerHTML = `
-        <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#f6f4ee;font-family:'Outfit',sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:${scaleMin(28)}px;">
+        <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#f6f4ee;font-family:'Outfit',sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:${scaleMin(26)}px;">
             
-            <!-- Üst İnce Başlık -->
-            <div style="display:flex; justify-content:space-between; align-items:flex-end;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:${scaleMin(16)}px; flex-wrap:wrap;">
                 <div>
-                    <div style="color:#4a5d4e; font-size:${scaleMin(15)}px; font-weight:900; letter-spacing:2px;">DOĞAL YAŞAM & ÇAĞDAŞ MİMARİ</div>
-                    <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(44)}px; color:#1c1917; line-height:1.05; margin-top:4px;">
-                        <span class="editable-text">ORMAN CEPHELİ MÜSTAKİL TAŞ VİLLA</span>
+                    <div style="color:#4a5d4e; font-size:${scaleMin(15)}px; font-weight:900; letter-spacing:2px;"><span class="editable-text">${escKalip(badge)}</span></div>
+                    <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(isPortrait ? 36 : 42)}px; color:#1c1917; line-height:1.05; margin-top:4px;">
+                        <span class="editable-text">${title}</span>
                     </div>
                 </div>
-                <div style="font-size:${scaleMin(17)}px; color:#57534e; font-weight:800;">
-                    📍 <span class="editable-text">Huzurlu Muhit • Çam Ormanı Bitişiğinde</span>
+                <div style="font-size:${scaleMin(16)}px; color:#57534e; font-weight:800;">
+                    📍 <span class="editable-text">${sub}</span>
                 </div>
             </div>
 
-            <!-- Orta Bölüm: Polaroid Foto + Numaralı Avantajlar -->
-            <div style="display:flex; gap:${scaleMin(24)}px; height:58%; margin:${scaleMin(12)}px 0;">
-                <!-- Sol Polaroid Foto -->
-                <div style="flex:1.1; background:#ffffff; padding:${scaleMin(12)}px ${scaleMin(12)}px ${scaleMin(26)}px ${scaleMin(12)}px; border-radius:12px; box-shadow:0 15px 35px rgba(0,0,0,0.1); display:flex; flex-direction:column;">
+            <div style="display:flex; ${isStacked ? 'flex-direction:column;' : ''} flex:1; min-height:0; gap:${scaleMin(18)}px; margin:${scaleMin(6)}px 0;">
+                <div style="flex:${isStacked ? '1.4; min-height:' + (isSquare ? '48%' : '45%') + ';' : '1.3'}; background:#ffffff; padding:${scaleMin(8)}px ${scaleMin(8)}px ${scaleMin(14)}px ${scaleMin(8)}px; border-radius:12px; box-shadow:0 15px 35px rgba(0,0,0,0.1); display:flex; flex-direction:column;">
                     <div class="photo-panel" style="flex:1; border-radius:8px; ${bgPos};"></div>
-                    <div style="font-size:${scaleMin(14)}px; color:#57534e; text-align:center; font-style:italic; font-weight:700; margin-top:${scaleMin(8)}px;">Müstakil Doğal Yaşam</div>
+                    <div style="font-size:${scaleMin(14)}px; color:#57534e; text-align:center; font-style:italic; font-weight:700; margin-top:${scaleMin(5)}px;"><span class="editable-text">${escKalip(title)}</span></div>
                 </div>
 
-                <!-- Sağ Numaralı 3 Avantaj -->
-                <div style="flex:0.9; display:flex; flex-direction:column; justify-content:space-around;">
+                <div style="flex:${isStacked ? '0 0 auto' : '0.8'}; display:flex; flex-direction:column; justify-content:space-around; gap:${scaleMin(8)}px;">
                     <div>
-                        <div style="font-size:${scaleMin(16)}px; font-weight:900; color:#4a5d4e;">01 / 600 M² PEYZAJLI MÜSTAKİL BAHÇE</div>
-                        <div style="font-size:${scaleMin(14)}px; color:#44403c; font-weight:600; margin-top:3px; line-height:1.35;">Zeytin ve çam ağaçlarıyla çevrili, otomatik sulamalı özel yeşil vaha.</div>
+                        <div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#4a5d4e;">01 / <span class="editable-text">${escKalip(kalipLine(0, '600 M² PEYZAJLI MÜSTAKİL BAHÇE'))}</span></div>
+                        <div style="font-size:${scaleMin(14)}px; color:#44403c; font-weight:600; margin-top:2px; line-height:1.35;"><span class="editable-text">${escKalip(kalipLine(1, 'Geniş yaşam alanı ve özenli iç mimari.'))}</span></div>
                     </div>
                     <div>
-                        <div style="font-size:${scaleMin(16)}px; font-weight:900; color:#4a5d4e;">02 / DOĞAL MASİF AHŞAP & TAŞ İŞÇİLİĞİ</div>
-                        <div style="font-size:${scaleMin(14)}px; color:#44403c; font-weight:600; margin-top:3px; line-height:1.35;">İthal şömine, 3.40m yüksek tavan ve geniş cam cephe ferahlığı.</div>
+                        <div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#4a5d4e;">02 / <span class="editable-text">${escKalip(kalipLine(2, 'DOĞAL MASİF AHŞAP &amp; TAŞ İŞÇİLİĞİ'))}</span></div>
+                        <div style="font-size:${scaleMin(14)}px; color:#44403c; font-weight:600; margin-top:2px; line-height:1.35;"><span class="editable-text">${escKalip(kalipLine(3, 'Yüksek tavan ve geniş cam cephe ferahlığı.'))}</span></div>
                     </div>
                     <div>
-                        <div style="font-size:${scaleMin(16)}px; font-weight:900; color:#4a5d4e;">03 / TAM GÜVENLİKLİ & MÜSTAKİL GİRİŞ</div>
-                        <div style="font-size:${scaleMin(14)}px; color:#44403c; font-weight:600; margin-top:3px; line-height:1.35;">Şehrin gürültüsünden uzak, tam bağımsız otoparklı seçkin villa.</div>
+                        <div style="font-size:${scaleMin(16.5)}px; font-weight:900; color:#4a5d4e;">03 / <span class="editable-text">${escKalip(kalipLine(4, 'TAM GÜVENLİKLİ &amp; MÜSTAKİL GİRİŞ'))}</span></div>
+                        <div style="font-size:${scaleMin(14)}px; color:#44403c; font-weight:600; margin-top:2px; line-height:1.35;"><span class="editable-text">${escKalip(sub)}</span></div>
                     </div>
                 </div>
             </div>
 
-            <!-- Alt Fiyat ve İletişim -->
-            <div style="background:#3d4a3e; color:#ffffff; border-radius:14px; padding:${scaleMin(14)}px ${scaleMin(24)}px; display:flex; justify-content:space-between; align-items:center;">
+            <div style="background:#3d4a3e; color:#ffffff; border-radius:14px; padding:${scaleMin(12)}px ${scaleMin(22)}px; display:flex; ${isPortrait ? 'flex-direction:column; gap:6px; text-align:center;' : 'justify-content:space-between; align-items:center;'}">
                 <div>
-                    <div style="font-size:${scaleMin(12)}px; color:#e7e5e4; font-weight:700;">SATIŞ BEDELİ</div>
-                    <div style="font-size:${scaleMin(36)}px; font-weight:900; color:#fef08a;"><span class="editable-text">${price}</span></div>
+                    <div style="font-size:${scaleMin(12)}px; color:#e7e5e4; font-weight:700;"><span class="editable-text">SATIŞ BEDELİ</span></div>
+                    <div style="font-size:${scaleMin(isPortrait ? 30 : 36)}px; font-weight:900; color:#fef08a;"><span class="editable-text" style="white-space:nowrap;">${price}</span></div>
                 </div>
-                <div style="text-align:right; font-size:${scaleMin(17)}px; font-weight:900;">
-                    <span class="editable-text">${contact}</span>
+                <div style="text-align:${isPortrait ? 'center' : 'right'}; font-size:${scaleMin(17)}px; font-weight:900;">
+                    <span class="editable-text" style="white-space:nowrap;">${contact}</span>
                 </div>
             </div>
         </div>`;
@@ -706,53 +721,46 @@ function renderKTemplate(id){
         canvaRenderLayer.innerHTML = `
         <div class="cvr-base" style="width:100%;height:100%;position:relative;overflow:hidden;background:#ffffff;font-family:'Montserrat',sans-serif;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:${scaleMin(20)}px;">
             
-            <!-- Üst Lansman Vurgusu -->
             <div style="background:linear-gradient(90deg, #b91c1c, #991b1b); color:#fff; padding:${scaleMin(10)}px ${scaleMin(20)}px; border-radius:10px; display:flex; justify-content:space-between; align-items:center; box-shadow:0 4px 14px rgba(185,28,28,0.4);">
-                <span style="font-size:${scaleMin(16)}px; font-weight:900;">🚀 LANSMANA ÖZEL İLK 10 DAİREDE %25 PEŞİN İNDİRİMİ!</span>
-                <span style="font-size:${scaleMin(13)}px; font-weight:900; background:#facc15; color:#000; padding:3px 10px; border-radius:6px;">ÖN TALEP</span>
+                <span class="editable-text" style="font-size:${scaleMin(16)}px; font-weight:900;">${escKalip(badge)}</span>
+                <span class="editable-text" style="font-size:${scaleMin(13)}px; font-weight:900; background:#facc15; color:#000; padding:3px 10px; border-radius:6px;">ÖZEL PORTFÖY</span>
             </div>
 
-            <!-- Proje İsmi -->
-            <div style="margin-top:${scaleMin(8)}px;">
-                <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(42)}px; color:#0f172a; line-height:1.05;">
-                    <span class="editable-text">VADİ REZİDANS & YAŞAM MERKEZİ</span>
+            <div style="margin-top:${scaleMin(6)}px;">
+                <div style="font-family:'Archivo Black',sans-serif; font-size:${scaleMin(isPortrait ? 36 : 42)}px; color:#0f172a; line-height:1.05;">
+                    <span class="editable-text">${title}</span>
                 </div>
                 <div style="font-size:${scaleMin(16)}px; color:#475569; font-weight:700; margin-top:3px;">
-                    📍 <span class="editable-text">Yeni Nesil Mimari • Esnek Ödeme Seçenekleriyle Satışta</span>
+                    📍 <span class="editable-text">${sub}</span>
                 </div>
             </div>
 
-            <!-- Orta Render Fotoğrafı -->
-            <div class="photo-panel" style="width:100%; height:42%; border-radius:10px; border:2.5px solid #cbd5e1; ${bgPos};"></div>
+            <div class="photo-panel" style="width:100%; flex:1; min-height:${isPortrait ? '47%' : '48%'}; border-radius:10px; border:2.5px solid #cbd5e1; ${bgPos};"></div>
 
-            <!-- İki Kanatlı Bilgi Kartları: Ödeme Planı + Sosyal Tesisler -->
-            <div style="display:flex; gap:${scaleMin(14)}px; height:20%;">
-                <!-- Sol Kart: Ödeme Planı -->
-                <div style="flex:1; background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(14)}px; display:flex; flex-direction:column; justify-content:space-around;">
-                    <div style="font-size:${scaleMin(15)}px; font-weight:900; color:#b91c1c;">💳 ESNEK ÖDEME PLANI</div>
-                    <div style="font-size:${scaleMin(13.5)}px; color:#1e293b; font-weight:700;">• %30 Peşinat ile Başlayan Fırsat</div>
-                    <div style="font-size:${scaleMin(13.5)}px; color:#1e293b; font-weight:700;">• 36 Ay Sıfır Faiz Taksit İmkanı</div>
-                    <div style="font-size:${scaleMin(13.5)}px; color:#1e293b; font-weight:700;">• Daire ve Araç Takas Desteği</div>
+            <div style="display:flex; gap:${scaleMin(12)}px; height:auto;">
+                <div style="flex:1; background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(14)}px; display:flex; flex-direction:column; gap:4px; justify-content:space-around;">
+                    <div style="font-size:${scaleMin(15)}px; font-weight:900; color:#b91c1c;">📐 <span class="editable-text">ALAN &amp; PLAN ÖZELLİKLERİ</span></div>
+                    <div style="font-size:${scaleMin(14)}px; color:#1e293b; font-weight:700;">• <span class="editable-text">${escKalip(kalipLine(0, 'Geniş Metrekare'))}</span></div>
+                    <div style="font-size:${scaleMin(14)}px; color:#1e293b; font-weight:700;">• <span class="editable-text">${escKalip(kalipLine(1, 'Ferah İç Planlama'))}</span></div>
+                    <div style="font-size:${scaleMin(14)}px; color:#1e293b; font-weight:700;">• <span class="editable-text">${escKalip(kalipLine(2, 'Özel Arsa / Bahçe'))}</span></div>
                 </div>
 
-                <!-- Sağ Kart: Sosyal Tesisler -->
-                <div style="flex:1; background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(14)}px; display:flex; flex-direction:column; justify-content:space-around;">
-                    <div style="font-size:${scaleMin(15)}px; font-weight:900; color:#0284c7;">🏊 360° AYRICALIKLI YAŞAM</div>
-                    <div style="font-size:${scaleMin(13.5)}px; color:#1e293b; font-weight:700;">• Açık & Kapalı Yüzme Havuzları</div>
-                    <div style="font-size:${scaleMin(13.5)}px; color:#1e293b; font-weight:700;">• Fitness, SPA, Hamam & Sauna</div>
-                    <div style="font-size:${scaleMin(13.5)}px; color:#1e293b; font-weight:700;">• 7/24 Güvenlik & Kapalı Otopark</div>
+                <div style="flex:1; background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(14)}px; display:flex; flex-direction:column; gap:4px; justify-content:space-around;">
+                    <div style="font-size:${scaleMin(15)}px; font-weight:900; color:#0284c7;">✨ <span class="editable-text">KONUM &amp; DONANIM</span></div>
+                    <div style="font-size:${scaleMin(14)}px; color:#1e293b; font-weight:700;">• <span class="editable-text">${escKalip(kalipLine(3, 'Kullanışlı Oda Planı'))}</span></div>
+                    <div style="font-size:${scaleMin(14)}px; color:#1e293b; font-weight:700;">• <span class="editable-text">${escKalip(kalipLine(4, 'Modern Banyo &amp; Donanım'))}</span></div>
+                    <div style="font-size:${scaleMin(14)}px; color:#1e293b; font-weight:700;">• <span class="editable-text">Krediye Uygun &amp; Hemen Teslim</span></div>
                 </div>
             </div>
 
-            <!-- Alt Fiyat ve Lansman İletişim -->
-            <div style="background:#0f172a; color:#fff; border-radius:10px; padding:${scaleMin(12)}px ${scaleMin(20)}px; display:flex; justify-content:space-between; align-items:center;">
+            <div style="background:#0f172a; color:#fff; border-radius:10px; padding:${scaleMin(10)}px ${scaleMin(18)}px; display:flex; ${isPortrait ? 'flex-direction:column; gap:6px; text-align:center;' : 'justify-content:space-between; align-items:center;'}">
                 <div>
-                    <div style="font-size:${scaleMin(11)}px; color:#94a3b8; font-weight:700;">LANSMAN BAŞLANGIÇ FİYATI</div>
-                    <div style="font-size:${scaleMin(36)}px; font-weight:900; color:#facc15;"><span class="editable-text">${price}</span></div>
+                    <div style="font-size:${scaleMin(12)}px; color:#94a3b8; font-weight:700;"><span class="editable-text">LANSMAN BAŞLANGIÇ FİYATI</span></div>
+                    <div style="font-size:${scaleMin(isPortrait ? 30 : 36)}px; font-weight:900; color:#facc15;"><span class="editable-text" style="white-space:nowrap;">${price}</span></div>
                 </div>
-                <div style="text-align:right;">
-                    <div style="font-size:${scaleMin(13)}px; color:#38bdf8; font-weight:800;">PROJE SATIŞ OFİSİ</div>
-                    <div style="font-size:${scaleMin(17)}px; font-weight:900;"><span class="editable-text">${contact}</span></div>
+                <div style="text-align:${isPortrait ? 'center' : 'right'};">
+                    <div style="font-size:${scaleMin(13)}px; color:#38bdf8; font-weight:800;"><span class="editable-text">PROJE SATIŞ OFİSİ</span></div>
+                    <div style="font-size:${scaleMin(17)}px; font-weight:900;"><span class="editable-text" style="white-space:nowrap;">${contact}</span></div>
                 </div>
             </div>
         </div>`;
@@ -762,113 +770,15 @@ function renderKTemplate(id){
     if (typeof enableInlineEdit === 'function') {
         canvaRenderLayer.querySelectorAll('.editable-text').forEach(el => enableInlineEdit(el));
     }
+    if (typeof window.autoFitCanvaTemplate === 'function') {
+        window.autoFitCanvaTemplate(canvaRenderLayer, fullW, fullH);
+    }
 
     // Her bir fotoğraf paneli için bağımsız görsel yükleme, sürükle-bırak ve pan/zoom hazırlığı
-    const panels = canvaRenderLayer.querySelectorAll('.photo-panel');
-    panels.forEach((panel, pIdx) => {
-        panel.dataset.slotIndex = pIdx;
-        panel.style.cursor = 'grab';
-        panel.style.position = 'relative';
-        panel.title = 'Fotoğrafı taşımak için Boşluk (Space) tuşuna basılı tutun veya Serbest modda sürükleyin. Yakınlaştırmak için fare tekerleğini kullanın. Sıfırlamak için çift tıklayın.';
+    if (typeof window.setupTemplatePhotoPanels === 'function') {
+        window.setupTemplatePhotoPanels(canvaRenderLayer);
+    }
 
-        // Modern V4 Zoom & Pan yapısını hazırla
-        if (typeof _preparePhoto === 'function') {
-            _preparePhoto(panel);
-        }
-
-        // "Görseli Değiştir" butonu ekle (Kullanıcı o pencerenin görselini kolayca değiştirebilsin)
-        if (!panel.querySelector('.slot-photo-change-btn')) {
-            const changeBtn = document.createElement('button');
-            changeBtn.type = 'button';
-            changeBtn.className = 'slot-photo-change-btn';
-            changeBtn.title = 'Bu pencerenin fotoğrafını değiştir';
-            changeBtn.innerHTML = '<i class="fa-solid fa-camera"></i> Görseli Değiştir';
-            changeBtn.style.cssText = 'position:absolute; top:8px; right:8px; z-index:15; background:rgba(15,23,42,0.85); color:#ffffff; border:1px solid rgba(255,255,255,0.3); border-radius:6px; padding:3.5px 8px; font-size:10.5px; font-weight:700; font-family:\'ClassicAmpersand\',\'Space Grotesk\',sans-serif; cursor:pointer; display:inline-flex; align-items:center; gap:5px; box-shadow:0 4px 12px rgba(0,0,0,0.35); transition:all 0.15s ease; backdrop-filter:blur(4px); line-height:1.2;';
-            
-            changeBtn.onmouseenter = () => { changeBtn.style.background = '#0284c7'; changeBtn.style.borderColor = '#38bdf8'; };
-            changeBtn.onmouseleave = () => { changeBtn.style.background = 'rgba(15,23,42,0.85)'; changeBtn.style.borderColor = 'rgba(255,255,255,0.3)'; };
-            
-            changeBtn.onclick = (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                const input = document.createElement('input');
-                input.type = 'file';
-                input.accept = 'image/*';
-                input.onchange = (ev) => {
-                    const file = ev.target.files[0];
-                    if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = (re) => {
-                        window.updatePanelImage(panel, re.target.result);
-                    };
-                    reader.readAsDataURL(file);
-                };
-                input.click();
-            };
-            panel.appendChild(changeBtn);
-        }
-
-        // 1. Çift Tıklama ile Konum ve Yakınlaştırmayı Varsayılana Sıfırla
-        panel.addEventListener('dblclick', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            panel.dataset.zpScale = '1';
-            panel.dataset.zpX = '0';
-            panel.dataset.zpY = '0';
-            delete panel.dataset.sX;
-            delete panel.dataset.sY;
-            if (typeof _applyPhotoTransform === 'function') {
-                _applyPhotoTransform(panel);
-            }
-            if (typeof window.requestAutoSave === 'function') {
-                window.requestAutoSave();
-            }
-        });
-
-        // 2. Drag & Drop: Hem masaüstünden hem de "Görseller" havuzundan sürükle-bırak
-        panel.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            e.dataTransfer.dropEffect = 'copy';
-            panel.style.outline = '3px dashed #38bdf8';
-            panel.style.outlineOffset = '-3px';
-        });
-        panel.addEventListener('dragleave', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            panel.style.outline = '';
-            panel.style.outlineOffset = '';
-        });
-        panel.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            panel.style.outline = '';
-            panel.style.outlineOffset = '';
-
-            // A. "Görseller" sekmesindeki karttan mı sürüklendi?
-            const stagingId = e.dataTransfer.getData('application/x-staging-id') || e.dataTransfer.getData('text/plain');
-            if (stagingId && window.PhotoStagingArchive && Array.isArray(window.PhotoStagingArchive.items)) {
-                const item = window.PhotoStagingArchive.items.find(it => it.id === stagingId);
-                if (item && item.dataUrl) {
-                    window.updatePanelImage(panel, item.dataUrl);
-                    return;
-                }
-            }
-
-            // B. Masaüstünden dosya mı bırakıldı?
-            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                const file = e.dataTransfer.files[0];
-                if (file && file.type.startsWith('image/')) {
-                    const reader = new FileReader();
-                    reader.onload = (re) => {
-                        window.updatePanelImage(panel, re.target.result);
-                    };
-                    reader.readAsDataURL(file);
-                }
-            }
-        });
-    });
-    
     requestAnimationFrame(() => {
         if(typeof redrawAll === 'function') redrawAll();
         if(window.TemplateFrame && typeof window.TemplateFrame.onTemplateChanged === 'function') {
@@ -878,49 +788,6 @@ function renderKTemplate(id){
 }
 
 window.renderKTemplate = renderKTemplate;
-
-window.updatePanelImage = function(panel, dataUrl) {
-    if (!panel || !dataUrl) return;
-    panel.dataset.savedBg = "url('" + dataUrl + "')";
-    panel.style.backgroundImage = "url('" + dataUrl + "')";
-    panel.style.backgroundSize = 'cover';
-    panel.style.backgroundPosition = 'center';
-    
-    panel._nativeImg = null;
-    panel._nativeImgSrc = null;
-    delete panel._cachedGlCanvas;
-
-    const inner = panel.querySelector('.photo-inner-zoom');
-    if (inner) {
-        inner.style.backgroundImage = "url('" + dataUrl + "')";
-    }
-
-    panel.dataset.zpScale = '1';
-    panel.dataset.zpX = '0';
-    panel.dataset.zpY = '0';
-
-    if (typeof _preparePhoto === 'function') {
-        _preparePhoto(panel);
-    }
-    if (typeof _applyPhotoTransform === 'function') {
-        _applyPhotoTransform(panel);
-    }
-
-    if (window.PhotoStagingArchive && typeof window.PhotoStagingArchive.addItem === 'function') {
-        const exists = window.PhotoStagingArchive.items.some(it => it.dataUrl === dataUrl);
-        if (!exists) {
-            window.PhotoStagingArchive.addItem({
-                id: 'slot_img_' + Date.now(),
-                dataUrl: dataUrl,
-                thumbUrl: dataUrl,
-                title: 'Şablon Fotoğrafı',
-                key: 'local_file'
-            }, false);
-        }
-    }
-
-    if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
-};
 
 window._canvaCokluFotoYukle = function(files, startIndex) {
     const canvaL = document.getElementById('canva-render-layer');

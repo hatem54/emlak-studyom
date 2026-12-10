@@ -133,13 +133,18 @@ function bindDrag(el){
     el.dataset.dragBound = 'true';
     let dragging=false, resizing=false, sx, sy, il, it, iw, ih, moved=false, downTime=0, multiSelectKey=false, moveRAF=null, lastClientX=0, lastClientY=0;
     let cached3DTargets = [];
+    let gpuTranslateMode = false, rawBaseTransform = '', dragBaseTransform = '', lastGpuDx = 0, lastGpuDy = 0, hasSaberInDrag = false, hasAnyNeonTextInDrag = false, relOriginX = 0, relOriginY = 0;
     
     el.addEventListener('mousemove', e => {
+        if (dragging || resizing) return;
         const rect = el.getBoundingClientRect();
-        if (e.clientX >= rect.right - 20 && e.clientY >= rect.bottom - 20) {
+        const isSelectedNow = el.classList.contains('el-selected');
+        const isCalloutLike = el.classList.contains('callout-wrap') || el.classList.contains('svg-callout') || el.classList.contains('co-neon-block') || el.classList.contains('editable-draw') || el.classList.contains('tb-image-frame');
+        const allowCornerCursor = isSelectedNow && !isCalloutLike && rect.width >= 44 && rect.height >= 28;
+        if (allowCornerCursor && e.clientX >= rect.right - 10 && e.clientY >= rect.bottom - 10) {
             el.style.cursor = 'se-resize';
         } else {
-            el.style.cursor = dragging ? 'grabbing' : (el.dataset.editingText ? 'text' : 'grab');
+            el.style.cursor = el.dataset.editingText ? 'text' : (isSelectedNow ? 'grab' : 'default');
         }
     });
 
@@ -212,7 +217,13 @@ function bindDrag(el){
         const isCallout = el.classList.contains('callout-wrap') || el.classList.contains('svg-callout') || el.classList.contains('co-neon-block') || el.classList.contains('editable-draw') || el.classList.contains('tb-image-frame');
         
         const isFreeCornerEditing = el.classList.contains('free-corner-editing');
-        if (!isCallout && !isFreeCornerEditing && (c.clientX >= rect.right - 20 && c.clientY >= rect.bottom - 20)) {
+        const isCornerHit = (wasSelected && !isCallout && !isFreeCornerEditing && rect.width >= 44 && rect.height >= 28 && (c.clientX >= rect.right - 10 && c.clientY >= rect.bottom - 10));
+        if (isCornerHit && !multiSelectKey && window.selectedElements && window.selectedElements.length > 1 && el.closest && el.closest('#canva-render-layer, .cvr-base')) {
+            if (typeof selectElement === 'function') {
+                selectElement(el, false, true, 'auto', true);
+            }
+        }
+        if (isCornerHit) {
             resizing = true;
             if (typeof window.isStretchableFreeText === 'function' && window.isStretchableFreeText(el) && typeof window.captureStretchStartState === 'function') {
                 el._dragStretchState = window.captureStretchStartState(el);
@@ -237,10 +248,24 @@ function bindDrag(el){
         sx=c.clientX;
         sy=c.clientY;
         const cs=getComputedStyle(el);
+        const isRelPos = (cs.position === 'relative' || cs.position === 'sticky');
+        const parsedCsL = parseFloat(cs.left);
+        const parsedCsT = parseFloat(cs.top);
         const parsedL = parseFloat(el.style.left);
-        il = !isNaN(parsedL) ? parsedL : (parseFloat(cs.left) || el.offsetLeft || 0);
+        il = !isNaN(parsedL) ? parsedL : (!isNaN(parsedCsL) ? parsedCsL : (isRelPos ? 0 : (el.offsetLeft || 0)));
         const parsedT = parseFloat(el.style.top);
-        it = !isNaN(parsedT) ? parsedT : (parseFloat(cs.top) || el.offsetTop || 0);
+        it = !isNaN(parsedT) ? parsedT : (!isNaN(parsedCsT) ? parsedCsT : (isRelPos ? 0 : (el.offsetTop || 0)));
+        relOriginX = 0;
+        relOriginY = 0;
+        if (isRelPos) {
+            const cc = document.getElementById('canvas-container');
+            if (cc) {
+                const cRect = cc.getBoundingClientRect();
+                const gScale = (typeof window.getGlobalScale === 'function' ? window.getGlobalScale() : 1) || 1;
+                relOriginX = (rect.left - cRect.left) / gScale - il;
+                relOriginY = (rect.top - cRect.top) / gScale - it;
+            }
+        }
         el.dataset.dragStartX = il;
         el.dataset.dragStartY = it;
         
@@ -257,10 +282,13 @@ function bindDrag(el){
         if (window.selectedElements && window.selectedElements.length > 0) {
             window.selectedElements.forEach(selEl => {
                 const s_cs = getComputedStyle(selEl);
+                const s_isRel = (s_cs.position === 'relative' || s_cs.position === 'sticky');
+                const s_parsedCsL = parseFloat(s_cs.left);
+                const s_parsedCsT = parseFloat(s_cs.top);
                 const s_parsedL = parseFloat(selEl.style.left);
-                selEl.dataset.dragStartX = !isNaN(s_parsedL) ? s_parsedL : (parseFloat(s_cs.left) || selEl.offsetLeft || 0);
+                selEl.dataset.dragStartX = !isNaN(s_parsedL) ? s_parsedL : (!isNaN(s_parsedCsL) ? s_parsedCsL : (s_isRel ? 0 : (selEl.offsetLeft || 0)));
                 const s_parsedT = parseFloat(selEl.style.top);
-                selEl.dataset.dragStartY = !isNaN(s_parsedT) ? s_parsedT : (parseFloat(s_cs.top) || selEl.offsetTop || 0);
+                selEl.dataset.dragStartY = !isNaN(s_parsedT) ? s_parsedT : (!isNaN(s_parsedCsT) ? s_parsedCsT : (s_isRel ? 0 : (selEl.offsetTop || 0)));
                 selEl.dataset.dragStartWidth = selEl.offsetWidth;
                 selEl.dataset.dragStartHeight = selEl.offsetHeight;
                 selEl.dataset.dragStartFontSize = parseFloat(window.getComputedStyle(selEl).fontSize) || 16;
@@ -301,10 +329,14 @@ function bindDrag(el){
         const startTargets = (window.selectedElements && window.selectedElements.length > 0 && window.selectedElements.includes(el))
             ? window.selectedElements
             : [el];
-        let hasSaberInDrag = false;
+        hasSaberInDrag = false;
+        hasAnyNeonTextInDrag = false;
         startTargets.forEach(tEl => {
             tEl._cachedDragW = tEl.offsetWidth;
             tEl._cachedDragH = tEl.offsetHeight;
+            if (tEl.dataset && (tEl.dataset.saberActive === 'true' || (tEl.classList && tEl.classList.contains('neon-text-el')))) {
+                hasAnyNeonTextInDrag = true;
+            }
             if (tEl.classList.contains('editable-draw')) {
                 const pObj = (typeof drawPaths !== 'undefined')
                     ? drawPaths.find(p => p.el === tEl || (p.id && p.id === tEl.dataset.pathId) || (tEl.dataset.pathIndex !== undefined && drawPaths[parseInt(tEl.dataset.pathIndex)] === p))
@@ -324,8 +356,22 @@ function bindDrag(el){
                 }
             }
         });
-        if (hasSaberInDrag) {
-            // Saber koordinatları hazırlandı
+        gpuTranslateMode = !!(dragging && !resizing &&
+            !el.classList.contains('tb-image-frame') &&
+            !el.classList.contains('editable-draw') &&
+            startTargets.length <= 1 &&
+            (!cached3DTargets || cached3DTargets.length === 0) &&
+            !hasAnyNeonTextInDrag);
+        if (gpuTranslateMode) {
+            rawBaseTransform = el.style.transform || '';
+            dragBaseTransform = (rawBaseTransform && rawBaseTransform !== 'none') ? rawBaseTransform : '';
+            lastGpuDx = 0;
+            lastGpuDy = 0;
+            el._gpuTranslateActive = true;
+            el.style.willChange = 'transform';
+            el.style.cursor = 'grabbing';
+        } else {
+            delete el._gpuTranslateActive;
         }
     }
     function move(e){
@@ -342,10 +388,13 @@ function bindDrag(el){
             return;
         }
         
+        const tc = e.touches ? e.touches[0] : e;
+        if (!resizing && !moved && Math.hypot(tc.clientX - sx, tc.clientY - sy) < 4) {
+            return;
+        }
         e.preventDefault();
         moved=true;
         
-        const tc = e.touches ? e.touches[0] : e;
         lastClientX = tc.clientX;
         lastClientY = tc.clientY;
         
@@ -477,11 +526,17 @@ function bindDrag(el){
                             const fsInput = document.getElementById('elFontSize');
                             const fsVal = document.getElementById('elFontSizeVal');
                             if(fsInput) { fsInput.value = newFontSize; if(fsVal) fsVal.textContent = Math.round(newFontSize); }
+                            const qSlider = document.getElementById('quickTextSizeSlider');
+                            const qVal = document.getElementById('quickTextSizeVal');
+                            if(qSlider) { qSlider.value = Math.round(newFontSize); if(qVal) qVal.textContent = Math.round(newFontSize) + 'px'; }
                         }
                     }
                 } else {
                     el.style.width = newW + 'px';
                     el.style.height = newH + 'px';
+                }
+                if (typeof window.updateTextHandleLayout === 'function') {
+                    window.updateTextHandleLayout(el);
                 }
                 
                 if (typeof selectedEl !== 'undefined' && selectedEl === el) {
@@ -553,34 +608,46 @@ function bindDrag(el){
             const curW = el._cachedDragW || el.offsetWidth;
             const curH = el._cachedDragH || el.offsetHeight;
             if (window.getSnapGuides && !multiSelectKey && !resizing) {
-                const snap = window.getSnapGuides(newL + curW / 2, newT + curH / 2, el, false);
-                newL = snap.x - curW / 2;
-                newT = snap.y - curH / 2;
+                const snap = window.getSnapGuides(newL + relOriginX + curW / 2, newT + relOriginY + curH / 2, el, false);
+                newL = (snap.x - curW / 2) - relOriginX;
+                newT = (snap.y - curH / 2) - relOriginY;
                 if (window.drawSnapGuides) window.drawSnapGuides(snap.guides);
             }
 
-            el.style.left = newL + 'px';
-            el.style.top = newT + 'px';
-            el.style.bottom = 'auto';
-            el.style.right = 'auto';
-            if (el.classList.contains('editable-draw')) {
-                el.dataset.baseLeft = newL;
-                el.dataset.baseTop = newT;
-            }
-            if (el.classList.contains('tb-image-frame')) {
-                el.classList.toggle('tools-below', (parseFloat(el.style.top) || el.offsetTop || 0) < 42);
-                if (window.Template3DFrame && typeof window.Template3DFrame.applyTransform === 'function') {
-                    window.Template3DFrame.applyTransform(el);
-                    if (typeof window.Template3DFrame.updateGizmoPosition === 'function') {
-                        window.Template3DFrame.updateGizmoPosition(el);
+            if (gpuTranslateMode) {
+                lastGpuDx = newL - il;
+                lastGpuDy = newT - it;
+                const tStr = `translate3d(${lastGpuDx.toFixed(2)}px, ${lastGpuDy.toFixed(2)}px, 0)`;
+                el.style.transform = dragBaseTransform ? `${tStr} ${dragBaseTransform}` : tStr;
+                if (window.TextFreeCorner && typeof window.TextFreeCorner._onHostDragTranslate === 'function') {
+                    window.TextFreeCorner._onHostDragTranslate(el, lastGpuDx, lastGpuDy);
+                }
+            } else {
+                el.style.left = newL + 'px';
+                el.style.top = newT + 'px';
+                el.style.bottom = 'auto';
+                el.style.right = 'auto';
+                if (el.classList.contains('editable-draw')) {
+                    el.dataset.baseLeft = newL;
+                    el.dataset.baseTop = newT;
+                }
+                if (el.classList.contains('tb-image-frame')) {
+                    el.classList.toggle('tools-below', (parseFloat(el.style.top) || el.offsetTop || 0) < 42);
+                    if (window.Template3DFrame && typeof window.Template3DFrame.applyTransform === 'function') {
+                        window.Template3DFrame.applyTransform(el);
+                        if (typeof window.Template3DFrame.updateGizmoPosition === 'function') {
+                            window.Template3DFrame.updateGizmoPosition(el);
+                        }
+                    }
+                } else if (resizing) {
+                    if (typeof window.syncElementTransform === 'function') {
+                        window.syncElementTransform(el);
+                    } else {
+                        const rot = el.dataset.rotation || 0;
+                        const scale = el.dataset.scale || 1;
+                        el.style.transform = `rotate(${rot}deg) scale(${scale})`;
                     }
                 }
-            } else if (typeof window.syncElementTransform === 'function') {
-                window.syncElementTransform(el);
-            } else {
-                const rot = el.dataset.rotation || 0;
-                const scale = el.dataset.scale || 1;
-                el.style.transform = `rotate(${rot}deg) scale(${scale})`;
             }
             
             const selectedOtherTargets = (window.selectedElements && window.selectedElements.length > 1 && window.selectedElements.includes(el))
@@ -615,17 +682,7 @@ function bindDrag(el){
             }
 
             // 🌟 3D Ögeleri 2D Sürükleme ile Eşzamanlı Taşı (Karma Çoklu Taşıma)
-            let sel3DList = (cached3DTargets && cached3DTargets.length > 0) ? cached3DTargets : [];
-            if (sel3DList.length === 0 && window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function') {
-                sel3DList = window.ThreeDGrouping.getSelected3DElements() || [];
-            }
-            if (sel3DList.length === 0 && window.ThreeDEngine && (
-                (typeof window.ThreeDEngine.isSelected === 'function' && window.ThreeDEngine.isSelected()) ||
-                (typeof window.ThreeDEngine.getSelected === 'function' && window.ThreeDEngine.getSelected())
-            )) {
-                const active3D = (typeof window.ThreeDEngine.getActiveElement === 'function') ? window.ThreeDEngine.getActiveElement() : null;
-                if (active3D) sel3DList = [active3D];
-            }
+            const sel3DList = (cached3DTargets && cached3DTargets.length > 0) ? cached3DTargets : null;
             if (sel3DList && sel3DList.length > 0) {
                 sel3DList.forEach(item => {
                     if (item._dragStartPosX !== undefined) {
@@ -709,12 +766,14 @@ function bindDrag(el){
                     }
                 });
                 
-                if (window.SaberEngine && typeof window.SaberEngine.updateTextSaberPositions === 'function') {
+                if (hasAnyNeonTextInDrag && window.SaberEngine && typeof window.SaberEngine.updateTextSaberPositions === 'function') {
                     window.SaberEngine.updateTextSaberPositions();
                 }
-                const sApp = typeof window.SaberEngine.getApp === 'function' ? window.SaberEngine.getApp() : null;
-                if (sApp && sApp.renderer && sApp.stage && (!sApp.ticker || !sApp.ticker.started)) {
-                    try { sApp.renderer.render(sApp.stage); } catch(e) {}
+                if (hasSaberInDrag || hasAnyNeonTextInDrag) {
+                    const sApp = typeof window.SaberEngine.getApp === 'function' ? window.SaberEngine.getApp() : null;
+                    if (sApp && sApp.renderer && sApp.stage && (!sApp.ticker || !sApp.ticker.started)) {
+                        try { sApp.renderer.render(sApp.stage); } catch(e) {}
+                    }
                 }
             }
         }
@@ -723,6 +782,50 @@ function bindDrag(el){
     function up(){
         if (window.clearSnapGuides) window.clearSnapGuides();
         if(!dragging && !resizing)return;
+
+        if (gpuTranslateMode) {
+            el.style.transform = rawBaseTransform;
+            el.style.willChange = '';
+            el.style.cursor = '';
+            delete el._gpuTranslateActive;
+            if (moved) {
+                const finalDx = lastGpuDx;
+                const finalDy = lastGpuDy;
+                if (moveRAF) {
+                    cancelAnimationFrame(moveRAF);
+                    moveRAF = null;
+                    const c = { clientX: lastClientX, clientY: lastClientY };
+                    const deltaX = (c.clientX - sx) / window.getGlobalScale();
+                    const deltaY = (c.clientY - sy) / window.getGlobalScale();
+                    let newL = il + deltaX;
+                    let newT = it + deltaY;
+                    if (window.getSnapGuides && !multiSelectKey && !resizing) {
+                        const snap = window.getSnapGuides(newL + relOriginX + (el._cachedDragW || el.offsetWidth)/2, newT + relOriginY + (el._cachedDragH || el.offsetHeight)/2, el, false);
+                        newL = (snap.x - (el._cachedDragW || el.offsetWidth)/2) - relOriginX;
+                        newT = (snap.y - (el._cachedDragH || el.offsetHeight)/2) - relOriginY;
+                    }
+                    el.style.left = newL + 'px';
+                    el.style.top = newT + 'px';
+                    el.style.bottom = 'auto';
+                    el.style.right = 'auto';
+                    if (window.TextFreeCorner && typeof window.TextFreeCorner._onHostDragCommit === 'function') {
+                        window.TextFreeCorner._onHostDragCommit(el, newL - il, newT - it);
+                    }
+                } else {
+                    el.style.left = (il + finalDx) + 'px';
+                    el.style.top = (it + finalDy) + 'px';
+                    el.style.bottom = 'auto';
+                    el.style.right = 'auto';
+                    if (window.TextFreeCorner && typeof window.TextFreeCorner._onHostDragCommit === 'function') {
+                        window.TextFreeCorner._onHostDragCommit(el, finalDx, finalDy);
+                    }
+                }
+            } else if (moveRAF) {
+                cancelAnimationFrame(moveRAF);
+                moveRAF = null;
+            }
+            gpuTranslateMode = false;
+        }
 
         if (moveRAF) {
             cancelAnimationFrame(moveRAF);
@@ -734,9 +837,9 @@ function bindDrag(el){
                 let newL = il + deltaX;
                 let newT = it + deltaY;
                 if (window.getSnapGuides && !multiSelectKey && !resizing) {
-                    const snap = window.getSnapGuides(newL + (el.offsetWidth)/2, newT + (el.offsetHeight)/2, el, false);
-                    newL = snap.x - (el.offsetWidth)/2;
-                    newT = snap.y - (el.offsetHeight)/2;
+                    const snap = window.getSnapGuides(newL + relOriginX + (el.offsetWidth)/2, newT + relOriginY + (el.offsetHeight)/2, el, false);
+                    newL = (snap.x - (el.offsetWidth)/2) - relOriginX;
+                    newT = (snap.y - (el.offsetHeight)/2) - relOriginY;
                 }
                 el.style.left = newL + 'px';
                 el.style.top = newT + 'px';
@@ -792,7 +895,7 @@ function bindDrag(el){
             window.TextProTools.rerenderTextWarp(el);
         }
         el.classList.remove('dragging');
-        if (window.SaberEngine && typeof window.SaberEngine.updateTextSaberPositions === 'function') {
+        if ((hasAnyNeonTextInDrag || wasResizingDrag) && window.SaberEngine && typeof window.SaberEngine.updateTextSaberPositions === 'function') {
             window.SaberEngine.updateTextSaberPositions();
         }
         const clickDuration=Date.now()-downTime;
@@ -1051,6 +1154,9 @@ function bindDrag(el){
                 cached3DTargets = [];
             }
 
+            if (moved) {
+                window._suppressOutsideDeselectUntil = Date.now() + 700;
+            }
             document.removeEventListener('mousemove', move);
             document.removeEventListener('touchmove', move);
             document.removeEventListener('mouseup', up);
@@ -1185,10 +1291,10 @@ function selectElement(el, isMulti = false, noTabSwitch = false, openSettings = 
                 const hl = selEl.querySelector('.callout-handle-length');
                 const tipH = selEl.querySelector('.dco-tip-handle');
                 const isSingleCallout = (window.selectedElements && window.selectedElements.length === 1);
-                if(ctl) ctl.style.display = 'none';
+                if(ctl && !selEl.classList.contains('shape-el')) ctl.style.display = isSingleCallout ? 'flex' : 'none';
                 if(res && !selEl.classList.contains('shape-el')) res.style.display = isSingleCallout ? 'flex' : 'none';
                 if(rot && !selEl.classList.contains('shape-el')) rot.style.display = isSingleCallout ? 'flex' : 'none';
-                if(lk) lk.style.display = 'none';
+                if(lk && !selEl.classList.contains('shape-el')) lk.style.display = isSingleCallout ? 'flex' : 'none';
                 if(brd) brd.style.display = 'block';
                 if(hw && !selEl.classList.contains('shape-el')) hw.style.display = isSingleCallout ? 'flex' : 'none';
                 if(hl && !selEl.classList.contains('shape-el')) hl.style.display = isSingleCallout ? 'flex' : 'none';
@@ -1347,14 +1453,20 @@ function selectElement(el, isMulti = false, noTabSwitch = false, openSettings = 
         if(typeof loadElFont === 'function') loadElFont(el);
     }
     const handleTargets = (window.selectedElements && window.selectedElements.length > 0) ? window.selectedElements : [el];
-    handleTargets.forEach(tEl => {
-        if (tEl && tEl.classList && tEl.classList.contains('canvas-el') && !tEl.classList.contains('tb-image-frame') && !tEl.closest('#canva-render-layer, .cvr-base, .canva-panel, .canva-generated') && typeof window.addTextHandles === 'function') {
-            window.addTextHandles(tEl);
-        }
-        if (tEl && tEl.classList && (tEl.classList.contains('shape-el') || tEl.classList.contains('custom-graphic-badge'))) {
-            tEl.querySelectorAll('.callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-select-border, .callout-handle-width, .callout-handle-length').forEach(c => c.remove());
-        }
-    });
+    if (isMultiSelectionNow) {
+        document.querySelectorAll('.text-handle:not(.text-lock-handle)').forEach(h => {
+            if (!h.closest('#threeDBoxHandlesOverlay')) h.remove();
+        });
+    } else {
+        handleTargets.forEach(tEl => {
+            if (tEl && tEl.classList && (tEl.classList.contains('canvas-el') || tEl.classList.contains('editable-text') || tEl.classList.contains('canva-generated')) && !tEl.classList.contains('tb-image-frame') && !tEl.classList.contains('photo-panel') && !tEl.classList.contains('cvr-base') && !tEl.classList.contains('canva-panel') && typeof window.addTextHandles === 'function') {
+                window.addTextHandles(tEl);
+            }
+            if (tEl && tEl.classList && (tEl.classList.contains('shape-el') || tEl.classList.contains('custom-graphic-badge'))) {
+                tEl.querySelectorAll('.callout-controls, .callout-resizer, .callout-rotator, .callout-lock-btn, .callout-select-border, .callout-handle-width, .callout-handle-length').forEach(c => c.remove());
+            }
+        });
+    }
     if (el.classList.contains('tb-image-frame') && window.TemplateBuilder) { window.TemplateBuilder.selectFrame(el, skipScroll ? { skipScroll: true } : undefined); }
     if (!isMulti && window.ThreeDEngine && typeof window.ThreeDEngine.setSelected === 'function') { window.ThreeDEngine.setSelected(false, { silent: true, autoUnlockPhoto: false }); }
     if (typeof window.updateDockContextUI === 'function') window.updateDockContextUI(el);
@@ -1372,12 +1484,13 @@ window.updateDockContextUI = function(el) {
 };
 
 function deselect2DElements() {
+    document.body.classList.remove('multi-select-active');
     if (window.TextFreeCorner && typeof window.TextFreeCorner.hide === 'function') {
         window.TextFreeCorner.hide();
     }
-    document.querySelectorAll('.el-selected, .multi-selected').forEach(e => {
+    document.querySelectorAll('.el-selected, .multi-selected, .marquee-candidate').forEach(e => {
         if (!e.closest('#threeDBoxHandlesOverlay')) {
-            e.classList.remove('el-selected', 'multi-selected');
+            e.classList.remove('el-selected', 'multi-selected', 'marquee-candidate');
         }
     });
     document.querySelectorAll('.text-handle:not(.text-lock-handle)').forEach(h => {
@@ -1385,7 +1498,7 @@ function deselect2DElements() {
     });
     document.querySelectorAll('.callout-controls, .callout-resizer, .callout-rotator, .callout-select-border, .callout-handle-width, .callout-handle-length, .dco-tip-handle').forEach(c => c.style.display = 'none');
     document.querySelectorAll('.callout-lock-btn').forEach(c => c.style.display = 'flex');
-    document.querySelectorAll('.co-neon-block, .shape-el, .editable-draw').forEach(n => {
+    document.querySelectorAll('.co-neon-block, .shape-el, .editable-draw, .editable-text, .brand-element').forEach(n => {
         n.style.outline = 'none';
         n.style.outlineOffset = '0px';
     });

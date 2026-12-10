@@ -90,8 +90,11 @@
         return null;
     }
 
-    function _getPhotoTransformInfo() {
-        const { w: cW, h: cH } = _getCanvasLogicalSize();
+    function _getPhotoTransformInfo(overrideBoxW = 0, overrideBoxH = 0) {
+        const { w: baseCW, h: baseCH } = _getCanvasLogicalSize();
+        const useOverride = (overrideBoxW > 0 && overrideBoxH > 0);
+        const cW = useOverride ? overrideBoxW : baseCW;
+        const cH = useOverride ? overrideBoxH : baseCH;
         const pl = document.getElementById('photo-layer');
         const img = _getNativePhotoElement();
         if (!pl || !img) {
@@ -112,8 +115,9 @@
         const sliderX = document.getElementById('photoXCtrl') ? (parseFloat(document.getElementById('photoXCtrl').value) || 0) : (parseFloat(pl.dataset.sX) || 50);
         const sliderY = document.getElementById('photoYCtrl') ? (parseFloat(document.getElementById('photoYCtrl').value) || 0) : (parseFloat(pl.dataset.sY) || 50);
         const scale = parseFloat(pl.dataset.zpScale) || 1;
-        const panX = parseFloat(pl.dataset.zpX) || 0;
-        const panY = parseFloat(pl.dataset.zpY) || 0;
+        const panScale = useOverride ? Math.min(cW / Math.max(1, baseCW), cH / Math.max(1, baseCH)) : 1;
+        const panX = (parseFloat(pl.dataset.zpX) || 0) * panScale;
+        const panY = (parseFloat(pl.dataset.zpY) || 0) * panScale;
 
         const imgRatio = natW / natH;
         const boxRatio = cW / cH;
@@ -192,9 +196,18 @@
 
     function _drawMaskMappedToTarget(ctx, maskCanvas, targetW, targetH) {
         if (!ctx || !maskCanvas) return;
-        const t = _getPhotoTransformInfo();
+        const liveInfo = _getPhotoTransformInfo();
+        const aspectDiff = Math.abs((targetW / Math.max(1, targetH)) - (liveInfo.cW / Math.max(1, liveInfo.cH)));
+        const t = (aspectDiff > 0.015) ? _getPhotoTransformInfo(targetW, targetH) : liveInfo;
         if (!t.hasPhoto) {
-            ctx.drawImage(maskCanvas, 0, 0, targetW, targetH);
+            if (aspectDiff > 0.015) {
+                const isoScale = Math.max(targetW / Math.max(1, liveInfo.cW), targetH / Math.max(1, liveInfo.cH));
+                const dw = liveInfo.cW * isoScale;
+                const dh = liveInfo.cH * isoScale;
+                ctx.drawImage(maskCanvas, (targetW - dw) * 0.5, (targetH - dh) * 0.5, dw, dh);
+            } else {
+                ctx.drawImage(maskCanvas, 0, 0, targetW, targetH);
+            }
             return;
         }
         const effX = targetW / t.cW;
@@ -574,8 +587,8 @@
         const sw = src.naturalWidth || src.width || targetW;
         const sh = src.naturalHeight || src.height || targetH;
         if (!sw || !sh) return;
-        // Eğer kaynak zaten photo-render-canvas ise doğrudan birebir çiz
-        if (src.tagName === 'CANVAS') {
+        // Eğer kaynak zaten photo-render-canvas / snapshot ise ve hedef en-boy oranı eşleşiyorsa birebir çiz; farklı oranda cover kırpması uygula
+        if (src.tagName === 'CANVAS' && Math.abs((sw / sh) - (targetW / Math.max(1, targetH))) <= 0.015) {
             ctx.drawImage(src, 0, 0, targetW, targetH);
             return;
         }

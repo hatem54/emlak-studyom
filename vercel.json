@@ -1,0 +1,48 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000" }
+      ]
+    },
+    {
+      "source": "/admin.html",
+      "headers": [
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    }
+  ],
+  "redirects": [
+    { "source": "/docs", "destination": "/", "permanent": false },
+    { "source": "/docs/:path*", "destination": "/", "permanent": false },
+    { "source": "/archive", "destination": "/", "permanent": false },
+    { "source": "/archive/:path*", "destination": "/", "permanent": false },
+    { "source": "/assets_backup", "destination": "/", "permanent": false },
+    { "source": "/assets_backup/:path*", "destination": "/", "permanent": false },
+    { "source": "/scratch", "destination": "/", "permanent": false },
+    { "source": "/scratch/:path*", "destination": "/", "permanent": false },
+    { "source": "/node_modules", "destination": "/", "permanent": false },
+    { "source": "/node_modules/:path*", "destination": "/", "permanent": false },
+    { "source": "/.agents/:path*", "destination": "/", "permanent": false },
+    { "source": "/scripts", "destination": "/", "permanent": false },
+    { "source": "/scripts/:path*", "destination": "/", "permanent": false },
+    { "source": "/supabase_schema.sql", "destination": "/", "permanent": false },
+    { "source": "/AGENTS.md", "destination": "/", "permanent": false },
+    { "source": "/GEMINI.md", "destination": "/", "permanent": false },
+    { "source": "/README.md", "destination": "/", "permanent": false },
+    { "source": "/UI_DESIGN_SYSTEM.md", "destination": "/", "permanent": false },
+    { "source": "/SISTEM_DURUMU_VE_TAMAMLANANLAR.md", "destination": "/", "permanent": false },
+    { "source": "/PRODUCTION_AUDIT_REPORT.md", "destination": "/", "permanent": false },
+    { "source": "/update.ps1", "destination": "/", "permanent": false },
+    { "source": "/package.json", "destination": "/", "permanent": false },
+    { "source": "/package-lock.json", "destination": "/", "permanent": false },
+    { "source": "/vercel.json", "destination": "/", "permanent": false }
+  ]
+}

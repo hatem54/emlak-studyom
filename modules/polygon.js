@@ -214,7 +214,12 @@ document.addEventListener('mousedown', e => {
     }
 
     if(!e.target || !e.target.closest) return;
-    const cTarget = e.target.closest('.canvas-el, .added-icon, .draggable, .cvi-item, .co-neon-block, .vertex-handle, .text-handle, .callout-controls, .callout-resizer, .callout-rotator, .lp-item, .panel, .lp-header, .editable-draw, .callout-wrap, .callout-item, .svg-callout, .sat-measure-callout, .parcel-badge-callout, .tb-image-frame, .tb-frame-handle, .tb-frame-floating-tools, .tb-floating-btn, .tb-frame-clip, .tb-frame-inner, .tb-frame-img');
+    const hitPanel = e.target.closest('.photo-panel');
+    if (hitPanel && typeof window._isInteractiveTemplateSlot === 'function' && window._isInteractiveTemplateSlot(hitPanel)) {
+        const isOverlay = e.target.closest('.editable-text, .canvas-el, .draggable, .added-icon, .callout-wrap, .text-handle, button');
+        if (!isOverlay) return;
+    }
+    const cTarget = e.target.closest('.canvas-el, .added-icon, .draggable, .cvi-item, .co-neon-block, .vertex-handle, .text-handle, .callout-controls, .callout-resizer, .callout-rotator, .lp-item, .panel, .lp-header, .editable-draw, .callout-wrap, .callout-item, .svg-callout, .sat-measure-callout, .parcel-badge-callout, .tb-image-frame, .tb-frame-handle, .tb-frame-floating-tools, .tb-floating-btn, .tb-frame-clip, .tb-frame-inner, .tb-frame-img, .kolaj-cerceve, .kolaj-yazi, .kolaj-bilgi-item, .kolaj-tutamac');
     
     if (e.target.closest('.panel, .lp-header, button, input, select, textarea, .modal-overlay, .app-context-menu, #threeDStudioPanel, .three-d-panel, #threeDDockControls, .dock-3d-controls, #dock3DStepperPopover, .three-d-context-menu')) return;
     
@@ -294,11 +299,11 @@ const handleMarqueeMove = function(e) {
             const elements = rawElements.filter(el => {
                 return !rawElements.some(parent => parent !== el && parent.contains(el));
             });
-            const tol = 12;
             elements.forEach(el => {
                 if(el.style.display === 'none' || el.style.visibility === 'hidden' || el.dataset.locked === 'true') return;
                 const rect = getElementScreenRect(el);
                 if (!rect) return;
+                const tol = (el.closest && el.closest('#canva-render-layer, .cvr-base')) ? 0 : 12;
                 const hit = (
                     rect.left < mBox.right + tol &&
                     rect.right > mBox.left - tol &&
@@ -332,6 +337,7 @@ const handleMarqueeEnd = function(e) {
         polyMarqueeBox = null;
     }
     document.querySelectorAll('.poly-marquee-box').forEach(el => el.remove());
+    document.querySelectorAll('.marquee-candidate').forEach(el => el.classList.remove('marquee-candidate'));
     
     if (mRect && mRect.width > 5 && mRect.height > 5) {
             const multiSelectKey = e.ctrlKey || e.shiftKey;
@@ -345,11 +351,11 @@ const handleMarqueeEnd = function(e) {
             });
             
             const matchedElements = [];
-            const tol = 12;
             elements.forEach(el => {
                 if(el.style.display === 'none' || el.style.visibility === 'hidden' || el.dataset.locked === 'true') return;
                 const rect = getElementScreenRect(el);
                 if (!rect) return;
+                const tol = (el.closest && el.closest('#canva-render-layer, .cvr-base')) ? 0 : 12;
                 
                 if (rect.left < mRect.right + tol &&
                     rect.right > mRect.left - tol &&
@@ -486,14 +492,15 @@ const handleMarqueeEnd = function(e) {
             // 🛡️ Tıklama 3D Studio Paneli, 3D Kontrolleri veya Popover içine yapıldıysa asla boş alana tıklandı sayma
             if (e.target && e.target.closest && e.target.closest(
                 '#threeDStudioPanel, .three-d-panel, #threeDDockControls, .dock-3d-controls, ' +
-                '#threeDGizmoOverlay, #threeDCornerPinOverlay, #threeDCanvasBadge, #dock3DStepperPopover, ' +
-                '.three-d-context-menu, #threeDTextureSectionHost, .three-d-section, #threeDTextureSection'
+                '#threeDGizmoOverlay, #threeDCornerPinOverlay, .three-d-pin-node, #threeDCanvasBadge, #dock3DStepperPopover, ' +
+                '#freeCornerWarpOverlay, .free-corner-overlay, .free-corner-dot, ' +
+                '.three-d-context-menu, #threeDTextureSectionHost, .three-d-section, #threeDTextureSection, .swal2-container'
             )) {
                 return;
             }
 
             // 🛡️ Sürükleme aktifken veya az önce bittiyse window capture mouseup seçimi düşürmesin
-            if (window._isThreeDDragging || (window._justFinishedThreeDDragUntil && Date.now() < window._justFinishedThreeDDragUntil) || document.querySelector('.dragging')) {
+            if (window._isThreeDDragging || (window._justFinishedThreeDDragUntil && Date.now() < window._justFinishedThreeDDragUntil) || (window._suppressOutsideDeselectUntil && Date.now() < window._suppressOutsideDeselectUntil) || document.querySelector('.dragging')) {
                 return;
             }
 
@@ -503,7 +510,9 @@ const handleMarqueeEnd = function(e) {
                 '.callout-controls, .callout-resizer, .callout-rotator, .lp-item, .panel, .lp-header, .editable-draw, ' +
                 '.callout-wrap, .callout-item, .svg-callout, .sat-measure-callout, .parcel-badge-callout, ' +
                 '.tb-image-frame, .tb-frame-handle, .tb-frame-floating-tools, .tb-floating-btn, .tb-frame-clip, .tb-frame-inner, .tb-frame-img, ' +
-                '.three-d-gizmo-tip, .three-d-gizmo-dot, .three-d-gizmo-sun, button, input, select, textarea, .modal, .context-menu, .app-context-menu, ' +
+                '.three-d-gizmo-tip, .three-d-gizmo-dot, .three-d-gizmo-sun, .three-d-pin-node, ' +
+                '#freeCornerWarpOverlay, .free-corner-overlay, .free-corner-svg, .free-corner-poly, .free-corner-dot, ' +
+                'button, input, select, textarea, .modal, .context-menu, .app-context-menu, ' +
                 '#threeDStudioPanel, .three-d-panel, #threeDDockControls, .dock-3d-controls, #threeDGizmoOverlay, #threeDCornerPinOverlay, #threeDCanvasBadge, #dock3DStepperPopover, .three-d-context-menu, ' +
                 '.tb-3d-gizmo, .three-d-gizmo-overlay, .three-d-gizmo-svg, .three-d-gizmo-arc, .three-d-gizmo-hit-line, .three-d-gizmo-axis-x, .three-d-gizmo-axis-y, .three-d-gizmo-axis-z, .three-d-gizmo-origin-dot, .three-d-gizmo-hud, .three-d-gizmo-close-btn, #tbFrameSettingsSection'
             )) || (window.Template3DFrame && window.Template3DFrame.isInteracting);
@@ -528,6 +537,7 @@ window.addEventListener('touchend', handleMarqueeEnd, true);
 window.addEventListener('touchcancel', handleMarqueeEnd, true);
 window.addEventListener('blur', () => {
     document.querySelectorAll('.poly-marquee-box').forEach(el => el.remove());
+    document.querySelectorAll('.marquee-candidate').forEach(el => el.classList.remove('marquee-candidate'));
     if (polyMarqueeBox) { try { polyMarqueeBox.remove(); } catch(e) {} polyMarqueeBox = null; }
 }, true);
 window.selectAllCanvasElements = function() {

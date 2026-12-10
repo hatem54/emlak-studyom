@@ -1,10 +1,11 @@
-﻿const CACHE_NAME = 'emlak-studiom-v482-20261201-free-corner-drag-fix';
+﻿const CACHE_NAME = 'emlak-studiom-v533-20261210-security-hardening';
 const CORE_ASSETS = [
   './core/utils.js',
   './app.html',
   './modules/format-layout-adapter.js',
   './modules/frame-photo-filters.js',
   './modules/mirror-adapter.js',
+  './modules/template-responsive-engine.js',
   './modules/staging-export-trays.js',
   './js/jszip.min.js',
   './styles.css',
@@ -30,6 +31,7 @@ const CORE_ASSETS = [
   './js/autoSave.js',
   './ui/onboarding-tour.js',
   './ui/help-assistant.js',
+  './css/help-assistant-shortcuts.css',
   './modules/webgl-photo-engine.js',
   './modules/photo.js',
   './modules/colors.js',
@@ -46,9 +48,12 @@ const CORE_ASSETS = [
   './modules/drone-rig.js',
   './modules/photo-staging.js',
   './css/photo-staging.css',
+  './modules/three-d-badge-solid.js',
   './modules/three-d-engine.js',
   './modules/three-d-model-colors.js',
   './modules/canvas-wheel-scaler.js',
+  './modules/canvas-zoom.js',
+  './modules/viewport-shortcuts.js',
   './modules/layers.js',
   './modules/ai-enhancer.js',
   './modules/canvas-core.js',
@@ -58,6 +63,7 @@ const CORE_ASSETS = [
   './modules/other-callouts.js',
   './assets/logo/logo-icon.png',
   './assets/vendor/three.min.js',
+  './assets/vendor/pixi-filters.min.js',
   './assets/fonts/helvetiker_bold.typeface.json',
   './ui/pwa-install.js',
   './manifest.json'
@@ -108,11 +114,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 🛡️ Localhost / 127.0.0.1 geliştirme ortamında HTML ve navigasyon isteklerini doğrudan tarayıcıya bırak (ERR_CACHE_MISS riskini sıfırlar)
+  // 🛡️ Localhost / 127.0.0.1 geliştirme ortamında tüm istekleri doğrudan tarayıcıya bırak (önbellek bayatlamasını önler)
   if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
-    if (event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
-      return;
-    }
+    return;
   }
 
   // 🛡️ Navigasyon (Canlı/Prodüksiyon ortamı)

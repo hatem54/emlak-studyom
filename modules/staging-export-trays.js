@@ -58,17 +58,44 @@
         if (!state.carouselScaleManual || !state.carouselScale) state.carouselScale = getDefaultScale();
     }
 
-    function buildFormatOptionsHtml(selectedVal) {
+    function hasMixedPoolDimensions() {
+        const arc = window.PhotoStagingArchive;
+        if (!arc || !Array.isArray(arc.items) || arc.items.length < 2) return false;
+        const pool = (typeof arc.getSelectedItems === 'function' && arc.selectedIds && arc.selectedIds.size > 0)
+            ? arc.getSelectedItems()
+            : arc.items;
+        if (!pool || pool.length < 2) return false;
+        let firstKey = null;
+        for (const it of pool) {
+            const w = it.naturalW || it.natW || it.width || it.w || 0;
+            const h = it.naturalH || it.natH || it.height || it.h || 0;
+            if (!w || !h) continue;
+            const key = `${w}x${h}`;
+            if (!firstKey) firstKey = key;
+            else if (firstKey !== key) return true;
+        }
+        return false;
+    }
+
+    function buildFormatOptionsHtml(selectedVal, includeMultiOption = false) {
         if (typeof EXPORT_FORMATS === 'undefined' || !EXPORT_FORMATS) {
             return `<option value="Orijinal Görsel Boyutu" selected>Orijinal Görsel Boyutu</option>`;
         }
-        return Object.keys(EXPORT_FORMATS).map(name => {
+        const mixedDims = hasMixedPoolDimensions();
+        const opts = [];
+        if (includeMultiOption) {
+            opts.push(`<option value="all_formats" ${selectedVal === 'all_formats' ? 'selected' : ''}>Tüm Sosyal Medya Formatları — 1:1 + 4:5 + 9:16 + 16:9</option>`);
+        }
+        Object.keys(EXPORT_FORMATS).forEach(name => {
             const f = EXPORT_FORMATS[name];
             const cleanName = name.replace(/\s*\([^)]*\)/g, '').trim();
-            const label = `${cleanName} — ${f.w}x${f.h}`;
+            const label = (name === 'Orijinal Görsel Boyutu' && mixedDims)
+                ? `${cleanName} — Her Görsel Kendi Ölçüsünde`
+                : `${cleanName} — ${f.w}x${f.h}`;
             const sel = (name === selectedVal) ? 'selected' : '';
-            return `<option value="${escapeAttr(name)}" ${sel}>${escapeAttr(label)}</option>`;
-        }).join('');
+            opts.push(`<option value="${escapeAttr(name)}" ${sel}>${escapeAttr(label)}</option>`);
+        });
+        return opts.join('');
     }
 
     function renderTraysHtml(archive) {
@@ -105,7 +132,7 @@
                 <div class="staging-tray-row" style="flex-direction:column; align-items:stretch; gap:3px;">
                     <label style="font-size:10.5px; font-weight:700; color:#475569;">BOYUT VE FORMAT</label>
                     <select class="staging-tray-select" id="batchExportFormat" style="width:100%;" onchange="StagingExportTrays.onFieldChange('batchFormat', this.value)">
-                        ${buildFormatOptionsHtml(state.batchFormat)}
+                        ${buildFormatOptionsHtml(state.batchFormat, true)}
                     </select>
                 </div>
 

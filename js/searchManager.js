@@ -36,15 +36,14 @@ window.OmniSearch = {
         const newIndex = [];
         const seenIds = new Set();
 
-        const addEntry = (id, name, type, action, evalStr) => {
+        const addEntry = (id, name, type, action) => {
             if (!id || seenIds.has(id)) return;
             seenIds.add(id);
             newIndex.push({
                 id: id,
                 name: name,
                 type: type,
-                action: action,
-                evalStr: evalStr
+                action: action
             });
         };
         
@@ -58,9 +57,8 @@ window.OmniSearch = {
                     'Standart Şablon',
                     () => {
                         btn.click();
-                        this.addRecent(btn.id, name, 'Standart Şablon', "document.getElementById('" + btn.id + "')?.click();");
-                    },
-                    "document.getElementById('" + btn.id + "')?.click();"
+                        this.addRecent(btn.id, name, 'Standart Şablon');
+                    }
                 );
             }
         });
@@ -93,21 +91,10 @@ window.OmniSearch = {
                     if (details && !details.open) details.open = true;
                     if (typeof switchTab === 'function') switchTab('canva');
                     card.click();
-                    this.addRecent(
-                        'canva_' + cardId,
-                        fullName,
-                        type,
-                        "const c = document.querySelector('.canva-tpl-card[data-id=\"" + cardId + "\"]'); if(c){ const d = c.closest('details'); if(d) d.open=true; if(typeof switchTab==='function') switchTab('canva'); c.click(); }"
-                    );
+                    this.addRecent('canva_' + cardId, fullName, type);
                 };
 
-                addEntry(
-                    'canva_' + cardId,
-                    fullName,
-                    type,
-                    actionFn,
-                    "const c = document.querySelector('.canva-tpl-card[data-id=\"" + cardId + "\"]'); if(c){ const d = c.closest('details'); if(d) d.open=true; if(typeof switchTab==='function') switchTab('canva'); c.click(); }"
-                );
+                addEntry('canva_' + cardId, fullName, type, actionFn);
             }
         });
 
@@ -123,31 +110,30 @@ window.OmniSearch = {
                     () => {
                         if (typeof switchTab === 'function') switchTab('icons');
                         if (typeof addIcon === 'function') addIcon(lucideKey);
-                        this.addRecent('icon_' + lucideKey, displayName, 'İkon', "if(typeof switchTab==='function') switchTab('icons'); if(typeof addIcon==='function') addIcon('" + lucideKey + "');");
-                    },
-                    "if(typeof switchTab==='function') switchTab('icons'); if(typeof addIcon==='function') addIcon('" + lucideKey + "');"
+                        this.addRecent('icon_' + lucideKey, displayName, 'İkon');
+                    }
                 );
             });
         }
 
         // 4. Sistem Araçları & Modülleri
         const tools = [
-            { id: 'tool_callout', name: 'Vurgu Rozeti Ekle', type: 'Araç', evalStr: "if(typeof switchTab === 'function') switchTab('callout'); if(typeof window.addCallout === 'function') window.addCallout();" },
-            { id: 'tool_neon', name: 'Neon Rozet Ekle', type: 'Araç', evalStr: "if(typeof switchTab === 'function') switchTab('font'); if(typeof window.addNeonText === 'function') window.addNeonText('fully-lit', '#00f0ff', 'NEON VURGU');" },
-            { id: 'tool_text', name: 'Özel Çerçeveli Metin & Başlık Kutusu', type: 'Araç', evalStr: "if(typeof window.addCustomTextBox === 'function') window.addCustomTextBox();" },
-            { id: 'tool_free_text', name: 'Serbest Yazı Ekle', type: 'Araç', evalStr: "if(typeof window.addCustomTextOnly === 'function') window.addCustomTextOnly();" },
-            { id: 'tool_draw_free', name: 'Serbest Çizim (Kalem Modu)', type: 'Araç', evalStr: "if(typeof switchTab === 'function') switchTab('draw'); if(typeof setDrawMode === 'function') setDrawMode('free');" },
-            { id: 'tool_draw_line', name: 'Ölçü & Düz Çizgi Çek', type: 'Araç', evalStr: "if(typeof switchTab === 'function') switchTab('draw'); if(typeof setDrawMode === 'function') setDrawMode('line');" },
-            { id: 'tool_sat_map', name: 'Uydu Harita & Parsel Görseli Çek', type: 'Araç', evalStr: "if(typeof window.openSatelliteMapModal === 'function') window.openSatelliteMapModal();" },
-            { id: 'tool_voiceover', name: 'Yapay Zeka Seslendirme Stüdyosu (AI Voiceover)', type: 'Araç', evalStr: "if(typeof window.openVoiceoverStudio === 'function') window.openVoiceoverStudio();" },
-            { id: 'tool_ai_enhance', name: 'Yapay Zeka Fotoğraf İyileştirme & Filtreler', type: 'Araç', evalStr: "if(typeof switchTab === 'function') switchTab('photo');" },
-            { id: 'tool_color_matcher', name: 'PRO Renk Paleti & Şablon Renk Eşleştirici', type: 'Araç', evalStr: "if(typeof showTemplateColorModal === 'function') showTemplateColorModal();" },
-            { id: 'tool_3d_engine', name: '3D Düzlem & Kalınlıklı Metin Yerleştirici (PRO)', type: 'Araç', evalStr: "if(window.ThreeDEngine) { if(typeof window.ThreeDEngine.add3DText === 'function') window.ThreeDEngine.add3DText(); else window.ThreeDEngine.openStudio(); }" },
-            { id: 'tool_layers', name: 'Katmanlar Paneli (Tüm Nesneleri Yönet)', type: 'Araç', evalStr: "if(typeof switchTab === 'function') switchTab('layers');" },
-            { id: 'tool_qr', name: 'QR Kod Oluşturucu', type: 'Araç', evalStr: "if(typeof switchTab === 'function') switchTab('qr');" },
-            { id: 'tool_font', name: 'Tipografi & Font Seçimi', type: 'Araç', evalStr: "if(typeof switchTab === 'function') switchTab('font');" },
-            { id: 'tool_brand', name: 'Marka & Kurumsal Bilgiler', type: 'Araç', evalStr: "if(typeof switchTab === 'function') switchTab('brand');" },
-            { id: 'tool_batch', name: 'Çıktı & Yüksek Çözünürlüklü İndirme', type: 'Araç', evalStr: "if(typeof switchTab === 'function') switchTab('batch');" }
+            { id: 'tool_callout', name: 'Vurgu Rozeti Ekle', type: 'Araç', action: () => { if (typeof switchTab === 'function') switchTab('callout'); if (typeof window.addCallout === 'function') window.addCallout(); } },
+            { id: 'tool_neon', name: 'Neon Rozet Ekle', type: 'Araç', action: () => { if (typeof switchTab === 'function') switchTab('font'); if (typeof window.addNeonText === 'function') window.addNeonText('fully-lit', '#00f0ff', 'NEON VURGU'); } },
+            { id: 'tool_text', name: 'Özel Çerçeveli Metin & Başlık Kutusu', type: 'Araç', action: () => { if (typeof window.addCustomTextBox === 'function') window.addCustomTextBox(); } },
+            { id: 'tool_free_text', name: 'Serbest Yazı Ekle', type: 'Araç', action: () => { if (typeof window.addCustomTextOnly === 'function') window.addCustomTextOnly(); } },
+            { id: 'tool_draw_free', name: 'Serbest Çizim (Kalem Modu)', type: 'Araç', action: () => { if (typeof switchTab === 'function') switchTab('draw'); if (typeof setDrawMode === 'function') setDrawMode('free'); } },
+            { id: 'tool_draw_line', name: 'Ölçü & Düz Çizgi Çek', type: 'Araç', action: () => { if (typeof switchTab === 'function') switchTab('draw'); if (typeof setDrawMode === 'function') setDrawMode('line'); } },
+            { id: 'tool_sat_map', name: 'Uydu Harita & Parsel Görseli Çek', type: 'Araç', action: () => { if (typeof window.openSatelliteMapModal === 'function') window.openSatelliteMapModal(); } },
+            { id: 'tool_voiceover', name: 'Yapay Zeka Seslendirme Stüdyosu (AI Voiceover)', type: 'Araç', action: () => { if (typeof window.openVoiceoverStudio === 'function') window.openVoiceoverStudio(); } },
+            { id: 'tool_ai_enhance', name: 'Yapay Zeka Fotoğraf İyileştirme & Filtreler', type: 'Araç', action: () => { if (typeof switchTab === 'function') switchTab('photo'); } },
+            { id: 'tool_color_matcher', name: 'PRO Renk Paleti & Şablon Renk Eşleştirici', type: 'Araç', action: () => { if (typeof showTemplateColorModal === 'function') showTemplateColorModal(); } },
+            { id: 'tool_3d_engine', name: '3D Düzlem & Kalınlıklı Metin Yerleştirici (PRO)', type: 'Araç', action: () => { if (window.ThreeDEngine) { if (typeof window.ThreeDEngine.add3DText === 'function') window.ThreeDEngine.add3DText(); else window.ThreeDEngine.openStudio(); } } },
+            { id: 'tool_layers', name: 'Katmanlar Paneli (Tüm Nesneleri Yönet)', type: 'Araç', action: () => { if (typeof switchTab === 'function') switchTab('layers'); } },
+            { id: 'tool_qr', name: 'QR Kod Oluşturucu', type: 'Araç', action: () => { if (typeof switchTab === 'function') switchTab('qr'); } },
+            { id: 'tool_font', name: 'Tipografi & Font Seçimi', type: 'Araç', action: () => { if (typeof switchTab === 'function') switchTab('font'); } },
+            { id: 'tool_brand', name: 'Marka & Kurumsal Bilgiler', type: 'Araç', action: () => { if (typeof switchTab === 'function') switchTab('brand'); } },
+            { id: 'tool_batch', name: 'Çıktı & Yüksek Çözünürlüklü İndirme', type: 'Araç', action: () => { if (typeof switchTab === 'function') switchTab('batch'); } }
         ];
 
         tools.forEach(t => {
@@ -156,10 +142,9 @@ window.OmniSearch = {
                 t.name,
                 t.type,
                 () => {
-                    try { eval(t.evalStr); } catch(e){ console.error(e); }
-                    this.addRecent(t.id, t.name, t.type, t.evalStr);
-                },
-                t.evalStr
+                    try { t.action(); } catch(e){ console.error(e); }
+                    this.addRecent(t.id, t.name, t.type);
+                }
             );
         });
 
@@ -412,35 +397,56 @@ window.OmniSearch = {
                 iconColor = '#f59e0b';
             }
 
-            btn.innerHTML = `
-                <div style="display:flex; align-items:center; gap:10px;">
-                    <i class="fas ${icon}" style="color:${iconColor}; font-size:14px; width:16px; text-align:center;"></i>
-                    <div style="display:flex; flex-direction:column; gap:2px;">
-                        <span style="font-size:13px; font-weight:600; color:#f8fafc;">${t.name}</span>
-                        <span style="font-size:10px; color:#94a3b8;">${t.type}</span>
-                    </div>
-                </div>
-                <i class="fas fa-play" style="color:#64748b; font-size:10px;"></i>
-            `;
+            const leftWrap = document.createElement('div');
+            leftWrap.style.cssText = 'display:flex; align-items:center; gap:10px;';
+            const iconEl = document.createElement('i');
+            iconEl.className = `fas ${icon}`;
+            iconEl.style.cssText = `color:${iconColor}; font-size:14px; width:16px; text-align:center;`;
+            const textWrap = document.createElement('div');
+            textWrap.style.cssText = 'display:flex; flex-direction:column; gap:2px;';
+            const nameSpan = document.createElement('span');
+            nameSpan.style.cssText = 'font-size:13px; font-weight:600; color:#f8fafc;';
+            nameSpan.textContent = t.name || '';
+            const typeSpan = document.createElement('span');
+            typeSpan.style.cssText = 'font-size:10px; color:#94a3b8;';
+            typeSpan.textContent = t.type || '';
+            textWrap.appendChild(nameSpan);
+            textWrap.appendChild(typeSpan);
+            leftWrap.appendChild(iconEl);
+            leftWrap.appendChild(textWrap);
+            const playIcon = document.createElement('i');
+            playIcon.className = 'fas fa-play';
+            playIcon.style.cssText = 'color:#64748b; font-size:10px;';
+            btn.appendChild(leftWrap);
+            btn.appendChild(playIcon);
             
             btn.onclick = (e) => {
                 e.stopPropagation();
                 this.closeRecent();
-                const found = this.searchIndex.find(item => item.id === t.id);
+                const id = String(t.id || '');
+                const found = this.searchIndex.find(item => item.id === id || item.id.startsWith(id + '_'));
                 if (found && typeof found.action === 'function') {
                     try {
                         found.action();
                     } catch(err) {
                         console.error("Recent tool action error:", err);
                     }
-                } else if (t.evalStr) {
-                    try {
-                        eval(t.evalStr);
-                    } catch(err) {
-                        console.error("Recent tool eval error:", err);
+                } else if (id.startsWith('canva_')) {
+                    const rawCardId = id.slice('canva_'.length);
+                    const c = Array.from(document.querySelectorAll('.canva-tpl-card')).find(el => el.dataset.id === rawCardId || el.id === rawCardId);
+                    if (c) {
+                        const d = c.closest('details');
+                        if (d) d.open = true;
+                        if (typeof switchTab === 'function') switchTab('canva');
+                        c.click();
                     }
-                } else {
-                    console.warn("Recent tool action not found in index:", t.id);
+                } else if (id.startsWith('icon_') && typeof addIcon === 'function') {
+                    if (typeof switchTab === 'function') switchTab('icons');
+                    addIcon(id.slice('icon_'.length));
+                } else if (id) {
+                    const el = document.getElementById(id);
+                    if (el && typeof el.click === 'function') el.click();
+                    else console.warn("Recent tool action not found in index:", id);
                 }
             };
             list.appendChild(btn);

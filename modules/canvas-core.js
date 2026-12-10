@@ -173,6 +173,11 @@ function resizeCanvas(){
         hScale = 1.15;
     }
     document.documentElement.style.setProperty('--handle-scale', hScale);
+    if (typeof window.updateTextHandleLayout === 'function') {
+        document.querySelectorAll('.el-selected, [data-locked="true"], .locked-el').forEach(sel => {
+            if (!sel.closest('#threeDBoxHandlesOverlay')) window.updateTextHandleLayout(sel);
+        });
+    }
     if (window.ThreeDEngine && typeof window.ThreeDEngine.updateGizmo === 'function') {
         window.ThreeDEngine.updateGizmo();
     }
@@ -186,6 +191,7 @@ function applyStylePos(el,c){
     el.style.right='';
     el.style.width='';
     el.style.height='';
+    el.style.maxWidth='';
     el.style.transform='';
     
     // Canvas gerçek piksel çözünürlüğü (1920x1080, 3840x2160, 1200x630, 2480x3508 vb.)
@@ -215,26 +221,54 @@ function applyStylePos(el,c){
     // Dengeli ve zarif 1.18x baz çarpan
     const finalScale = resScale * 1.18;
 
+    // Standart dış çerçeve aktifse köşe öğelerinin (rozet/fiyat/detay) dar formatlarda çerçeve çizgisine taşmasını önle
+    let minFrameMargin = 0;
+    const tfEl = document.getElementById('tplOuterFrame');
+    const tfCfg = (window.TemplateFrame && window.TemplateFrame.config) ? window.TemplateFrame.config : null;
+    if (tfCfg && tfCfg.enabled !== false && (!tfEl || tfEl.style.display !== 'none')) {
+        const fScale = Math.max(0.75, Math.sqrt((cW / baseW) * (cH / baseH)));
+        const fInset = Math.round(((tfCfg.inset !== undefined) ? parseFloat(tfCfg.inset) : 36) * fScale);
+        const fBw = Math.max(1, ((tfCfg.borderWidth !== undefined) ? parseFloat(tfCfg.borderWidth) : 2) * fScale);
+        minFrameMargin = Math.ceil(fInset + fBw + Math.round(14 * fScale));
+    }
+
     // Koordinatları formata göre oranla
     if(c.top!==undefined) {
         let val = typeof c.top==='number' ? c.top : parseFloat(c.top);
         if(typeof c.top === 'number') val = Math.round(val * (cH / baseH));
+        if(minFrameMargin > 0 && !isNaN(val)) val = Math.max(val, minFrameMargin);
         el.style.top = val + 'px';
     }
     if(c.bottom!==undefined) {
         let val = typeof c.bottom==='number' ? c.bottom : parseFloat(c.bottom);
         if(typeof c.bottom === 'number') val = Math.round(val * (cH / baseH));
+        if(minFrameMargin > 0 && !isNaN(val)) val = Math.max(val, minFrameMargin);
         el.style.bottom = val + 'px';
     }
     if(c.left!==undefined) {
         let val = typeof c.left==='number' ? c.left : parseFloat(c.left);
         if(typeof c.left === 'number') val = Math.round(val * (cW / baseW));
+        if(minFrameMargin > 0 && !isNaN(val)) val = Math.max(val, minFrameMargin);
         el.style.left = val + 'px';
     }
     if(c.right!==undefined) {
         let val = typeof c.right==='number' ? c.right : parseFloat(c.right);
         if(typeof c.right === 'number') val = Math.round(val * (cW / baseW));
+        if(minFrameMargin > 0 && !isNaN(val)) val = Math.max(val, minFrameMargin);
         el.style.right = val + 'px';
+    }
+    if (el.id === 'elDetails') {
+        if (aspect < 0.85) {
+            el.style.maxWidth = Math.max(220, Math.round(cW * 0.84)) + 'px';
+            el.style.overflowWrap = 'break-word';
+            el.style.wordBreak = 'normal';
+        } else {
+            el.style.maxWidth = Math.max(300, Math.round(cW * 0.72)) + 'px';
+        }
+    }
+    if (el.id === 'elPrice') {
+        el.style.whiteSpace = 'nowrap';
+        el.style.wordBreak = 'normal';
     }
     
     if(c.transform) el.style.transform = c.transform;
@@ -301,6 +335,35 @@ function applyStylePos(el,c){
     el.dataset.storedBorderColor='#38bdf8';
     el.dataset.storedBorderWidth='0';
 }
+
+window.fixStandartLayout = function() {
+    try {
+        var ctn = document.getElementById('canvas-container');
+        if (!ctn) return;
+        var cW = parseInt(ctn.style.width, 10) || ctn.offsetWidth || 1920;
+        var cH = parseInt(ctn.style.height, 10) || ctn.offsetHeight || 1080;
+        var priceEl = document.getElementById('elPrice');
+        var detailsEl = document.getElementById('elDetails');
+        if (priceEl && typeof window.fitCanvaSingleLine === 'function') {
+            priceEl.style.whiteSpace = 'nowrap';
+            priceEl.style.wordBreak = 'normal';
+            window.fitCanvaSingleLine(priceEl, 'price', cW);
+        }
+        if (priceEl && detailsEl && priceEl.style.display !== 'none' && detailsEl.style.display !== 'none') {
+            var rP = priceEl.getBoundingClientRect();
+            var rD = detailsEl.getBoundingClientRect();
+            if (rP.width > 0 && rD.width > 0 && !(rD.right < rP.left - 8 || rD.left > rP.right + 8 || rD.bottom < rP.top - 6 || rD.top > rP.bottom + 6)) {
+                var zoom = (ctn.offsetWidth > 0 && rP.width > 0) ? (ctn.getBoundingClientRect().width / cW) : 1;
+                if (!zoom || zoom <= 0) zoom = 1;
+                var priceTopInCanvas = (rP.top - ctn.getBoundingClientRect().top) / zoom;
+                var gap = Math.max(14, Math.round(cH * 0.016));
+                detailsEl.style.top = '';
+                detailsEl.style.bottom = Math.max(16, Math.round(cH - priceTopInCanvas + gap)) + 'px';
+                detailsEl.style.maxWidth = Math.round(cW * 0.84) + 'px';
+            }
+        }
+    } catch(e) {}
+};
 
 function calculateTransformParams(ref, curr) {
     if(!ref || !curr) return { scale: 1, dx: 0, dy: 0, v4: false };
@@ -593,11 +656,15 @@ window.fitImageToCanvas = function(targetMode) {
             window.resetCanvasZoom();
         }
 
-        // 2. Modu belirle (contain <-> cover toggle)
+        // 2. Modu belirle (contain <-> cover toggle veya hedef mod: contain/cover/stretch)
         if (typeof targetMode === 'string') {
             window.photoFitMode = targetMode;
         } else {
             window.photoFitMode = (window.photoFitMode === 'contain') ? 'cover' : 'contain';
+        }
+        const fitSelect = document.getElementById('exportFitMode');
+        if (fitSelect && fitSelect.value !== window.photoFitMode) {
+            fitSelect.value = window.photoFitMode;
         }
         const isContain = (window.photoFitMode === 'contain');
 

@@ -76,13 +76,16 @@ function addQRElementToCanvas(dataUrl) {
     imgEl.style.width = '150px';
     imgEl.style.height = 'auto';
     imgEl.style.aspectRatio = '1 / 1';
-    imgEl.style.left = '50px';
-    imgEl.style.top = '50px';
-    imgEl.style.zIndex = '50'; // Callout'ların altında ama bg'nin üstünde mantıklı bir z-index
+    imgEl.style.left = '60px';
+    imgEl.style.top = '60px';
+    imgEl.style.zIndex = '50';
     imgEl.style.cursor = 'grab';
     imgEl.style.objectFit = 'contain';
-    imgEl.style.borderRadius = '0px';
-    imgEl.style.boxShadow = 'none';
+    imgEl.style.background = '#ffffff';
+    imgEl.style.padding = '8px';
+    imgEl.style.boxSizing = 'border-box';
+    imgEl.style.borderRadius = '8px';
+    imgEl.style.boxShadow = '0 4px 14px rgba(15, 23, 42, 0.22)';
 
     // Veri attributeları (Element panelinde düzenlenebilmesi için)
     imgEl.dataset.type = 'qr';

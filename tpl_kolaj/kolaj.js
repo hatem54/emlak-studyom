@@ -13,8 +13,131 @@ var _kolajAktif = null;
 var _kolajGecmis = [];
 var _kolajMaxGecmis = 50;
 
-// Yeni: Format (ölçü) değiştiğinde fotoğrafları yeni ölçüye göre tekrar ölçeklendir
+// Yeni: Format (ölçü) değiştiğinde fotoğrafları ve kolaj yazılarını yeni ölçüye göre tekrar ölçeklendir
+function _kolajTextResponsiveFit(){
+    try {
+        var wrap = document.getElementById('kolaj-wrapper');
+        if(!wrap) return;
+        var wRect = wrap.getBoundingClientRect();
+        var canvasEl = document.getElementById('canvas-container');
+        var cW = (canvasEl && parseInt(canvasEl.style.width, 10)) || wRect.width || 1920;
+        var cH = (canvasEl && parseInt(canvasEl.style.height, 10)) || wRect.height || 1080;
+        var rawGeom = Math.sqrt((cW / 1920) * (cH / 1080));
+        var geom = (cW < 1400 && cH > cW) ? Math.max(0.95, rawGeom) : Math.max(0.75, rawGeom);
+        var minKolajFloor = Math.round(18 * Math.max(1.0, rawGeom));
+
+        wrap.querySelectorAll('.kolaj-yazi *').forEach(function(el){
+            if(!el || !el.style) return;
+            var bilgiKey = el.dataset && el.dataset.bilgi;
+            var isPriceOrPhone = (bilgiKey === 'fiyat' || bilgiKey === 'telefon');
+            el.style.wordBreak = 'normal';
+            el.style.overflowWrap = isPriceOrPhone ? 'normal' : 'break-word';
+            if (isPriceOrPhone) el.style.whiteSpace = 'nowrap';
+            var rawFs = el.dataset.kolajOrigFs ? parseFloat(el.dataset.kolajOrigFs) : parseFloat(el.style.fontSize);
+            if(rawFs > 0){
+                if(!el.dataset.kolajOrigFs) el.dataset.kolajOrigFs = String(rawFs);
+                var scaled = Math.round(rawFs * geom);
+                if(cW >= 800 && rawFs >= 10) scaled = Math.max(minKolajFloor, scaled);
+                el.style.fontSize = scaled + 'px';
+            }
+        });
+
+        // Fiyat & telefon tek satır sığdırma
+        if (typeof window.fitCanvaSingleLine === 'function') {
+            wrap.querySelectorAll('[data-bilgi="fiyat"]').forEach(function(el){
+                window.fitCanvaSingleLine(el, 'price', cW);
+            });
+            wrap.querySelectorAll('[data-bilgi="telefon"]').forEach(function(el){
+                window.fitCanvaSingleLine(el, 'contact', cW);
+            });
+        }
+
+        // Kutu dışına taşan kolaj metin bloklarını kutu içine sığdır
+        var minFit = Math.round(14 * Math.max(1.0, rawGeom));
+        wrap.querySelectorAll('.kolaj-yazi').forEach(function(box){
+            for(var step = 0; step < 6; step++){
+                if(box.scrollHeight <= box.clientHeight + 2 && box.scrollWidth <= box.clientWidth + 2) break;
+                var changed = false;
+                box.querySelectorAll('*').forEach(function(ch){
+                    var fs = parseFloat(ch.style && ch.style.fontSize);
+                    if(fs > minFit){
+                        ch.style.fontSize = Math.max(minFit, Math.round(fs * 0.88)) + 'px';
+                        changed = true;
+                    }
+                });
+                if(!changed) break;
+            }
+        });
+        if (typeof window.applyAdaptiveLogoStyle === 'function') {
+            window.applyAdaptiveLogoStyle(canvasEl || document.getElementById('canvas-container'), cW, cH);
+        }
+    } catch(e){}
+}
+
+function _kolajIsPortrait(){
+    var c = _kolajCanvas();
+    if (!c) return false;
+    var w = parseInt(c.style.width, 10) || c.offsetWidth || 1920;
+    var h = parseInt(c.style.height, 10) || c.offsetHeight || 1080;
+    return (w / h) < 0.85;
+}
+
 function _kolajFormatGuncelle(){
+    try {
+        var wrap = document.getElementById('kolaj-wrapper');
+        if (wrap && typeof _kolajAktif === 'string' && _kolajAktif) {
+            window.isCanvaMode = true;
+            if (typeof isCanvaMode !== 'undefined') isCanvaMode = true;
+            var nowPortrait = _kolajIsPortrait();
+            var prevPortrait = wrap.dataset.kolajPortrait === '1';
+            if (wrap.dataset.kolajPortrait !== undefined && nowPortrait !== prevPortrait) {
+                if (typeof _cerceveSecimKaldir === 'function') _cerceveSecimKaldir();
+                _cerPendingEl = null; _cerPendingBilgi = null; _cerDrag = null;
+                _resizeEl = null; _rotateEl = null;
+                var savedSlots = {};
+                wrap.querySelectorAll('.kolaj-foto').forEach(function(slot){
+                    var no = slot.dataset.kolajNo;
+                    var src = slot.dataset.kolajSrc || '';
+                    if (!src) {
+                        var innerDiv = slot.querySelector('.kolaj-inner-zoom');
+                        if (innerDiv && innerDiv.style && innerDiv.style.backgroundImage) {
+                            src = innerDiv.style.backgroundImage.replace(/^url\(["']?/, '').replace(/["']?\)$/, '');
+                        }
+                    }
+                    if (!src) {
+                        var imgEl = slot.querySelector('.kolaj-inner-zoom img');
+                        if (imgEl && imgEl.src) src = imgEl.src;
+                    }
+                    if (no && src && src !== 'none') {
+                        savedSlots[no] = { src: src, isSample: slot.dataset.isSample || '0' };
+                    }
+                });
+                var fnName = '_kolaj' + _kolajAktif.replace(/^kolaj/, '');
+                if (typeof window[fnName] === 'function') {
+                    window[fnName]();
+                    var newWrap = document.getElementById('kolaj-wrapper');
+                    if (newWrap) {
+                        newWrap.dataset.kolajPortrait = nowPortrait ? '1' : '0';
+                        var missingDefault = false;
+                        newWrap.querySelectorAll('.kolaj-foto').forEach(function(slot){
+                            var sv = savedSlots[slot.dataset.kolajNo];
+                            if (sv && sv.src && typeof _kolajTekFotoYukle === 'function') {
+                                _kolajTekFotoYukle(slot, sv.src, function(){
+                                    if (sv.isSample === '1') slot.dataset.isSample = '1';
+                                    else delete slot.dataset.isSample;
+                                });
+                            } else {
+                                missingDefault = true;
+                            }
+                        });
+                        if (missingDefault && typeof _kolajVarsayilanFotolariYukle === 'function') {
+                            _kolajVarsayilanFotolariYukle(newWrap, true);
+                        }
+                    }
+                }
+            }
+        }
+    } catch(e){}
     document.querySelectorAll('.kolaj-foto').forEach(function(el){
         if(el.dataset.kzReady !== '1') return;
         var fotoW = parseFloat(el.dataset.kzFotoW), fotoH = parseFloat(el.dataset.kzFotoH);
@@ -28,7 +151,10 @@ function _kolajFormatGuncelle(){
             if(typeof _kzTransform === 'function') _kzTransform(el);
         }
     });
+    _kolajTextResponsiveFit();
 }
+window._kolajFormatGuncelle = _kolajFormatGuncelle;
+window._kolajTextResponsiveFit = _kolajTextResponsiveFit;
 var _seciliCerceve = null;
 var _kolajBilgiler = {
     baslik: 'SATILIK LÜKS DAİRE',
@@ -102,7 +228,7 @@ window.syncKolajFromForm = function() {
             _kolajBilgiler.ozellik1 = lines[0] || '4+1';
             _kolajBilgiler.ozellik2 = lines[1] || '180 m²';
             _kolajBilgiler.ozellik3 = lines[2] || 'Merkezi Konum';
-            _kolajBilgiler.aciklama = lines[3] || (lines[0] ? lines.join(' • ') : 'Merkezi konumda profesyonel yaşam alanı');
+            _kolajBilgiler.aciklama = (lines.length > 0 ? lines.slice(0, 3).join(' • ') : '') || 'Merkezi konumda profesyonel yaşam alanı';
         }
         if (typeof _kolajBilgiGuncelle === 'function') {
             _kolajBilgiGuncelle();
@@ -192,12 +318,15 @@ function _kolajBtnBind(){
             }
 
             if(typeof clearAllTemplates === 'function') clearAllTemplates(true);
+            window.isCanvaMode = true;
+            if (typeof isCanvaMode !== 'undefined') isCanvaMode = true;
             if(typeof window.syncKolajFromForm === 'function') window.syncKolajFromForm();
             if(typeof window[s.fn] === 'function') window[s.fn]();
             _kolajAktif = s.id;
             window._kolajAktif = s.id;
             _kolajGecmis = [];
             if(typeof _kolajVarsayilanFotolariYukle === 'function') _kolajVarsayilanFotolariYukle();
+            _kolajTextResponsiveFit();
             if(window.CanvasEmptyState && typeof window.CanvasEmptyState.dismiss === 'function') {
                 window.CanvasEmptyState.dismiss();
                 if(typeof window.CanvasEmptyState.hide === 'function') window.CanvasEmptyState.hide();
@@ -279,7 +408,7 @@ function _foto(no, x, y, w, h, opts){
     var border = opts.border || '2px dashed rgba(255,255,255,0.4)';
     var extra = opts.extra || '';
     return '<div class="kolaj-cerceve kolaj-foto" data-kolaj-no="'+no+'" data-tip="foto" '+
-           'style="position:absolute;z-index:10;left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%;'+
+           'style="position:absolute;z-index:2;left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%;'+
            'background:rgba(255,255,255,0.05);border:'+border+';border-radius:'+radius+';'+
            'overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center;'+
            'color:#fff;font-weight:800;box-sizing:border-box;'+extra+'">'+
@@ -299,7 +428,7 @@ function _yazi(x, y, w, h, icerik, opts){
     var border = opts.border || 'none';
     var extra = opts.extra || '';
     return '<div class="kolaj-cerceve kolaj-yazi" data-tip="yazi" '+
-           'style="position:absolute;z-index:10;left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%;'+
+           'style="position:absolute;z-index:12;left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%;'+
            'background:'+bg+';color:'+color+';padding:'+padding+';border-radius:'+radius+';'+
            'border:'+border+';box-sizing:border-box;overflow:hidden;'+extra+'">'+
            icerik+
@@ -307,471 +436,626 @@ function _yazi(x, y, w, h, icerik, opts){
 }
 
 function _b(alan, defaultText){
-    return '<span data-bilgi="'+alan+'">'+(_kolajBilgiler[alan] || defaultText)+'</span>';
+    return '<span data-bilgi="'+alan+'" class="kolaj-bilgi-item" style="display:inline-block;padding:2px 4px;margin:-2px -4px;cursor:text;pointer-events:auto;">'+(_kolajBilgiler[alan] || defaultText)+'</span>';
+}
+
+function _kolajAlanEtiketi(alan){
+    var map = {
+        baslik: 'Başlık',
+        altBaslik: 'Konum / Alt Başlık',
+        fiyat: 'Fiyat',
+        fiyatEtiket: 'Fiyat Etiketi',
+        telefon: 'İletişim / E-posta',
+        ozellik1: 'Özellik 1',
+        ozellik2: 'Özellik 2',
+        ozellik3: 'Özellik 3',
+        aciklama: 'Açıklama'
+    };
+    return map[alan] || 'Metin';
+}
+
+function _kolajTiklananBilgiBul(target, clientX, clientY){
+    if (!target || !target.closest) return null;
+    var direct = target.closest('[data-bilgi]');
+    if (direct) return direct;
+    var yaziBox = target.closest('.kolaj-yazi');
+    if (!yaziBox) return null;
+    var cur = target;
+    for (var depth = 0; depth < 3 && cur && cur !== yaziBox; depth++) {
+        var found = cur.querySelectorAll('[data-bilgi]');
+        if (found.length === 1) return found[0];
+        if (found.length > 1) break;
+        cur = cur.parentElement;
+    }
+    var allBilgi = yaziBox.querySelectorAll('[data-bilgi]');
+    if (allBilgi.length > 0 && typeof clientX === 'number' && typeof clientY === 'number') {
+        var hitPad = 12;
+        var bestEl = null, bestDist = Infinity;
+        allBilgi.forEach(function(item){
+            var r = item.getBoundingClientRect();
+            if (!r || (r.width === 0 && r.height === 0)) return;
+            if (clientX >= r.left - hitPad && clientX <= r.right + hitPad &&
+                clientY >= r.top - hitPad && clientY <= r.bottom + hitPad) {
+                var dx = clientX - (r.left + r.width / 2);
+                var dy = clientY - (r.top + r.height / 2);
+                var d = dx * dx + dy * dy;
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestEl = item;
+                }
+            }
+        });
+        if (bestEl) return bestEl;
+    }
+    if (allBilgi.length === 0) {
+        var leaf = target;
+        if (leaf !== yaziBox && leaf.children && leaf.children.length === 0 && leaf.textContent && leaf.textContent.trim()) {
+            return leaf;
+        }
+        var leafHits = yaziBox.querySelectorAll('div, span, p');
+        if (typeof clientX === 'number' && typeof clientY === 'number') {
+            var bestLeaf = null, bestLeafDist = Infinity;
+            leafHits.forEach(function(node){
+                if (node.children && node.children.length > 0) return;
+                if (!node.textContent || !node.textContent.trim()) return;
+                var r = node.getBoundingClientRect();
+                if (!r || (r.width === 0 && r.height === 0)) return;
+                if (clientX >= r.left - 10 && clientX <= r.right + 10 &&
+                    clientY >= r.top - 10 && clientY <= r.bottom + 10) {
+                    var dx = clientX - (r.left + r.width / 2);
+                    var dy = clientY - (r.top + r.height / 2);
+                    var d = dx * dx + dy * dy;
+                    if (d < bestLeafDist) {
+                        bestLeafDist = d;
+                        bestLeaf = node;
+                    }
+                }
+            });
+            if (bestLeaf) return bestLeaf;
+        }
+    }
+    return null;
+}
+
+function _kolajBilgiSenkronizeEt(el){
+    if (!el) return;
+    var alan = el.dataset ? el.dataset.bilgi : '';
+    var val = (el.textContent || '').trim();
+    if (alan && typeof _kolajBilgiler === 'object' && _kolajBilgiler) {
+        _kolajBilgiler[alan] = val;
+    }
+    var sideInput = alan ? document.querySelector('#cerceveEditorIcerik [data-ce-bilgi="'+alan+'"]') : null;
+    if (sideInput && sideInput.value !== el.textContent) {
+        sideInput.value = el.textContent;
+    }
+    if ((alan === 'fiyat' || alan === 'telefon') && typeof window.fitCanvaSingleLine === 'function') {
+        var canvasEl = document.getElementById('canvas-container');
+        var cW = (canvasEl && parseInt(canvasEl.style.width, 10)) || 1920;
+        window.fitCanvaSingleLine(el, alan === 'fiyat' ? 'price' : 'contact', cW);
+    }
+}
+
+function _kolajBilgiInlineDuzenle(el){
+    if (!el) return;
+    if (el.isContentEditable) return;
+    el.contentEditable = 'true';
+    el.style.outline = '2px dashed #0ff';
+    el.style.outlineOffset = '3px';
+    el.style.cursor = 'text';
+    el.focus();
+
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    var onInput = function(){
+        _kolajBilgiSenkronizeEt(el);
+    };
+    var kaydet = function(){
+        el.contentEditable = 'false';
+        el.style.outline = '';
+        el.style.outlineOffset = '';
+        el.style.cursor = el.dataset && el.dataset.bilgi ? 'text' : '';
+        el.removeEventListener('blur', kaydet);
+        el.removeEventListener('keydown', enterBitir);
+        el.removeEventListener('input', onInput);
+        _kolajBilgiSenkronizeEt(el);
+        _kolajDurumKaydet();
+    };
+    var enterBitir = function(ev){
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+            ev.preventDefault();
+            el.blur();
+        }
+        if (ev.key === 'Escape') {
+            el.blur();
+        }
+    };
+    el.addEventListener('input', onInput);
+    el.addEventListener('blur', kaydet);
+    el.addEventListener('keydown', enterBitir);
 }
 
 // ==================== 10 ŞABLON (Hepsi absolute) ====================
 
 function _kolaj1(){
     var c = _kolajCanvas(); if(!c) return;
+    var isP = _kolajIsPortrait();
     var w = _kolajWrapper('#0d1b3d','#1a2f5c');
-    w.innerHTML = 
-        _yazi(3, 4, 39, 58, 
-            '<div style="display:inline-block;background:#c9a961;padding:8px 20px;border-radius:4px;font-size:24px;font-weight:900;color:#0d1b3d;letter-spacing:3px;">'+_b('altBaslik','KİRALIK')+'</div>'+
-            '<div style="font-size:56px;font-weight:900;line-height:1.15;margin-top:14px;color:#fff;word-break:break-word;">'+_b('baslik','MERKEZ OFİS')+'</div>'+
-            '<div style="font-size:26px;margin-top:14px;color:#fff;opacity:0.9;line-height:1.4;">'+_b('aciklama','Merkezi konumda...')+'</div>')+
-        _yazi(3, 65, 39, 30,
-            '<div style="border-top:2px solid #c9a961;padding-top:14px;color:#fff;">'+
-            '<div style="font-size:22px;opacity:0.7;letter-spacing:2px;">KİRA BEDELİ</div>'+
-            '<div style="font-size:52px;font-weight:900;color:#c9a961;line-height:1.2;">'+_b('fiyat','18.000 TL')+'</div>'+
-            '<div style="font-size:24px;margin-top:10px;">📞 '+_b('telefon','0532 000 00 00')+'</div></div>')+
-        _foto(1, 45, 4, 52, 60, {radius:'8px', border:'2px dashed #c9a961'})+
-        _foto(2, 45, 67, 16, 28, {radius:'8px', border:'2px dashed #c9a961'})+
-        _foto(3, 63, 67, 16, 28, {radius:'8px', border:'2px dashed #c9a961'})+
-        _foto(4, 81, 67, 16, 28, {radius:'8px', border:'2px dashed #c9a961'});
+    w.dataset.kolajPortrait = isP ? '1' : '0';
+    var statusTxt = String((_kolajBilgiler && _kolajBilgiler.altBaslik) || (document.getElementById('statusInput') && document.getElementById('statusInput').value) || '').toUpperCase();
+    var priceHeading = statusTxt.indexOf('KİRALIK') !== -1 || statusTxt.indexOf('KIRALIK') !== -1 ? 'KİRA BEDELİ' : (statusTxt.indexOf('SATILIK') !== -1 ? 'SATIŞ FİYATI' : 'FİYAT');
+    if (isP) {
+        w.innerHTML =
+            _foto(1, 4, 3, 92, 42, {radius:'10px', border:'2px dashed #c9a961'})+
+            _foto(2, 4, 47, 29, 16, {radius:'8px', border:'2px dashed #c9a961'})+
+            _foto(3, 35.5, 47, 29, 16, {radius:'8px', border:'2px dashed #c9a961'})+
+            _foto(4, 67, 47, 29, 16, {radius:'8px', border:'2px dashed #c9a961'})+
+            _yazi(4, 65, 92, 20,
+                '<div style="display:inline-block;background:#c9a961;padding:6px 16px;border-radius:4px;font-size:18px;font-weight:900;color:#0d1b3d;letter-spacing:2px;">'+_b('altBaslik','SATILIK')+'</div>'+
+                '<div style="font-size:44px;font-weight:900;line-height:1.12;margin-top:8px;color:#fff;word-break:normal;overflow-wrap:break-word;">'+_b('baslik','MERKEZ OFİS')+'</div>'+
+                '<div style="font-size:21px;margin-top:6px;color:#fff;opacity:0.9;line-height:1.35;">'+_b('aciklama','Merkezi konumda...')+'</div>', {padding:'6px 0'})+
+            _yazi(4, 86, 92, 12,
+                '<div style="border-top:2px solid #c9a961;padding-top:10px;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:12px;">'+
+                '<div><div style="font-size:16px;opacity:0.75;letter-spacing:2px;">'+priceHeading+'</div>'+
+                '<div style="font-size:40px;font-weight:900;color:#c9a961;line-height:1.1;white-space:nowrap;">'+_b('fiyat','18.000 TL')+'</div></div>'+
+                '<div style="font-size:21px;font-weight:800;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div></div>', {padding:'0'});
+    } else {
+        w.innerHTML = 
+            _yazi(2.5, 3, 30.5, 62, 
+                '<div style="display:inline-block;background:#c9a961;padding:7px 16px;border-radius:4px;font-size:20px;font-weight:900;color:#0d1b3d;letter-spacing:1.5px;max-width:100%;box-sizing:border-box;">'+_b('altBaslik','SATILIK')+'</div>'+
+                '<div style="font-size:48px;font-weight:900;line-height:1.15;margin-top:12px;color:#fff;word-break:normal;overflow-wrap:break-word;">'+_b('baslik','MERKEZ OFİS')+'</div>'+
+                '<div style="font-size:23px;margin-top:12px;color:#fff;opacity:0.9;line-height:1.4;">'+_b('aciklama','Merkezi konumda...')+'</div>')+
+            _yazi(2.5, 67.5, 30.5, 29.5,
+                '<div style="border-top:2px solid #c9a961;padding-top:12px;color:#fff;">'+
+                '<div style="font-size:20px;opacity:0.7;letter-spacing:2px;">'+priceHeading+'</div>'+
+                '<div style="font-size:42px;font-weight:900;color:#c9a961;line-height:1.2;white-space:nowrap;">'+_b('fiyat','18.000 TL')+'</div>'+
+                '<div style="font-size:20px;margin-top:8px;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div></div>')+
+            _foto(1, 35, 3, 62.5, 62, {radius:'8px', border:'2px dashed #c9a961'})+
+            _foto(2, 35, 67.5, 19.5, 29.5, {radius:'8px', border:'2px dashed #c9a961'})+
+            _foto(3, 56.5, 67.5, 19.5, 29.5, {radius:'8px', border:'2px dashed #c9a961'})+
+            _foto(4, 78, 67.5, 19.5, 29.5, {radius:'8px', border:'2px dashed #c9a961'});
+    }
     c.appendChild(w);
 }
 
 function _kolaj2(){
     var c = _kolajCanvas(); if(!c) return;
+    var isP = _kolajIsPortrait();
     var w = _kolajWrapper('#000','#1a1a1a');
+    w.dataset.kolajPortrait = isP ? '1' : '0';
     w.innerHTML = 
         _yazi(5, 3, 90, 14,
             '<div style="text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;height:100%;">'+
-            '<div style="font-size:58px;font-weight:900;color:#d4af37;line-height:1.15;word-break:break-word;">'+_b('baslik','SATILIK LÜKS DAİRE')+'</div>'+
-            '<div style="font-size:26px;opacity:0.7;letter-spacing:5px;margin-top:4px;color:#fff;line-height:1.1;">'+_b('altBaslik','MERKEZİ KONUM')+'</div></div>')+
+            '<div style="font-size:'+(isP ? 46 : 56)+'px;font-weight:900;color:#d4af37;line-height:1.15;word-break:normal;overflow-wrap:break-word;">'+_b('baslik','SATILIK LÜKS DAİRE')+'</div>'+
+            '<div style="font-size:24px;opacity:0.7;letter-spacing:4px;margin-top:4px;color:#fff;line-height:1.1;">'+_b('altBaslik','MERKEZİ KONUM')+'</div></div>')+
         _foto(1, 5, 18, 90, 44, {radius:'12px', border:'2px dashed #d4af37'})+
         _foto(2, 5, 64, 21.5, 20, {radius:'8px', border:'2px dashed #d4af37'})+
         _foto(3, 28, 64, 21.5, 20, {radius:'8px', border:'2px dashed #d4af37'})+
         _foto(4, 51, 64, 21.5, 20, {radius:'8px', border:'2px dashed #d4af37'})+
         _foto(5, 74, 64, 21, 20, {radius:'8px', border:'2px dashed #d4af37'})+
         _yazi(5, 86, 90, 12,
-            '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:15px;background:#d4af37;border-radius:8px;color:#000;height:100%;box-sizing:border-box;align-content:center;align-items:center;padding:10px;">'+
-            '<div style="text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1.1;"><div style="font-size:16px;opacity:0.8;font-weight:900;margin-bottom:4px;">FİYAT</div><div style="font-size:38px;font-weight:900;">'+_b('fiyat','15.000 TL')+'</div></div>'+
-            '<div style="text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1.1;border-left:2px solid rgba(0,0,0,0.2);border-right:2px solid rgba(0,0,0,0.2);"><div style="font-size:16px;opacity:0.8;font-weight:900;margin-bottom:4px;">ALAN</div><div style="font-size:38px;font-weight:900;">'+_b('ozellik2','120 m²')+'</div></div>'+
-            '<div style="text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1.1;"><div style="font-size:16px;opacity:0.8;font-weight:900;margin-bottom:4px;">TELEFON</div><div style="font-size:32px;font-weight:900;">'+_b('telefon','0532 000 00 00')+'</div></div>'+
+            '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;background:#d4af37;border-radius:8px;color:#000;height:100%;box-sizing:border-box;align-content:center;align-items:center;padding:8px 14px;">'+
+            '<div style="text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1.1;min-width:0;"><div style="font-size:15px;opacity:0.8;font-weight:900;margin-bottom:4px;">FİYAT</div><div style="font-size:34px;font-weight:900;white-space:nowrap;">'+_b('fiyat','15.000 TL')+'</div></div>'+
+            '<div style="text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1.1;border-left:2px solid rgba(0,0,0,0.2);border-right:2px solid rgba(0,0,0,0.2);min-width:0;"><div style="font-size:15px;opacity:0.8;font-weight:900;margin-bottom:4px;">ALAN</div><div style="font-size:34px;font-weight:900;white-space:nowrap;">'+_b('ozellik2','120 m²')+'</div></div>'+
+            '<div style="text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1.1;min-width:0;"><div style="font-size:15px;opacity:0.8;font-weight:900;margin-bottom:4px;">TELEFON</div><div style="font-size:28px;font-weight:900;white-space:nowrap;">'+_b('telefon','0532 000 00 00')+'</div></div>'+
             '</div>', {padding:'0'});
     c.appendChild(w);
 }
 
 function _kolaj3(){
     var c = _kolajCanvas(); if(!c) return;
+    var isP = _kolajIsPortrait();
     var w = _kolajWrapper('#0d3520','#1a5c3a');
-    w.innerHTML = 
-        _yazi(3, 3, 60, 15,
-            '<div style="display:inline-block;background:#c9a961;color:#0d3520;padding:6px 16px;border-radius:20px;font-size:22px;font-weight:900;">'+_b('altBaslik','🌿 SATILIK ARAZİ')+'</div>'+
-            '<div style="font-size:54px;font-weight:900;margin-top:6px;letter-spacing:1px;color:#fff;line-height:1.15;word-break:break-word;">'+_b('baslik','SÖĞÜTLÜ MAH.')+'</div>')+
-        _yazi(65, 3, 32, 15,
-            '<div style="text-align:right;color:#fff;"><div style="font-size:22px;opacity:0.7;">TOPLAM ALAN</div>'+
-            '<div style="font-size:52px;font-weight:900;color:#c9a961;line-height:1.2;">'+_b('ozellik2','7.824 m²')+'</div></div>')+
-        _foto(1, 3, 20, 94, 50, {radius:'12px', border:'3px dashed #c9a961'})+
-        _foto(2, 3, 72, 15, 15, {radius:'6px', border:'2px dashed #c9a961'})+
-        _foto(3, 19.5, 72, 15, 15, {radius:'6px', border:'2px dashed #c9a961'})+
-        _foto(4, 36, 72, 15, 15, {radius:'6px', border:'2px dashed #c9a961'})+
-        _foto(5, 52.5, 72, 15, 15, {radius:'6px', border:'2px dashed #c9a961'})+
-        _foto(6, 69, 72, 15, 15, {radius:'6px', border:'2px dashed #c9a961'})+
-        _foto(7, 85.5, 72, 11.5, 15, {radius:'6px', border:'2px dashed #c9a961'})+
-        _yazi(3, 89, 63, 9,
-            '<div style="background:rgba(0,0,0,0.4);border-left:4px solid #c9a961;padding:12px;border-radius:6px;color:#fff;font-size:24px;height:100%;box-sizing:border-box;display:flex;align-items:center;">'+
-            '✓ '+_b('ozellik1','Fındık Bahçesi')+' &nbsp;•&nbsp; ✓ '+_b('ozellik3','2 Katlı Ev')+' &nbsp;•&nbsp; 📞 '+_b('telefon','0532 000 00 00')+'</div>', {padding:'0'})+
-        _yazi(68, 89, 29, 9,
-            '<div style="background:#c9a961;color:#0d3520;padding:10px;border-radius:6px;text-align:center;height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;">'+
-            '<div style="font-size:14px;font-weight:900;opacity:0.7;">FİYAT</div><div style="font-size:38px;font-weight:900;line-height:1.1;">'+_b('fiyat','11.000.000 TL')+'</div></div>', {padding:'0'});
+    w.dataset.kolajPortrait = isP ? '1' : '0';
+    if (isP) {
+        w.innerHTML =
+            _yazi(4, 3, 62, 13,
+                '<div style="display:inline-block;background:#c9a961;color:#0d3520;padding:5px 14px;border-radius:20px;font-size:18px;font-weight:900;">'+_b('altBaslik','🌿 SATILIK ARAZİ')+'</div>'+
+                '<div style="font-size:40px;font-weight:900;margin-top:4px;color:#fff;line-height:1.12;word-break:normal;overflow-wrap:break-word;">'+_b('baslik','SÖĞÜTLÜ MAH.')+'</div>', {padding:'0'})+
+            _yazi(68, 3, 28, 13,
+                '<div style="text-align:right;color:#fff;"><div style="font-size:17px;opacity:0.75;">TOPLAM ALAN</div>'+
+                '<div style="font-size:36px;font-weight:900;color:#c9a961;line-height:1.15;">'+_b('ozellik2','7.824 m²')+'</div></div>', {padding:'0'})+
+            _foto(1, 4, 17, 92, 42, {radius:'12px', border:'3px dashed #c9a961'})+
+            _foto(2, 4, 61, 29, 10, {radius:'6px', border:'2px dashed #c9a961'})+
+            _foto(3, 35.5, 61, 29, 10, {radius:'6px', border:'2px dashed #c9a961'})+
+            _foto(4, 67, 61, 29, 10, {radius:'6px', border:'2px dashed #c9a961'})+
+            _foto(5, 4, 72.5, 29, 10, {radius:'6px', border:'2px dashed #c9a961'})+
+            _foto(6, 35.5, 72.5, 29, 10, {radius:'6px', border:'2px dashed #c9a961'})+
+            _foto(7, 67, 72.5, 29, 10, {radius:'6px', border:'2px dashed #c9a961'})+
+            _yazi(4, 84, 58, 13,
+                '<div style="background:rgba(0,0,0,0.4);border-left:4px solid #c9a961;padding:8px 12px;border-radius:6px;color:#fff;font-size:19px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:4px;">'+
+                '<div>✓ '+_b('ozellik1','Fındık Bahçesi')+' • ✓ '+_b('ozellik3','2 Katlı Ev')+'</div>'+
+                '<div style="white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div></div>', {padding:'0'})+
+            _yazi(64, 84, 32, 13,
+                '<div style="background:#c9a961;color:#0d3520;padding:8px;border-radius:6px;text-align:center;height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;">'+
+                '<div style="font-size:15px;font-weight:900;opacity:0.75;">FİYAT</div><div style="font-size:32px;font-weight:900;line-height:1.1;white-space:nowrap;">'+_b('fiyat','11.000.000 TL')+'</div></div>', {padding:'0'});
+    } else {
+        w.innerHTML = 
+            _yazi(3, 3, 60, 15,
+                '<div style="display:inline-block;background:#c9a961;color:#0d3520;padding:6px 16px;border-radius:20px;font-size:22px;font-weight:900;">'+_b('altBaslik','🌿 SATILIK ARAZİ')+'</div>'+
+                '<div style="font-size:54px;font-weight:900;margin-top:6px;letter-spacing:1px;color:#fff;line-height:1.15;word-break:normal;overflow-wrap:break-word;">'+_b('baslik','SÖĞÜTLÜ MAH.')+'</div>')+
+            _yazi(65, 3, 32, 15,
+                '<div style="text-align:right;color:#fff;"><div style="font-size:22px;opacity:0.7;">TOPLAM ALAN</div>'+
+                '<div style="font-size:52px;font-weight:900;color:#c9a961;line-height:1.2;">'+_b('ozellik2','7.824 m²')+'</div></div>')+
+            _foto(1, 3, 20, 94, 50, {radius:'12px', border:'3px dashed #c9a961'})+
+            _foto(2, 3, 72, 15, 15, {radius:'6px', border:'2px dashed #c9a961'})+
+            _foto(3, 19.5, 72, 15, 15, {radius:'6px', border:'2px dashed #c9a961'})+
+            _foto(4, 36, 72, 15, 15, {radius:'6px', border:'2px dashed #c9a961'})+
+            _foto(5, 52.5, 72, 15, 15, {radius:'6px', border:'2px dashed #c9a961'})+
+            _foto(6, 69, 72, 15, 15, {radius:'6px', border:'2px dashed #c9a961'})+
+            _foto(7, 85.5, 72, 11.5, 15, {radius:'6px', border:'2px dashed #c9a961'})+
+            _yazi(3, 89, 63, 9,
+                '<div style="background:rgba(0,0,0,0.4);border-left:4px solid #c9a961;padding:12px;border-radius:6px;color:#fff;font-size:22px;height:100%;box-sizing:border-box;display:flex;align-items:center;white-space:nowrap;">'+
+                '✓ '+_b('ozellik1','Fındık Bahçesi')+' &nbsp;•&nbsp; ✓ '+_b('ozellik3','2 Katlı Ev')+' &nbsp;•&nbsp; 📞 '+_b('telefon','0532 000 00 00')+'</div>', {padding:'0'})+
+            _yazi(68, 89, 29, 9,
+                '<div style="background:#c9a961;color:#0d3520;padding:10px;border-radius:6px;text-align:center;height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;">'+
+                '<div style="font-size:14px;font-weight:900;opacity:0.7;">FİYAT</div><div style="font-size:36px;font-weight:900;line-height:1.1;white-space:nowrap;">'+_b('fiyat','11.000.000 TL')+'</div></div>', {padding:'0'});
+    }
     c.appendChild(w);
 }
 
 function _kolaj4(){
     var c = _kolajCanvas(); if(!c) return;
+    var isP = _kolajIsPortrait();
     var w = _kolajWrapper('#0a2540','#1e5f8e');
+    w.dataset.kolajPortrait = isP ? '1' : '0';
     w.innerHTML = 
         _foto(1, 0, 0, 50, 50, {radius:'0', border:'2px dashed #7dd3fc'})+
         _foto(2, 50, 0, 50, 50, {radius:'0', border:'2px dashed #7dd3fc'})+
         _foto(3, 0, 50, 50, 50, {radius:'0', border:'2px dashed #7dd3fc'})+
         _foto(4, 50, 50, 50, 50, {radius:'0', border:'2px dashed #7dd3fc'})+
-        _yazi(20, 24, 60, 52,
-            '<div style="background:rgba(10,37,64,0.95);padding:25px 30px;border-radius:16px;border:2px solid #7dd3fc;text-align:center;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,0.5);height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;">'+
-            '<div style="font-size:22px;letter-spacing:6px;color:#7dd3fc;font-weight:900;">'+_b('altBaslik','🌊 DENİZ MANZARALI')+'</div>'+
-            '<div style="font-size:56px;font-weight:900;margin:8px 0;line-height:1.15;word-break:break-word;">'+_b('baslik','SAHİL VİLLA')+'</div>'+
-            '<div style="font-size:26px;opacity:0.8;">'+_b('ozellik1','5+2')+' • '+_b('ozellik2','320 m²')+' • '+_b('ozellik3','Havuzlu')+'</div>'+
+        _yazi(isP ? 10 : 20, 24, isP ? 80 : 60, 52,
+            '<div style="background:rgba(10,37,64,0.95);padding:24px 28px;border-radius:16px;border:2px solid #7dd3fc;text-align:center;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,0.5);height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;">'+
+            '<div style="font-size:20px;letter-spacing:5px;color:#7dd3fc;font-weight:900;">'+_b('altBaslik','🌊 DENİZ MANZARALI')+'</div>'+
+            '<div style="font-size:'+(isP ? 46 : 54)+'px;font-weight:900;margin:8px 0;line-height:1.15;word-break:normal;overflow-wrap:break-word;">'+_b('baslik','SAHİL VİLLA')+'</div>'+
+            '<div style="font-size:24px;opacity:0.85;">'+_b('ozellik1','5+2')+' • '+_b('ozellik2','320 m²')+' • '+_b('ozellik3','Havuzlu')+'</div>'+
             '<div style="width:80px;height:2px;background:#7dd3fc;margin:12px auto;"></div>'+
-            '<div style="font-size:48px;font-weight:900;color:#7dd3fc;line-height:1.1;">'+_b('fiyat','25.000.000 TL')+'</div>'+
-            '<div style="font-size:24px;margin-top:6px;opacity:0.7;">📞 '+_b('telefon','0532 000 00 00')+'</div></div>', {padding:'0'});
+            '<div style="font-size:44px;font-weight:900;color:#7dd3fc;line-height:1.1;white-space:nowrap;">'+_b('fiyat','25.000.000 TL')+'</div>'+
+            '<div style="font-size:22px;margin-top:8px;opacity:0.85;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div></div>', {padding:'0'});
     c.appendChild(w);
 }
 
 function _kolaj5(){
     var c = _kolajCanvas(); if(!c) return;
+    var isP = _kolajIsPortrait();
     var w = _kolajWrapper('#3d0d1b','#5c1a2f');
-    w.innerHTML = 
-        // SOL BÜYÜK FOTO (diagonal clip)
-        _foto(1, 0, 0, 58, 100, {radius:'0', border:'2px dashed #f5e6d3', extra:'clip-path:polygon(0 0, 100% 0, 85% 100%, 0 100%);'})+
-        // SAĞ 5 KÜÇÜK FOTO
-        _foto(2, 62, 3, 35, 30, {radius:'8px', border:'2px dashed #f5e6d3'})+
-        _foto(3, 62, 35, 16.5, 30, {radius:'8px', border:'2px dashed #f5e6d3'})+
-        _foto(4, 80.5, 35, 16.5, 30, {radius:'8px', border:'2px dashed #f5e6d3'})+
-        _foto(5, 62, 67, 16.5, 30, {radius:'8px', border:'2px dashed #f5e6d3'})+
-        _foto(6, 80.5, 67, 16.5, 30, {radius:'8px', border:'2px dashed #f5e6d3'})+
-        // SOL ALT YAZI (foto üzerinde)
-        _yazi(3, 62, 45, 35,
-            '<div style="color:#f5e6d3;display:flex;flex-direction:column;justify-content:flex-end;">'+
-            '<div style="font-size:22px;letter-spacing:6px;opacity:0.8;">'+_b('altBaslik','EXCLUSIVE')+'</div>'+
-            '<div style="font-size:56px;font-weight:900;line-height:1.15;word-break:break-word;text-shadow:2px 2px 8px rgba(0,0,0,0.8);margin-top:4px;">'+_b('baslik','LÜKS Rezidans')+'</div>'+
-            '<div style="font-size:46px;font-weight:900;color:#fff;margin-top:8px;text-shadow:1px 1px 6px rgba(0,0,0,0.8);">'+_b('fiyat','42.000.000 TL')+'</div>'+
-            '<div style="font-size:24px;margin-top:5px;text-shadow:1px 1px 4px rgba(0,0,0,0.8);">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
-            '</div>', {padding:'0', extra:'z-index:5;'});
+    w.dataset.kolajPortrait = isP ? '1' : '0';
+    if (isP) {
+        w.innerHTML =
+            _foto(1, 0, 0, 100, 44, {radius:'0', border:'2px dashed #f5e6d3', extra:'clip-path:polygon(0 0, 100% 0, 100% 90%, 0 100%);'})+
+            _foto(2, 3, 45.5, 45.5, 22, {radius:'8px', border:'2px dashed #f5e6d3'})+
+            _foto(3, 51, 45.5, 22, 10.2, {radius:'8px', border:'2px dashed #f5e6d3'})+
+            _foto(4, 75, 45.5, 22, 10.2, {radius:'8px', border:'2px dashed #f5e6d3'})+
+            _foto(5, 51, 57.3, 22, 10.2, {radius:'8px', border:'2px dashed #f5e6d3'})+
+            _foto(6, 75, 57.3, 22, 10.2, {radius:'8px', border:'2px dashed #f5e6d3'})+
+            _yazi(3, 69.5, 94, 27,
+                '<div style="color:#f5e6d3;display:flex;flex-direction:column;justify-content:center;background:rgba(28,8,16,0.88);backdrop-filter:blur(8px);padding:14px 20px;border-radius:14px;border-left:4px solid #f5e6d3;width:100%;height:100%;box-sizing:border-box;">'+
+                '<div style="font-size:16px;letter-spacing:3px;opacity:0.9;">'+_b('altBaslik','EXCLUSIVE')+'</div>'+
+                '<div style="font-size:42px;font-weight:900;line-height:1.12;word-break:normal;overflow-wrap:break-word;margin-top:4px;">'+_b('baslik','LÜKS Rezidans')+'</div>'+
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px;">'+
+                '<div style="font-size:36px;font-weight:900;color:#fff;white-space:nowrap;">'+_b('fiyat','42.000.000 TL')+'</div>'+
+                '<div style="font-size:20px;font-weight:800;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
+                '</div></div>', {padding:'0', extra:'z-index:12;'});
+    } else {
+        w.innerHTML = 
+            _foto(1, 0, 0, 58, 100, {radius:'0', border:'2px dashed #f5e6d3', extra:'clip-path:polygon(0 0, 100% 0, 85% 100%, 0 100%);'})+
+            _foto(2, 62, 3, 35, 30, {radius:'8px', border:'2px dashed #f5e6d3'})+
+            _foto(3, 62, 35, 16.5, 30, {radius:'8px', border:'2px dashed #f5e6d3'})+
+            _foto(4, 80.5, 35, 16.5, 30, {radius:'8px', border:'2px dashed #f5e6d3'})+
+            _foto(5, 62, 67, 16.5, 30, {radius:'8px', border:'2px dashed #f5e6d3'})+
+            _foto(6, 80.5, 67, 16.5, 30, {radius:'8px', border:'2px dashed #f5e6d3'})+
+            _yazi(3, 60, 44, 37,
+                '<div style="color:#f5e6d3;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(28,8,16,0.82);backdrop-filter:blur(8px);padding:14px 20px;border-radius:14px;border-left:4px solid #f5e6d3;width:fit-content;max-width:100%;box-sizing:border-box;">'+
+                '<div style="font-size:18px;letter-spacing:3px;opacity:0.9;">'+_b('altBaslik','EXCLUSIVE')+'</div>'+
+                '<div style="font-size:46px;font-weight:900;line-height:1.12;word-break:normal;overflow-wrap:break-word;text-shadow:2px 2px 8px rgba(0,0,0,0.8);margin-top:4px;">'+_b('baslik','LÜKS Rezidans')+'</div>'+
+                '<div style="font-size:38px;font-weight:900;color:#fff;margin-top:6px;text-shadow:1px 1px 6px rgba(0,0,0,0.8);white-space:nowrap;">'+_b('fiyat','42.000.000 TL')+'</div>'+
+                '<div style="font-size:20px;margin-top:5px;text-shadow:1px 1px 4px rgba(0,0,0,0.8);white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
+                '</div>', {padding:'0', extra:'z-index:12;'});
+    }
     c.appendChild(w);
 }
 
 function _kolaj6(){
     var c = _kolajCanvas(); if(!c) return;
+    var isP = _kolajIsPortrait();
     var w = _kolajWrapper('#a8d5e2','#5b9bb8');
+    w.dataset.kolajPortrait = isP ? '1' : '0';
     
     w.innerHTML = 
-        // ARKA PLAN - Buz kristali efekti (radial glow)
         '<div style="position:absolute;top:0;left:0;width:100%;height:100%;'+
             'background-image:radial-gradient(circle at 20% 20%, rgba(255,255,255,0.4) 0%, transparent 40%),'+
             'radial-gradient(circle at 80% 80%, rgba(255,255,255,0.3) 0%, transparent 40%),'+
             'radial-gradient(circle at 50% 50%, rgba(200,230,240,0.2) 0%, transparent 60%);'+
             'pointer-events:none;z-index:1;"></div>'+
-        
-        // ARKA PLAN - Diagonal ışık huzmesi
         '<div style="position:absolute;top:-20%;left:-10%;width:120%;height:200%;'+
             'background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,0.15) 50%,transparent 60%);'+
             'pointer-events:none;z-index:1;transform:rotate(-5deg);"></div>'+
-        
-        // ÜST SOL - Kristal madalya (frosted circle)
-        '<div style="position:absolute;top:3%;left:3%;width:80px;height:80px;'+
+        '<div style="position:absolute;top:3%;left:3%;width:104px;height:104px;'+
             'border-radius:50%;border:1px solid rgba(255,255,255,0.6);'+
             'background:rgba(255,255,255,0.2);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);'+
             'display:flex;flex-direction:column;align-items:center;justify-content:center;'+
             'color:#1e3a5f;z-index:5;box-shadow:0 8px 30px rgba(30,58,95,0.2);">'+
-            '<div style="font-size:39px;line-height:1;">❄</div>'+
-            '<div style="font-size:10px;letter-spacing:2px;margin-top:2px;font-weight:800;">PREMIUM</div>'+
-            '<div style="font-size:10px;letter-spacing:2px;font-weight:800;">CRYSTAL</div>'+
+            '<div style="font-size:36px;line-height:1;">❄</div>'+
+            '<div style="font-size:14px;letter-spacing:1.2px;margin-top:2px;font-weight:800;"><span class="editable-text">PREMIUM</span></div>'+
+            '<div style="font-size:14px;letter-spacing:1.2px;font-weight:800;"><span class="editable-text">CRYSTAL</span></div>'+
         '</div>'+
-        
-        // ÜST SAĞ - Marka etiketi (buzlu cam)
         _yazi(65, 3, 32, 8,
             '<div style="text-align:right;color:#1e3a5f;background:rgba(255,255,255,0.25);'+
                 'backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);'+
                 'padding:8px 15px;border:1px solid rgba(255,255,255,0.5);border-radius:4px;'+
                 'box-shadow:0 4px 20px rgba(30,58,95,0.15);">'+
-                '<div style="font-family:Playfair Display,Georgia,serif;font-size:32px;font-weight:600;letter-spacing:4px;font-style:italic;">Glacier</div>'+
-                '<div style="font-size:13px;letter-spacing:5px;opacity:0.85;">E S T A T E &nbsp; · &nbsp; 2025</div>'+
+                '<div style="font-family:Playfair Display,Georgia,serif;font-size:30px;font-weight:600;letter-spacing:4px;font-style:italic;">Glacier</div>'+
+                '<div style="font-size:15px;letter-spacing:4px;opacity:0.85;">E S T A T E &nbsp; · &nbsp; 2025</div>'+
             '</div>', {padding:'0'})+
-        
-        // ANA BAŞLIK - Merkezde
-        _yazi(15, 13, 70, 16,
+        _yazi(15, 12, 70, 14,
             '<div style="text-align:center;color:#0f2540;">'+
-                '<div style="font-size:15px;letter-spacing:10px;color:#2c5f7f;font-weight:800;">'+_b('altBaslik','KRİSTAL KOLEKSİYON')+'</div>'+
-                '<div style="font-family:Playfair Display,serif;font-size:58px;font-weight:600;line-height:1.15;margin-top:4px;font-style:italic;text-shadow:0 2px 20px rgba(255,255,255,0.5);word-break:break-word;">'+_b('baslik','Sıcak Yuvanız')+'</div>'+
+                '<div style="font-size:15px;letter-spacing:8px;color:#2c5f7f;font-weight:800;">'+_b('altBaslik','KRİSTAL KOLEKSİYON')+'</div>'+
+                '<div style="font-family:Playfair Display,serif;font-size:'+(isP ? 46 : 56)+'px;font-weight:600;line-height:1.15;margin-top:4px;font-style:italic;text-shadow:0 2px 20px rgba(255,255,255,0.5);word-break:normal;overflow-wrap:break-word;">'+_b('baslik','Sıcak Yuvanız')+'</div>'+
                 '<div style="display:flex;align-items:center;justify-content:center;margin-top:6px;">'+
                     '<div style="width:50px;height:1px;background:#2c5f7f;"></div>'+
-                    '<div style="margin:0 12px;color:#2c5f7f;font-size:24px;">❄</div>'+
+                    '<div style="margin:0 12px;color:#2c5f7f;font-size:22px;">❄</div>'+
                     '<div style="width:50px;height:1px;background:#2c5f7f;"></div>'+
                 '</div>'+
             '</div>', {padding:'0'})+
-        
-        // FOTO 1 - SOL BÜYÜK (yuvarlak köşeli kare - dikey)
-        _foto(1, 3, 32, 34, 51, {radius:'20px', border:'2px solid rgba(255,255,255,0.7)', extra:'box-shadow:0 20px 60px rgba(30,58,95,0.3), 0 0 40px rgba(255,255,255,0.4);'})+
-        
-        // ÜST SOL - Kare (yuvarlak köşe)
-        _foto(2, 44, 32, 27, 24, {radius:'16px', border:'2px solid rgba(255,255,255,0.7)', extra:'box-shadow:0 15px 40px rgba(30,58,95,0.3);'})+
-        
-        // ÜST SAĞ - Yuvarlak
-        _foto(3, 74, 32, 13.5, 24, {radius:'50%', border:'3px solid rgba(255,255,255,0.8)', extra:'box-shadow:0 15px 40px rgba(30,58,95,0.3), 0 0 30px rgba(255,255,255,0.5);'})+
-        
-        // ALT SOL - Yuvarlak
-        _foto(4, 44, 59, 13.5, 24, {radius:'50%', border:'3px solid rgba(255,255,255,0.8)', extra:'box-shadow:0 15px 40px rgba(30,58,95,0.3), 0 0 30px rgba(255,255,255,0.5);'})+
-        
-        // ALT SAĞ - Kare (yuvarlak köşe)
-        _foto(5, 61, 59, 27, 24, {radius:'16px', border:'2px solid rgba(255,255,255,0.7)', extra:'box-shadow:0 15px 40px rgba(30,58,95,0.3);'})+
-        
-        // ALT - FROSTED GLASS BİLGİ ŞERİDİ
-        _yazi(3, 85, 94, 13,
-            '<div style="height:100%;box-sizing:border-box;padding:15px 30px;'+
-                'background:rgba(255,255,255,0.35);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);'+
-                'border:1px solid rgba(255,255,255,0.6);border-radius:16px;'+
-                'display:flex;align-items:center;justify-content:space-between;'+
-                'box-shadow:0 10px 40px rgba(30,58,95,0.2);">'+
-                
-                // SOL - Detaylar
-                '<div style="color:#0f2540;">'+
-                    '<div style="font-size:13px;letter-spacing:5px;color:#2c5f7f;font-weight:800;">❄ FEATURES ❄</div>'+
-                    '<div style="font-family:Playfair Display,serif;font-size:35px;letter-spacing:2px;margin-top:4px;font-style:italic;">'+_b('ozellik1','4+1')+' <span style="color:#5b9bb8;">❄</span> '+_b('ozellik2','180 m²')+' <span style="color:#5b9bb8;">❄</span> '+_b('ozellik3','Doğalgaz')+'</div>'+
-                '</div>'+
-                
-                // ORTA - Fiyat
-                '<div style="text-align:center;padding:0 30px;border-left:1px solid rgba(30,58,95,0.2);border-right:1px solid rgba(30,58,95,0.2);">'+
-                    '<div style="font-size:13px;letter-spacing:5px;color:#2c5f7f;font-weight:800;">❄ '+_b('fiyatEtiket','VALUATION')+' ❄</div>'+
-                    '<div style="font-family:Playfair Display,serif;font-size:52px;font-weight:600;color:#0f2540;line-height:1;margin-top:4px;">'+_b('fiyat','8.500.000 TL')+'</div>'+
-                '</div>'+
-                
-                // SAĞ - İletişim
-                '<div style="text-align:right;color:#0f2540;">'+
-                    '<div style="font-size:13px;letter-spacing:5px;color:#2c5f7f;font-weight:800;">❄ CONTACT ❄</div>'+
-                    '<div style="font-family:Playfair Display,serif;font-size:32px;letter-spacing:2px;margin-top:4px;font-style:italic;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
-                '</div>'+
-            '</div>', {padding:'0'});
+        (isP ? (
+            _foto(1, 3, 26, 94, 34, {radius:'18px', border:'2px solid rgba(255,255,255,0.7)', extra:'box-shadow:0 20px 60px rgba(30,58,95,0.3);'})+
+            _foto(2, 3, 62, 22, 17, {radius:'14px', border:'2px solid rgba(255,255,255,0.7)'})+
+            _foto(3, 27, 62, 22, 17, {radius:'14px', border:'2px solid rgba(255,255,255,0.7)'})+
+            _foto(4, 51, 62, 22, 17, {radius:'14px', border:'2px solid rgba(255,255,255,0.7)'})+
+            _foto(5, 75, 62, 22, 17, {radius:'14px', border:'2px solid rgba(255,255,255,0.7)'})+
+            _yazi(3, 81, 94, 17,
+                '<div style="height:100%;box-sizing:border-box;padding:12px 20px;'+
+                    'background:rgba(255,255,255,0.42);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);'+
+                    'border:1px solid rgba(255,255,255,0.6);border-radius:16px;'+
+                    'display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;">'+
+                    '<div style="font-family:Playfair Display,serif;font-size:24px;color:#0f2540;font-style:italic;">'+_b('ozellik1','4+1')+' • '+_b('ozellik2','180 m²')+' • '+_b('ozellik3','Doğalgaz')+'</div>'+
+                    '<div style="font-family:Playfair Display,serif;font-size:40px;font-weight:700;color:#0f2540;white-space:nowrap;">'+_b('fiyat','8.500.000 TL')+'</div>'+
+                    '<div style="font-family:Playfair Display,serif;font-size:22px;color:#0f2540;font-weight:800;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
+                '</div>', {padding:'0'})
+        ) : (
+            _foto(1, 3, 29, 34, 52, {radius:'20px', border:'2px solid rgba(255,255,255,0.7)', extra:'box-shadow:0 20px 60px rgba(30,58,95,0.3), 0 0 40px rgba(255,255,255,0.4);'})+
+            _foto(2, 41, 29, 27, 24.5, {radius:'16px', border:'2px solid rgba(255,255,255,0.7)', extra:'box-shadow:0 15px 40px rgba(30,58,95,0.3);'})+
+            _foto(3, 72, 29, 23, 24.5, {radius:'16px', border:'2px solid rgba(255,255,255,0.8)', extra:'box-shadow:0 15px 40px rgba(30,58,95,0.3);'})+
+            _foto(4, 41, 56.5, 23, 24.5, {radius:'16px', border:'2px solid rgba(255,255,255,0.8)', extra:'box-shadow:0 15px 40px rgba(30,58,95,0.3);'})+
+            _foto(5, 68, 56.5, 27, 24.5, {radius:'16px', border:'2px solid rgba(255,255,255,0.7)', extra:'box-shadow:0 15px 40px rgba(30,58,95,0.3);'})+
+            _yazi(3, 84, 94, 14,
+                '<div style="height:100%;box-sizing:border-box;padding:12px 24px;'+
+                    'background:rgba(255,255,255,0.38);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);'+
+                    'border:1px solid rgba(255,255,255,0.6);border-radius:16px;'+
+                    'display:flex;align-items:center;justify-content:space-between;gap:18px;'+
+                    'box-shadow:0 10px 40px rgba(30,58,95,0.2);">'+
+                    '<div style="color:#0f2540;min-width:0;flex:1;">'+
+                        '<div style="font-size:15px;letter-spacing:4px;color:#2c5f7f;font-weight:800;">❄ FEATURES ❄</div>'+
+                        '<div style="font-family:Playfair Display,serif;font-size:30px;letter-spacing:1.5px;margin-top:4px;font-style:italic;">'+_b('ozellik1','4+1')+' <span style="color:#5b9bb8;">❄</span> '+_b('ozellik2','180 m²')+' <span style="color:#5b9bb8;">❄</span> '+_b('ozellik3','Doğalgaz')+'</div>'+
+                    '</div>'+
+                    '<div style="text-align:center;padding:0 24px;border-left:1px solid rgba(30,58,95,0.2);border-right:1px solid rgba(30,58,95,0.2);flex-shrink:0;">'+
+                        '<div style="font-size:15px;letter-spacing:4px;color:#2c5f7f;font-weight:800;">❄ '+_b('fiyatEtiket','VALUATION')+' ❄</div>'+
+                        '<div style="font-family:Playfair Display,serif;font-size:44px;font-weight:700;color:#0f2540;line-height:1;margin-top:4px;white-space:nowrap;">'+_b('fiyat','8.500.000 TL')+'</div>'+
+                    '</div>'+
+                    '<div style="text-align:right;color:#0f2540;flex-shrink:0;">'+
+                        '<div style="font-size:15px;letter-spacing:4px;color:#2c5f7f;font-weight:800;">❄ CONTACT ❄</div>'+
+                        '<div style="font-family:Playfair Display,serif;font-size:28px;letter-spacing:1px;margin-top:4px;font-style:italic;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
+                    '</div>'+
+                '</div>', {padding:'0'})
+        ));
     c.appendChild(w);
 }
 
 function _kolaj7(){
     var c = _kolajCanvas(); if(!c) return;
+    var isP = _kolajIsPortrait();
     var w = _kolajWrapper('#faf8f3','#ede7d9');
+    w.dataset.kolajPortrait = isP ? '1' : '0';
     w.innerHTML = 
-        // SOL ÜST - Rozet
-        _yazi(4, 4, 20, 5,
-            '<div style="display:inline-block;border:1px solid #1a1a1a;padding:5px 14px;font-size:14px;letter-spacing:4px;color:#1a1a1a;font-weight:800;">EXCLUSIVE PROPERTY</div>', {padding:'0'})+
-        
-        // SAĞ ÜST - Numara + Tarih hissi
-        _yazi(76, 4, 20, 5,
+        _yazi(4, 3, 42, 4.5,
+            '<div style="display:inline-block;border:1px solid #1a1a1a;padding:5px 14px;font-size:14px;letter-spacing:3px;color:#1a1a1a;font-weight:800;">EXCLUSIVE PROPERTY</div>', {padding:'0'})+
+        _yazi(70, 3, 26, 4.5,
             '<div style="text-align:right;font-size:14px;letter-spacing:3px;color:#8b7355;">Nº 001 • 2025</div>', {padding:'0'})+
-        
-        // SOL ÜST - Alt başlık (küçük)
-        _yazi(4, 11, 60, 4,
-            '<div style="font-size:15px;letter-spacing:6px;color:#8b7355;font-weight:700;">'+_b('altBaslik','SATILIK / MERKEZ')+'</div>', {padding:'0'})+
-        
-        // ANA BAŞLIK - Büyük serif
-        _yazi(4, 15, 70, 13,
-            '<div style="font-family:Playfair Display,Georgia,serif;font-size:56px;font-weight:600;color:#1a1a1a;line-height:1.15;word-break:break-word;">'+_b('baslik','Modern Villa')+'</div>', {padding:'0'})+
-        
-        // İnce altın çizgi
-        '<div style="position:absolute;left:4%;top:29%;width:92%;height:1px;background:#c9a961;"></div>'+
-        
-        // 4 FOTOĞRAF - Aralarında ince altın çizgi
-        _foto(1, 4, 32, 22, 45, {radius:'0', border:'1px solid #d4c9a8'})+
-        _foto(2, 27, 32, 22, 45, {radius:'0', border:'1px solid #d4c9a8'})+
-        _foto(3, 50, 32, 22, 45, {radius:'0', border:'1px solid #d4c9a8'})+
-        _foto(4, 73, 32, 23, 45, {radius:'0', border:'1px solid #d4c9a8'})+
-        
-        // Foto altına dergi tarzı numara
-        _yazi(4, 78, 22, 3,
-            '<div style="font-family:Playfair Display,serif;font-size:26px;color:#8b7355;font-style:italic;">— 01 —</div>', {padding:'0'})+
-        _yazi(27, 78, 22, 3,
-            '<div style="font-family:Playfair Display,serif;font-size:26px;color:#8b7355;font-style:italic;">— 02 —</div>', {padding:'0'})+
-        _yazi(50, 78, 22, 3,
-            '<div style="font-family:Playfair Display,serif;font-size:26px;color:#8b7355;font-style:italic;">— 03 —</div>', {padding:'0'})+
-        _yazi(73, 78, 23, 3,
-            '<div style="font-family:Playfair Display,serif;font-size:26px;color:#8b7355;font-style:italic;">— 04 —</div>', {padding:'0'})+
-        
-        // Alt İnce çizgi
-        '<div style="position:absolute;left:4%;top:83%;width:92%;height:1px;background:#1a1a1a;"></div>'+
-        
-        // ALT - Özellikler (dergi tarzı)
-        _yazi(4, 85, 25, 12,
-            '<div style="color:#1a1a1a;">'+
-            '<div style="font-size:13px;letter-spacing:3px;color:#8b7355;font-weight:800;">ODA SAYISI</div>'+
-            '<div style="font-family:Playfair Display,serif;font-size:46px;font-weight:600;margin-top:2px;">'+_b('ozellik1','5+2')+'</div>'+
-            '</div>', {padding:'0'})+
-        _yazi(29, 85, 25, 12,
-            '<div style="color:#1a1a1a;border-left:1px solid #d4c9a8;padding-left:20px;height:100%;">'+
-            '<div style="font-size:13px;letter-spacing:3px;color:#8b7355;font-weight:800;">TOPLAM ALAN</div>'+
-            '<div style="font-family:Playfair Display,serif;font-size:46px;font-weight:600;margin-top:2px;">'+_b('ozellik2','320 m²')+'</div>'+
-            '</div>', {padding:'0'})+
-        _yazi(54, 85, 22, 12,
-            '<div style="color:#1a1a1a;border-left:1px solid #d4c9a8;padding-left:20px;height:100%;">'+
-            '<div style="font-size:13px;letter-spacing:3px;color:#8b7355;font-weight:800;">DETAY</div>'+
-            '<div style="font-family:Playfair Display,serif;font-size:35px;font-weight:600;margin-top:4px;font-style:italic;">'+_b('ozellik3','Bahçeli & Havuzlu')+'</div>'+
-            '</div>', {padding:'0'})+
-        
-        // SAĞ ALT - FİYAT KUTUSU (Vurgu)
-        _yazi(76, 85, 20, 12,
-    '<div style="background:#3d2f1a;color:#faf8f3;padding:14px 18px;text-align:right;height:100%;box-sizing:border-box;border:1px solid #c9a961;">'+
-    '<div style="font-size:13px;letter-spacing:4px;color:#c9a961;font-weight:800;">FİYAT</div>'+
-    '<div style="font-family:Playfair Display,serif;font-size:38px;font-weight:800;margin-top:4px;line-height:1;">'+_b('fiyat','12.500.000 TL')+'</div>'+
-    '<div style="font-size:14px;letter-spacing:2px;margin-top:6px;color:#c9a961;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
-    '</div>', {padding:'0'});
+        _yazi(4, 8.5, 75, 4,
+            '<div style="font-size:15px;letter-spacing:5px;color:#8b7355;font-weight:700;">'+_b('altBaslik','SATILIK / MERKEZ')+'</div>', {padding:'0'})+
+        _yazi(4, 12.5, 92, 10,
+            '<div style="font-family:Playfair Display,Georgia,serif;font-size:'+(isP ? 46 : 54)+'px;font-weight:600;color:#1a1a1a;line-height:1.12;word-break:normal;overflow-wrap:break-word;">'+_b('baslik','Modern Villa')+'</div>', {padding:'0'})+
+        '<div style="position:absolute;left:4%;top:23.5%;width:92%;height:1px;background:#c9a961;"></div>'+
+        (isP ? (
+            _foto(1, 4, 25, 44.5, 24.5, {radius:'0', border:'1px solid #d4c9a8'})+
+            _foto(2, 51.5, 25, 44.5, 24.5, {radius:'0', border:'1px solid #d4c9a8'})+
+            _foto(3, 4, 51, 44.5, 24.5, {radius:'0', border:'1px solid #d4c9a8'})+
+            _foto(4, 51.5, 51, 44.5, 24.5, {radius:'0', border:'1px solid #d4c9a8'})+
+            '<div style="position:absolute;left:4%;top:77%;width:92%;height:1px;background:#1a1a1a;"></div>'+
+            _yazi(4, 78.5, 92, 19,
+                '<div style="display:flex;flex-direction:column;justify-content:space-between;height:100%;gap:8px;">'+
+                '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;color:#1a1a1a;">'+
+                '<div><div style="font-size:15px;letter-spacing:2px;color:#8b7355;font-weight:800;">ODA</div><div style="font-family:Playfair Display,serif;font-size:30px;font-weight:600;">'+_b('ozellik1','5+2')+'</div></div>'+
+                '<div style="border-left:1px solid #d4c9a8;padding-left:12px;"><div style="font-size:15px;letter-spacing:2px;color:#8b7355;font-weight:800;">ALAN</div><div style="font-family:Playfair Display,serif;font-size:30px;font-weight:600;">'+_b('ozellik2','320 m²')+'</div></div>'+
+                '<div style="border-left:1px solid #d4c9a8;padding-left:12px;"><div style="font-size:15px;letter-spacing:2px;color:#8b7355;font-weight:800;">DETAY</div><div style="font-family:Playfair Display,serif;font-size:24px;font-weight:600;font-style:italic;">'+_b('ozellik3','Bahçeli')+'</div></div></div>'+
+                '<div style="background:#3d2f1a;color:#faf8f3;padding:10px 18px;border:1px solid #c9a961;display:flex;justify-content:space-between;align-items:center;gap:12px;">'+
+                '<div style="font-family:Playfair Display,serif;font-size:32px;font-weight:800;white-space:nowrap;">'+_b('fiyat','12.500.000 TL')+'</div>'+
+                '<div style="font-size:16px;letter-spacing:1px;color:#c9a961;font-weight:800;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div></div></div>', {padding:'0'})
+        ) : (
+            _foto(1, 4, 25.5, 22, 49, {radius:'0', border:'1px solid #d4c9a8'})+
+            _foto(2, 27, 25.5, 22, 49, {radius:'0', border:'1px solid #d4c9a8'})+
+            _foto(3, 50, 25.5, 22, 49, {radius:'0', border:'1px solid #d4c9a8'})+
+            _foto(4, 73, 25.5, 23, 49, {radius:'0', border:'1px solid #d4c9a8'})+
+            _yazi(4, 75.5, 22, 3, '<div style="font-family:Playfair Display,serif;font-size:24px;color:#8b7355;font-style:italic;">— 01 —</div>', {padding:'0'})+
+            _yazi(27, 75.5, 22, 3, '<div style="font-family:Playfair Display,serif;font-size:24px;color:#8b7355;font-style:italic;">— 02 —</div>', {padding:'0'})+
+            _yazi(50, 75.5, 22, 3, '<div style="font-family:Playfair Display,serif;font-size:24px;color:#8b7355;font-style:italic;">— 03 —</div>', {padding:'0'})+
+            _yazi(73, 75.5, 23, 3, '<div style="font-family:Playfair Display,serif;font-size:24px;color:#8b7355;font-style:italic;">— 04 —</div>', {padding:'0'})+
+            '<div style="position:absolute;left:4%;top:80%;width:92%;height:1px;background:#1a1a1a;"></div>'+
+            _yazi(4, 82, 20, 14,
+                '<div style="color:#1a1a1a;"><div style="font-size:15px;letter-spacing:3px;color:#8b7355;font-weight:800;">ODA SAYISI</div>'+
+                '<div style="font-family:Playfair Display,serif;font-size:40px;font-weight:600;margin-top:2px;">'+_b('ozellik1','5+2')+'</div></div>', {padding:'0'})+
+            _yazi(24, 82, 22, 14,
+                '<div style="color:#1a1a1a;border-left:1px solid #d4c9a8;padding-left:16px;height:100%;"><div style="font-size:15px;letter-spacing:3px;color:#8b7355;font-weight:800;">TOPLAM ALAN</div>'+
+                '<div style="font-family:Playfair Display,serif;font-size:40px;font-weight:600;margin-top:2px;">'+_b('ozellik2','320 m²')+'</div></div>', {padding:'0'})+
+            _yazi(46, 82, 24, 14,
+                '<div style="color:#1a1a1a;border-left:1px solid #d4c9a8;padding-left:16px;height:100%;"><div style="font-size:15px;letter-spacing:3px;color:#8b7355;font-weight:800;">DETAY</div>'+
+                '<div style="font-family:Playfair Display,serif;font-size:32px;font-weight:600;margin-top:4px;font-style:italic;">'+_b('ozellik3','Bahçeli & Havuzlu')+'</div></div>', {padding:'0'})+
+            _yazi(71, 82, 25, 14,
+                '<div style="background:#3d2f1a;color:#faf8f3;padding:12px 18px;text-align:right;height:100%;box-sizing:border-box;border:1px solid #c9a961;display:flex;flex-direction:column;justify-content:center;">'+
+                '<div style="font-size:15px;letter-spacing:4px;color:#c9a961;font-weight:800;">FİYAT</div>'+
+                '<div style="font-family:Playfair Display,serif;font-size:34px;font-weight:800;margin-top:4px;line-height:1;white-space:nowrap;">'+_b('fiyat','12.500.000 TL')+'</div>'+
+                '<div style="font-size:15px;letter-spacing:1px;margin-top:6px;color:#c9a961;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div></div>', {padding:'0'})
+        ));
     c.appendChild(w);
 }
 
 function _kolaj8(){
     var c = _kolajCanvas(); if(!c) return;
+    var isP = _kolajIsPortrait();
     var w = _kolajWrapper('#1a3a2a','#2d5c42');
+    w.dataset.kolajPortrait = isP ? '1' : '0';
     
     w.innerHTML = 
-        // ARKA PLAN DOKUSAL
         '<div style="position:absolute;top:0;left:0;width:100%;height:100%;'+
             'background-image:radial-gradient(circle at 20% 30%, rgba(212,175,120,0.08) 0%, transparent 40%),'+
             'radial-gradient(circle at 80% 70%, rgba(212,175,120,0.08) 0%, transparent 40%);'+
             'pointer-events:none;z-index:1;"></div>'+
-        
-        // ÜST MONOGRAM
-        _yazi(30, 3, 40, 10,
+        _yazi(20, 3, 60, 10,
             '<div style="text-align:center;color:#d4af78;">'+
-                '<div style="font-size:38px;line-height:1;">❦</div>'+
-                '<div style="font-family:Playfair Display,Georgia,serif;font-size:38px;font-weight:600;letter-spacing:8px;font-style:italic;margin-top:2px;">Botanica</div>'+
-                '<div style="font-size:13px;letter-spacing:6px;opacity:0.8;margin-top:2px;">E S T A T E &nbsp; C O L L E C T I O N</div>'+
+                '<div style="font-size:34px;line-height:1;">❦</div>'+
+                '<div style="font-family:Playfair Display,Georgia,serif;font-size:36px;font-weight:600;letter-spacing:6px;font-style:italic;margin-top:2px;">Botanica</div>'+
+                '<div style="font-size:15px;letter-spacing:5px;opacity:0.8;margin-top:2px;">E S T A T E &nbsp; C O L L E C T I O N</div>'+
             '</div>', {padding:'0'})+
-        
-        // Üst altın çizgi
-        '<div style="position:absolute;top:16%;left:15%;width:70%;height:1px;background:linear-gradient(90deg,transparent 0%,#d4af78 50%,transparent 100%);z-index:2;"></div>'+
-        
-        // SOL DİKEY PANORAMİK FOTO (yüksek, dar)
-        _foto(1, 3, 20, 22, 55, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 15px 40px rgba(0,0,0,0.5);'})+
-        
-        // SAĞ DİKEY PANORAMİK FOTO
-        _foto(2, 75, 20, 22, 55, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 15px 40px rgba(0,0,0,0.5);'})+
-        
-        // MERKEZ - BÜYÜK BAŞLIK VE BİLGİ KUTUSU
-        _yazi(28, 20, 44, 55,
-            '<div style="height:100%;box-sizing:border-box;padding:16px 20px;text-align:center;color:#f5f0e0;'+
-                'background:linear-gradient(180deg,rgba(26,58,42,0.5) 0%,rgba(26,58,42,0.8) 100%);'+
-                'border:1px solid rgba(212,175,120,0.3);display:flex;flex-direction:column;justify-content:space-between;">'+
-                
-                // ÜST - Alt başlık + Başlık
-                '<div>'+
-                    '<div style="font-size:15px;letter-spacing:10px;color:#d4af78;font-weight:700;">'+_b('altBaslik','SERENITY PORTFÖY')+'</div>'+
-                    '<div style="font-family:Playfair Display,serif;font-size:56px;font-weight:600;line-height:1.15;margin-top:6px;font-style:italic;word-break:break-word;">'+_b('baslik','Ferah Yuva')+'</div>'+
-                    // Süs ayraç
-                    '<div style="display:flex;align-items:center;justify-content:center;margin-top:8px;">'+
-                        '<div style="width:40px;height:1px;background:#d4af78;"></div>'+
-                        '<div style="margin:0 12px;color:#d4af78;font-size:14px;">❋</div>'+
-                        '<div style="width:40px;height:1px;background:#d4af78;"></div>'+
+        '<div style="position:absolute;top:15%;left:15%;width:70%;height:1px;background:linear-gradient(90deg,transparent 0%,#d4af78 50%,transparent 100%);z-index:2;"></div>'+
+        (isP ? (
+            _foto(1, 3, 16.5, 45.5, 31, {radius:'4px', border:'1px solid #d4af78'})+
+            _foto(2, 51.5, 16.5, 45.5, 31, {radius:'4px', border:'1px solid #d4af78'})+
+            _yazi(3, 49, 94, 29,
+                '<div style="height:100%;box-sizing:border-box;padding:16px 24px;text-align:center;color:#f5f0e0;'+
+                    'background:linear-gradient(180deg,rgba(26,58,42,0.75) 0%,rgba(26,58,42,0.92) 100%);'+
+                    'border:1px solid rgba(212,175,120,0.35);display:flex;flex-direction:column;justify-content:space-between;">'+
+                    '<div><div style="font-size:17px;letter-spacing:4px;color:#d4af78;font-weight:700;">'+_b('altBaslik','SERENITY PORTFÖY')+'</div>'+
+                    '<div style="font-family:Playfair Display,serif;font-size:38px;font-weight:600;line-height:1.12;margin-top:4px;font-style:italic;">'+_b('baslik','Ferah Yuva')+'</div></div>'+
+                    '<div style="display:flex;justify-content:space-around;gap:10px;">'+
+                        '<div><div style="font-family:Playfair Display,serif;font-size:25px;">'+_b('ozellik1','4+1')+'</div><div style="font-size:15px;opacity:0.7;">ODA</div></div>'+
+                        '<div><div style="font-family:Playfair Display,serif;font-size:25px;">'+_b('ozellik2','200 m²')+'</div><div style="font-size:15px;opacity:0.7;">ALAN</div></div>'+
+                        '<div><div style="font-family:Playfair Display,serif;font-size:23px;font-style:italic;">'+_b('ozellik3','Müstakil')+'</div><div style="font-size:15px;opacity:0.7;">TİP</div></div>'+
                     '</div>'+
-                '</div>'+
-                
-                // ORTA - Açıklama
-                '<div style="font-size:24px;line-height:1.5;opacity:0.85;font-style:italic;padding:0 15px;">'+_b('aciklama','Merkezi konumda profesyonel yaşam alanı')+'</div>'+
-                
-                // ALT - Özellikler
-                '<div>'+
-                    '<div style="display:flex;justify-content:space-around;margin-bottom:12px;">'+
-                        '<div style="text-align:center;">'+
-                            '<div style="color:#d4af78;font-size:24px;">❋</div>'+
-                            '<div style="font-family:Playfair Display,serif;font-size:32px;">'+_b('ozellik1','4+1')+'</div>'+
-                            '<div style="font-size:11px;letter-spacing:2px;opacity:0.6;">ODA</div>'+
-                        '</div>'+
-                        '<div style="text-align:center;">'+
-                            '<div style="color:#d4af78;font-size:24px;">❋</div>'+
-                            '<div style="font-family:Playfair Display,serif;font-size:32px;">'+_b('ozellik2','200 m²')+'</div>'+
-                            '<div style="font-size:11px;letter-spacing:2px;opacity:0.6;">ALAN</div>'+
-                        '</div>'+
-                        '<div style="text-align:center;">'+
-                            '<div style="color:#d4af78;font-size:24px;">❋</div>'+
-                            '<div style="font-family:Playfair Display,serif;font-size:26px;font-style:italic;">'+_b('ozellik3','Müstakil')+'</div>'+
-                            '<div style="font-size:11px;letter-spacing:2px;opacity:0.6;">TİP</div>'+
+                    '<div style="border-top:1px solid rgba(212,175,120,0.35);padding-top:8px;display:flex;justify-content:space-between;align-items:center;gap:12px;">'+
+                    '<div style="font-family:Playfair Display,serif;font-size:32px;font-weight:700;color:#f5f0e0;white-space:nowrap;">'+_b('fiyat','9.500.000 TL')+'</div>'+
+                    '<div style="font-size:18px;letter-spacing:1px;color:#d4af78;font-weight:800;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
+                    '</div></div>', {padding:'0'})+
+            _foto(3, 3, 79.5, 18, 18, {radius:'2px', border:'1px solid #d4af78'})+
+            _foto(4, 22, 79.5, 18, 18, {radius:'2px', border:'1px solid #d4af78'})+
+            _foto(5, 41, 79.5, 18, 18, {radius:'2px', border:'1px solid #d4af78'})+
+            _foto(6, 60, 79.5, 18, 18, {radius:'2px', border:'1px solid #d4af78'})+
+            _foto(7, 79, 79.5, 18, 18, {radius:'2px', border:'1px solid #d4af78'})
+        ) : (
+            _foto(1, 3, 17, 25, 58, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 15px 40px rgba(0,0,0,0.5);'})+
+            _foto(2, 72, 17, 25, 58, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 15px 40px rgba(0,0,0,0.5);'})+
+            _yazi(30, 17, 40, 58,
+                '<div style="height:100%;box-sizing:border-box;padding:16px 20px;text-align:center;color:#f5f0e0;'+
+                    'background:linear-gradient(180deg,rgba(26,58,42,0.5) 0%,rgba(26,58,42,0.8) 100%);'+
+                    'border:1px solid rgba(212,175,120,0.3);display:flex;flex-direction:column;justify-content:space-between;">'+
+                    '<div>'+
+                        '<div style="font-size:15px;letter-spacing:8px;color:#d4af78;font-weight:700;">'+_b('altBaslik','SERENITY PORTFÖY')+'</div>'+
+                        '<div style="font-family:Playfair Display,serif;font-size:52px;font-weight:600;line-height:1.15;margin-top:6px;font-style:italic;word-break:normal;overflow-wrap:break-word;">'+_b('baslik','Ferah Yuva')+'</div>'+
+                        '<div style="display:flex;align-items:center;justify-content:center;margin-top:8px;">'+
+                            '<div style="width:40px;height:1px;background:#d4af78;"></div>'+
+                            '<div style="margin:0 12px;color:#d4af78;font-size:14px;">❋</div>'+
+                            '<div style="width:40px;height:1px;background:#d4af78;"></div>'+
                         '</div>'+
                     '</div>'+
-                    
-                    // Alt çizgi
-                    '<div style="width:80%;height:1px;background:rgba(212,175,120,0.4);margin:0 auto 10px;"></div>'+
-                    
-                    // Fiyat
-                    '<div style="font-size:13px;letter-spacing:5px;color:#d4af78;">◆ VALUATION ◆</div>'+
-                    '<div style="font-family:Playfair Display,serif;font-size:48px;font-weight:600;color:#f5f0e0;margin-top:2px;">'+_b('fiyat','9.500.000 TL')+'</div>'+
-                    '<div style="font-size:15px;letter-spacing:3px;color:#d4af78;margin-top:4px;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
-                '</div>'+
-            '</div>', {padding:'0'})+
-        
-        // ALT ORTA ALTINCI ÇİZGİ + SÜS
-        '<div style="position:absolute;top:76%;left:3%;width:94%;height:1px;background:linear-gradient(90deg,transparent 0%,#d4af78 20%,#d4af78 80%,transparent 100%);z-index:2;"></div>'+
-        
-        // ALT YATAY ŞERİT - 5 KÜÇÜK FOTO
-        _foto(3, 3,  79, 18.5, 18, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 6px 15px rgba(0,0,0,0.4);'})+
-        _foto(4, 22.5, 79, 18.5, 18, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 6px 15px rgba(0,0,0,0.4);'})+
-        _foto(5, 42, 79, 18.5, 18, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 6px 15px rgba(0,0,0,0.4);'})+
-        _foto(6, 61.5, 79, 18.5, 18, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 6px 15px rgba(0,0,0,0.4);'})+
-        _foto(7, 81, 79, 16, 18, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 6px 15px rgba(0,0,0,0.4);'});
+                    '<div style="font-size:22px;line-height:1.45;opacity:0.85;font-style:italic;padding:0 12px;">'+_b('aciklama','Merkezi konumda profesyonel yaşam alanı')+'</div>'+
+                    '<div>'+
+                        '<div style="display:flex;justify-content:space-around;margin-bottom:10px;">'+
+                            '<div style="text-align:center;"><div style="color:#d4af78;font-size:22px;">❋</div><div style="font-family:Playfair Display,serif;font-size:30px;">'+_b('ozellik1','4+1')+'</div><div style="font-size:15px;letter-spacing:2px;opacity:0.65;">ODA</div></div>'+
+                            '<div style="text-align:center;"><div style="color:#d4af78;font-size:22px;">❋</div><div style="font-family:Playfair Display,serif;font-size:30px;">'+_b('ozellik2','200 m²')+'</div><div style="font-size:15px;letter-spacing:2px;opacity:0.65;">ALAN</div></div>'+
+                            '<div style="text-align:center;"><div style="color:#d4af78;font-size:22px;">❋</div><div style="font-family:Playfair Display,serif;font-size:26px;font-style:italic;">'+_b('ozellik3','Müstakil')+'</div><div style="font-size:15px;letter-spacing:2px;opacity:0.65;">TİP</div></div>'+
+                        '</div>'+
+                        '<div style="width:80%;height:1px;background:rgba(212,175,120,0.4);margin:0 auto 10px;"></div>'+
+                        '<div style="font-size:15px;letter-spacing:5px;color:#d4af78;">◆ VALUATION ◆</div>'+
+                        '<div style="font-family:Playfair Display,serif;font-size:44px;font-weight:600;color:#f5f0e0;margin-top:2px;white-space:nowrap;">'+_b('fiyat','9.500.000 TL')+'</div>'+
+                        '<div style="font-size:17px;letter-spacing:1.5px;color:#d4af78;margin-top:4px;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
+                    '</div>'+
+                '</div>', {padding:'0'})+
+            '<div style="position:absolute;top:76.5%;left:3%;width:94%;height:1px;background:linear-gradient(90deg,transparent 0%,#d4af78 20%,#d4af78 80%,transparent 100%);z-index:2;"></div>'+
+            _foto(3, 3,  79, 18.5, 18, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 6px 15px rgba(0,0,0,0.4);'})+
+            _foto(4, 22.5, 79, 18.5, 18, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 6px 15px rgba(0,0,0,0.4);'})+
+            _foto(5, 42, 79, 18.5, 18, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 6px 15px rgba(0,0,0,0.4);'})+
+            _foto(6, 61.5, 79, 18.5, 18, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 6px 15px rgba(0,0,0,0.4);'})+
+            _foto(7, 81, 79, 16, 18, {radius:'2px', border:'1px solid #d4af78', extra:'box-shadow:0 6px 15px rgba(0,0,0,0.4);'})
+        ));
     c.appendChild(w);
 }
 
 function _kolaj9(){
     var c = _kolajCanvas(); if(!c) return;
+    var isP = _kolajIsPortrait();
     var w = _kolajWrapper('#0f1a2e','#1a2a44');
+    w.dataset.kolajPortrait = isP ? '1' : '0';
     
     w.innerHTML = 
-        // ARKA PLAN DOKUSAL - İnce çizgi paterni (art deco)
         '<div style="position:absolute;top:0;left:0;width:100%;height:100%;'+
             'background-image:repeating-linear-gradient(45deg,transparent,transparent 40px,rgba(212,175,55,0.03) 40px,rgba(212,175,55,0.03) 42px);'+
             'pointer-events:none;z-index:1;"></div>'+
-        
-        // KÖŞE SÜSLERİ (art deco corners) - 4 köşe
         '<div style="position:absolute;top:20px;left:20px;width:60px;height:60px;border-top:2px solid #d4af37;border-left:2px solid #d4af37;z-index:4;"></div>'+
         '<div style="position:absolute;top:20px;right:20px;width:60px;height:60px;border-top:2px solid #d4af37;border-right:2px solid #d4af37;z-index:4;"></div>'+
         '<div style="position:absolute;bottom:20px;left:20px;width:60px;height:60px;border-bottom:2px solid #d4af37;border-left:2px solid #d4af37;z-index:4;"></div>'+
         '<div style="position:absolute;bottom:20px;right:20px;width:60px;height:60px;border-bottom:2px solid #d4af37;border-right:2px solid #d4af37;z-index:4;"></div>'+
-        
-        // ÜST MONOGRAM (Logo alanı)
-        _yazi(35, 4, 30, 8,
+        _yazi(30, 3, 40, 7,
             '<div style="text-align:center;color:#d4af37;">'+
-                '<div style="font-size:14px;letter-spacing:8px;opacity:0.8;">◆ ÖZEL PORTFÖY ◆</div>'+
-                '<div style="font-family:Playfair Display,serif;font-size:46px;font-weight:600;letter-spacing:10px;font-style:italic;">Maison</div>'+
-                '<div style="font-size:13px;letter-spacing:6px;opacity:0.7;">G A Y R İ M E N K U L</div>'+
+                '<div style="font-size:15px;letter-spacing:6px;opacity:0.8;">◆ ÖZEL PORTFÖY ◆</div>'+
+                '<div style="font-family:Playfair Display,serif;font-size:40px;font-weight:600;letter-spacing:8px;font-style:italic;">Maison</div>'+
+                '<div style="font-size:15px;letter-spacing:5px;opacity:0.7;">G A Y R İ M E N K U L</div>'+
             '</div>', {padding:'0'})+
-        
-        // ANA BAŞLIK
-        _yazi(10, 14, 80, 14,
+        _yazi(10, 11.5, 80, 12,
             '<div style="text-align:center;color:#fff;">'+
-                '<div style="font-family:Playfair Display,serif;font-size:58px;font-weight:600;line-height:1.15;letter-spacing:2px;word-break:break-word;">'+_b('baslik','SATILIK LÜKS')+'</div>'+
-                // Süs çizgisi
+                '<div style="font-family:Playfair Display,serif;font-size:'+(isP ? 46 : 54)+'px;font-weight:600;line-height:1.12;letter-spacing:2px;word-break:normal;overflow-wrap:break-word;">'+_b('baslik','SATILIK LÜKS')+'</div>'+
                 '<div style="display:flex;align-items:center;justify-content:center;margin-top:4px;">'+
                     '<div style="width:60px;height:1px;background:#d4af37;"></div>'+
-                    '<div style="margin:0 12px;color:#d4af37;font-size:22px;">◆</div>'+
+                    '<div style="margin:0 12px;color:#d4af37;font-size:18px;">◆</div>'+
                     '<div style="width:60px;height:1px;background:#d4af37;"></div>'+
                 '</div>'+
-                '<div style="font-size:15px;letter-spacing:10px;color:#d4af37;margin-top:4px;font-style:italic;">'+_b('altBaslik','ÖZEL KOLEKSİYON')+'</div>'+
+                '<div style="font-size:15px;letter-spacing:8px;color:#d4af37;margin-top:4px;font-style:italic;">'+_b('altBaslik','ÖZEL KOLEKSİYON')+'</div>'+
             '</div>', {padding:'0'})+
-        
-        // SOL BÜYÜK HERO FOTO (Elmas kesim - clip-path)
-        _foto(1, 6, 30, 45, 50, {radius:'0', border:'2px solid #d4af37', extra:'box-shadow:0 15px 50px rgba(212,175,55,0.3), inset 0 0 30px rgba(0,0,0,0.3);'})+
-        
-        // SAĞ 4 FOTO ASİMETRİK DÜZEN
-        _foto(2, 54, 30, 20, 23, {radius:'0', border:'2px solid #d4af37', extra:'box-shadow:0 10px 30px rgba(0,0,0,0.5);'})+
-        _foto(3, 76, 30, 18, 23, {radius:'0', border:'2px solid #d4af37', extra:'box-shadow:0 10px 30px rgba(0,0,0,0.5);'})+
-        _foto(4, 54, 55, 18, 25, {radius:'0', border:'2px solid #d4af37', extra:'box-shadow:0 10px 30px rgba(0,0,0,0.5);'})+
-        _foto(5, 74, 55, 20, 25, {radius:'0', border:'2px solid #d4af37', extra:'box-shadow:0 10px 30px rgba(0,0,0,0.5);'})+
-        
-        // SOL ALT - SÜSLÜ FİYAT KUTUSU
-        _yazi(6, 82, 45, 15,
-            '<div style="height:100%;box-sizing:border-box;padding:10px 20px;background:linear-gradient(135deg,rgba(212,175,55,0.15) 0%,rgba(212,175,55,0.05) 100%);border:1px solid #d4af37;position:relative;">'+
-                // Sol üst köşe süsü
-                '<div style="position:absolute;top:-1px;left:-1px;width:20px;height:20px;border-top:2px solid #d4af37;border-left:2px solid #d4af37;"></div>'+
-                '<div style="position:absolute;bottom:-1px;right:-1px;width:20px;height:20px;border-bottom:2px solid #d4af37;border-right:2px solid #d4af37;"></div>'+
-                '<div style="display:flex;align-items:center;justify-content:space-between;height:100%;">'+
-                    '<div style="display:flex;flex-direction:column;justify-content:center;padding-top:4px;">'+
-                        '<div style="font-size:13px;letter-spacing:5px;color:#d4af37;">◆ YATIRIM FIRSATI ◆</div>'+
-                        '<div style="font-family:Playfair Display,serif;font-size:48px;font-weight:600;color:#fff;line-height:1;margin-top:2px;letter-spacing:2px;">'+_b('fiyat','18.500.000 TL')+'</div>'+
-                    '</div>'+
-                    '<div style="color:#d4af37;font-size:56px;opacity:0.6;display:flex;align-items:center;">✦</div>'+
-                '</div>'+
+        _foto(1, 5, 25, 46, 54.5, {radius:'0', border:'2px solid #d4af37', extra:'box-shadow:0 15px 50px rgba(212,175,55,0.3);'})+
+        _foto(2, 53, 25, 20.5, 26, {radius:'0', border:'2px solid #d4af37'})+
+        _foto(3, 75, 25, 20, 26, {radius:'0', border:'2px solid #d4af37'})+
+        _foto(4, 53, 53, 20.5, 26.5, {radius:'0', border:'2px solid #d4af37'})+
+        _foto(5, 75, 53, 20, 26.5, {radius:'0', border:'2px solid #d4af37'})+
+        _yazi(6, 81, isP ? 88 : 45, isP ? 9 : 15,
+            '<div style="height:100%;box-sizing:border-box;padding:10px 18px;background:linear-gradient(135deg,rgba(212,175,55,0.15) 0%,rgba(212,175,55,0.05) 100%);border:1px solid #d4af37;position:relative;display:flex;align-items:center;justify-content:space-between;">'+
+                '<div><div style="font-size:15px;letter-spacing:4px;color:#d4af37;">◆ YATIRIM FIRSATI ◆</div>'+
+                '<div style="font-family:Playfair Display,serif;font-size:'+(isP ? 36 : 46)+'px;font-weight:600;color:#fff;line-height:1;margin-top:4px;white-space:nowrap;">'+_b('fiyat','18.500.000 TL')+'</div></div>'+
+                '<div style="color:#d4af37;font-size:44px;opacity:0.6;">✦</div>'+
             '</div>', {padding:'0'})+
-        
-        // SAĞ ALT - DETAY & İLETİŞİM
-        _yazi(53, 82, 41, 15,
-            '<div style="height:100%;box-sizing:border-box;padding:10px 15px;text-align:right;display:flex;flex-direction:column;justify-content:center;">'+
-                '<div style="color:#d4af37;font-size:13px;letter-spacing:5px;margin-bottom:3px;">◆ DETAYLAR ◆</div>'+
-                '<div style="color:#fff;font-size:26px;letter-spacing:2px;font-style:italic;margin-bottom:6px;">'+_b('ozellik1','4+1')+' &nbsp;<span style="color:#d4af37;">◆</span>&nbsp; '+_b('ozellik2','180 m²')+' &nbsp;<span style="color:#d4af37;">◆</span>&nbsp; '+_b('ozellik3','Doğalgaz')+'</div>'+
-                '<div style="border-top:1px solid rgba(212,175,55,0.4);padding-top:6px;">'+
-                    '<div style="color:#d4af37;font-size:13px;letter-spacing:5px;">◆ İLETİŞİM ◆</div>'+
-                    '<div style="color:#fff;font-size:30px;font-weight:800;letter-spacing:2px;margin-top:2px;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
-                '</div>'+
+        _yazi(isP ? 6 : 51, isP ? 90.5 : 81, isP ? 88 : 43, isP ? 8 : 15,
+            '<div style="height:100%;box-sizing:border-box;padding:8px 14px;text-align:'+(isP ? 'center' : 'right')+';display:flex;flex-direction:column;justify-content:center;">'+
+                '<div style="color:#fff;font-size:21px;font-style:italic;margin-bottom:4px;">'+_b('ozellik1','4+1')+' • '+_b('ozellik2','180 m²')+' • '+_b('ozellik3','Doğalgaz')+'</div>'+
+                '<div style="color:#d4af37;font-size:20px;font-weight:800;white-space:nowrap;">📞 '+_b('telefon','0532 000 00 00')+'</div>'+
             '</div>', {padding:'0'});
     c.appendChild(w);
 }
 
 function _kolaj10(){
     var c = _kolajCanvas(); if(!c) return;
+    var isP = _kolajIsPortrait();
     var w = _kolajWrapper('#1a1a2e','#16213e');
+    w.dataset.kolajPortrait = isP ? '1' : '0';
     w.innerHTML = 
-        _foto(1, 0, 0, 100, 100, {radius:'0', border:'none'})+
-        // Overlay
-        '<div style="position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(180deg,rgba(26,26,46,0.3) 0%,rgba(26,26,46,0.9) 100%);pointer-events:none;z-index:1;"></div>'+
-        _yazi(3, 3, 50, 8,
-            '<div style="text-align:left;font-size:26px;letter-spacing:4px;opacity:0.8;color:#c0c0c0;margin-top:8px;">'+_b('altBaslik','MERKEZİ KONUM')+'</div>', {padding:'0', extra:'z-index:2;'})+
-        _foto(2, 77, 8, 20, 21, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:2;'})+
-        _foto(3, 77, 31, 20, 21, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:2;'})+
-        _foto(4, 77, 54, 20, 21, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:2;'})+
-        _foto(5, 3, 54, 20, 21, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:2;'})+
-        _foto(6, 25, 54, 20, 21, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:2;'})+
-        _foto(7, 47, 54, 20, 21, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:2;'})+
-        _yazi(3, 74, 72, 24,
-            '<div style="color:#fff;">'+
-            '<div style="font-size:22px;letter-spacing:6px;color:#c0c0c0;">'+_b('altBaslik','EXCLUSIVE COVER')+'</div>'+
-            '<div style="font-size:56px;font-weight:900;line-height:1.15;word-break:break-word;margin-top:4px;">'+_b('baslik','Elmas Rezidans')+'</div>'+
-            '<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:8px;border-top:1px solid #c0c0c0;padding-top:8px;">'+
-            '<div style="font-size:26px;opacity:0.8;">'+_b('ozellik1','5+2')+' • '+_b('ozellik2','400 m²')+' • '+_b('ozellik3','Havuzlu')+'</div>'+
-            '<div style="font-size:48px;font-weight:900;color:#c0c0c0;">'+_b('fiyat','55.000.000 TL')+'</div></div></div>', {padding:'0', extra:'z-index:2;'});
+        _foto(1, 0, 0, 100, 100, {radius:'0', border:'none', extra:'z-index:0;'})+
+        '<div style="position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(180deg,rgba(15,23,42,0.78) 0%,rgba(26,26,46,0.18) 22%,rgba(26,26,46,0.35) 55%,rgba(15,23,42,0.94) 100%);pointer-events:none;z-index:1;"></div>'+
+        _yazi(3, 2, 94, 7,
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:14px;color:#e2e8f0;background:rgba(15,23,42,0.72);backdrop-filter:blur(6px);padding:6px 14px;border-radius:8px;box-sizing:border-box;">'+
+            '<div style="text-align:left;font-size:18px;letter-spacing:2px;font-weight:700;color:#e2e8f0;min-width:0;">'+_b('altBaslik','MERKEZİ KONUM')+'</div>'+
+            '<div style="font-size:18px;font-weight:700;color:#fff;white-space:nowrap;flex-shrink:0;">'+_b('telefon','0532 000 00 00')+'</div></div>', {padding:'0', extra:'z-index:6;'})+
+        _foto(2, isP ? 75 : 77, isP ? 10 : 11, isP ? 22 : 20, isP ? 18 : 19, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:3;'})+
+        _foto(3, isP ? 75 : 77, isP ? 30 : 32, isP ? 22 : 20, isP ? 18 : 19, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:3;'})+
+        _foto(4, isP ? 75 : 77, isP ? 50 : 53, isP ? 22 : 20, isP ? 18 : 19, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:3;'})+
+        _foto(5, 3, isP ? 48 : 44, isP ? 22 : 20, 20, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:3;'})+
+        _foto(6, isP ? 27 : 25, isP ? 48 : 44, isP ? 22 : 20, 20, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:3;'})+
+        _foto(7, isP ? 51 : 47, isP ? 48 : 44, isP ? 22 : 20, 20, {radius:'4px', border:'2px solid #c0c0c0', extra:'z-index:3;'})+
+        _yazi(3, isP ? 74 : 68, isP ? 94 : 72, isP ? 22 : 29,
+            '<div style="color:#fff;background:rgba(15,23,42,0.82);backdrop-filter:blur(8px);padding:'+(isP ? '16px 22px' : '14px 20px')+';border-radius:12px;border-left:3px solid #c0c0c0;box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;gap:'+(isP ? '6px' : '4px')+';">'+
+            '<div style="font-size:18px;letter-spacing:3px;color:#cbd5e1;font-weight:700;">'+_b('altBaslik','EXCLUSIVE COVER')+'</div>'+
+            '<div style="font-size:'+(isP ? 42 : 48)+'px;font-weight:900;line-height:1.1;word-break:normal;overflow-wrap:break-word;margin-top:2px;">'+_b('baslik','Elmas Rezidans')+'</div>'+
+            '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-top:8px;border-top:1px solid rgba(192,192,192,0.55);padding-top:8px;">'+
+            '<div style="font-size:20px;line-height:1.4;opacity:0.92;flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:4px 12px;">'+_b('ozellik1','5+2')+' <span>•</span> '+_b('ozellik2','400 m²')+' <span>•</span> '+_b('ozellik3','Havuzlu')+'</div>'+
+            '<div style="font-size:'+(isP ? 34 : 40)+'px;font-weight:900;color:#e2e8f0;white-space:nowrap;flex-shrink:0;">'+_b('fiyat','55.000.000 TL')+'</div></div></div>', {padding:'0', extra:'z-index:6;'});
     c.appendChild(w);
 }
 
@@ -907,6 +1191,7 @@ function _kolajTekFotoYukle(el, fileOrDataUrl, callback){
             el.style.position = 'absolute';
             
             el.dataset.kzReady = '1';
+            el.dataset.kolajSrc = dataUrl;
             el.dataset.kzScale = String(minScale);
             el.dataset.kzMinScale = String(minScale * 0.5);
             el.dataset.kzFotoW = String(fotoW);
@@ -985,21 +1270,21 @@ function _kolajTekFotoYukle(el, fileOrDataUrl, callback){
     }
 }
 
-function _kolajVarsayilanFotolariYukle(wrap){
+function _kolajVarsayilanFotolariYukle(wrap, onlyEmpty){
     wrap = wrap || document.getElementById('kolaj-wrapper');
     if(!wrap) return;
     
     var sampleImgs = [
-        'assets/luxury_villa.jpg',
-        'assets/horizontal_interior.jpg',
+        'assets/previews/villa_white.jpg',
+        'assets/previews/penthouse_living.jpg',
         'assets/bodrum_luxury_villa.jpg',
-        'assets/luxury_villa.jpg',
+        'assets/previews/kitchen.jpg',
+        'assets/previews/terrace.jpg',
+        'assets/previews/infinity_pool.jpg',
+        'assets/previews/detached_house.jpg',
         'assets/horizontal_interior.jpg',
-        'assets/bodrum_luxury_villa.jpg',
-        'assets/luxury_villa.jpg',
-        'assets/horizontal_interior.jpg',
-        'assets/bodrum_luxury_villa.jpg',
-        'assets/luxury_villa.jpg'
+        'assets/previews/bedroom.jpg',
+        'assets/previews/dining.jpg'
     ];
 
     // Havuzdaki mevcut görselleri topla (PhotoStagingArchive > uploadedImgUrl > masterImageBase64)
@@ -1029,6 +1314,7 @@ function _kolajVarsayilanFotolariYukle(wrap){
     });
     
     slots.forEach(function(slot, idx){
+        if (onlyEmpty && slot.dataset.kzReady === '1') return;
         var isUser = (idx < userPhotos.length && userPhotos[idx]);
         var imgSrc = isUser ? userPhotos[idx] : sampleImgs[idx % sampleImgs.length];
         _kolajTekFotoYukle(slot, imgSrc, function(){
@@ -1264,8 +1550,9 @@ document.addEventListener('dblclick', function(e){
 }, true);
 
 // ==================== ÇERÇEVE SEÇİMİ ====================
-function _cerceveSec(cerceve){
+function _cerceveSec(cerceve, opts){
     if(!cerceve) return;
+    opts = opts || {};
     _cerceveSecimKaldir();
     _seciliCerceve = cerceve;
     cerceve.style.outline = '2px dashed #0ff';
@@ -1297,7 +1584,7 @@ function _cerceveSec(cerceve){
     rot.style.cssText = 'position:absolute;top:-35px;left:50%;margin-left:-8px;width:16px;height:16px;background:#f59e0b;border:2px solid #fff;border-radius:50%;z-index:99999;pointer-events:auto;box-shadow:0 2px 6px rgba(0,0,0,0.5);cursor:grab;';
     cerceve.appendChild(rot);
     
-    _cerceveEditoruAc(cerceve);
+    _cerceveEditoruAc(cerceve, opts.focusedBilgi || null);
 }
 
 function _cerceveSecimKaldir(){
@@ -1327,7 +1614,7 @@ document.addEventListener('keyup', function(e){
 });
 
 // ==================== ÇERÇEVE EDİTÖRÜ (Sol Panel) ====================
-function _cerceveEditoruAc(cerceve){
+function _cerceveEditoruAc(cerceve, focusedBilgi){
     var editor = document.getElementById('cerceveEditor');
     var icerik = document.getElementById('cerceveEditorIcerik');
     if(!editor || !icerik) return;
@@ -1343,7 +1630,28 @@ function _cerceveEditoruAc(cerceve){
     var curW = Math.round(cerceve.offsetWidth);
     var curH = Math.round(cerceve.offsetHeight);
     var curFs = parseInt(cs.fontSize) || 24;
+    if (focusedBilgi && focusedBilgi.parentNode) {
+        try {
+            var fcs = window.getComputedStyle(focusedBilgi);
+            curFs = Math.round(parseFloat(fcs.fontSize)) || curFs;
+        } catch(e) {}
+    }
     var isYazi = (cerceve.dataset.tip === 'yazi');
+    var bilgiEls = isYazi ? Array.from(cerceve.querySelectorAll('[data-bilgi]')) : [];
+    var textBlockHtml = '';
+    if (isYazi) {
+        if (bilgiEls.length > 0) {
+            textBlockHtml = bilgiEls.map(function(bEl, idx){
+                var key = bEl.dataset.bilgi || ('alan_' + idx);
+                var label = _kolajAlanEtiketi(key);
+                var isFocused = !!(focusedBilgi && focusedBilgi === bEl);
+                return '<div class="input-group"><label>' + label + '</label>' +
+                    '<input type="text" class="ce-bilgi-input" data-ce-bilgi="' + key + '" data-ce-idx="' + idx + '" style="width:100%;padding:7px 9px;border:1px solid ' + (isFocused ? '#0284c7' : '#cbd5e1') + ';border-radius:6px;font-family:inherit;font-size:13px;box-sizing:border-box;"></div>';
+            }).join('');
+        } else {
+            textBlockHtml = '<div class="input-group"><label>Metin İçeriği</label><textarea id="ceText" rows="2" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:13px;box-sizing:border-box;"></textarea></div>';
+        }
+    }
 
     icerik.innerHTML = 
         '<div class="row-2">'+
@@ -1352,7 +1660,7 @@ function _cerceveEditoruAc(cerceve){
         '</div>'+
         (isYazi ? 
             '<div class="input-group"><label>Yazı Boyutu: <span id="ceFsLbl">'+curFs+'</span>px</label><input type="range" id="ceFs" min="10" max="150" value="'+curFs+'"></div>'+
-            '<div class="input-group"><label>Metin İçeriği</label><textarea id="ceText" rows="2" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:13px;box-sizing:border-box;">'+cerceve.innerText.trim()+'</textarea></div>'
+            textBlockHtml
             : '')+
         '<div class="row-2">'+
             '<div class="input-group"><label>Arka Plan</label><input type="color" id="ceBg" value="'+bgColor+'" style="width:100%;height:36px;"></div>'+
@@ -1388,10 +1696,10 @@ function _cerceveEditoruAc(cerceve){
         '<button class="btn-action" style="background:#fee2e2;color:#ef4444;border-color:#fca5a5;width:100%;margin-top:8px;" onclick="_cerceveSil()">Çerçeveyi Sil</button>';
     
     // Bind
-    _bindCerceveEditor(cerceve);
+    _bindCerceveEditor(cerceve, focusedBilgi);
 }
 
-function _bindCerceveEditor(cerceve){
+function _bindCerceveEditor(cerceve, focusedBilgi){
     var wEl = document.getElementById('ceWidth');
     if(wEl) wEl.oninput = function(){
         cerceve.style.width = this.value + 'px';
@@ -1405,20 +1713,56 @@ function _bindCerceveEditor(cerceve){
         _kolajDurumKaydet();
     };
     var fsEl = document.getElementById('ceFs');
-    if(fsEl) fsEl.oninput = function(){
-        cerceve.style.fontSize = this.value + 'px';
-        cerceve.querySelectorAll('*').forEach(function(c){
-            if(!c.classList.contains('kolaj-tutamac')) c.style.fontSize = fsEl.value + 'px';
+    if(fsEl) {
+        var initialFs = parseFloat(fsEl.value) || parseFloat(window.getComputedStyle(cerceve).fontSize) || 24;
+        var scaleTargets = [];
+        if (!focusedBilgi) {
+            cerceve.querySelectorAll('[data-bilgi]').forEach(function(b) {
+                var bfs = parseFloat(window.getComputedStyle(b).fontSize) || initialFs;
+                scaleTargets.push({ el: b, baseFs: bfs });
+            });
+        }
+        fsEl.oninput = function(){
+            var nextFs = parseFloat(this.value) || 24;
+            if (focusedBilgi && cerceve.contains(focusedBilgi)) {
+                focusedBilgi.style.fontSize = nextFs + 'px';
+            } else if (scaleTargets.length > 0 && initialFs > 0) {
+                var ratio = nextFs / initialFs;
+                scaleTargets.forEach(function(item) {
+                    item.el.style.fontSize = Math.max(10, Math.round(item.baseFs * ratio)) + 'px';
+                });
+            } else {
+                cerceve.style.fontSize = nextFs + 'px';
+            }
+            document.getElementById('ceFsLbl').textContent = this.value;
+            _kolajDurumKaydet();
+        };
+    }
+    var bilgiEls = Array.from(cerceve.querySelectorAll('[data-bilgi]'));
+    var fieldInputs = icerik.querySelectorAll('.ce-bilgi-input');
+    if (fieldInputs.length > 0) {
+        fieldInputs.forEach(function(inp){
+            var idx = parseInt(inp.dataset.ceIdx, 10);
+            var targetSpan = bilgiEls[idx];
+            if (!targetSpan) return;
+            inp.value = targetSpan.textContent;
+            inp.oninput = function(){
+                targetSpan.textContent = this.value;
+                _kolajBilgiSenkronizeEt(targetSpan);
+                _kolajDurumKaydet();
+            };
         });
-        document.getElementById('ceFsLbl').textContent = this.value;
-        _kolajDurumKaydet();
-    };
-    var txtEl = document.getElementById('ceText');
-    if(txtEl) txtEl.oninput = function(){
-        var targetText = cerceve.querySelector('[data-bilgi]') || cerceve.firstElementChild || cerceve;
-        targetText.textContent = this.value;
-        _kolajDurumKaydet();
-    };
+    } else {
+        var txtEl = document.getElementById('ceText');
+        if(txtEl) {
+            txtEl.value = cerceve.innerText.trim();
+            txtEl.oninput = function(){
+                var targetText = cerceve.querySelector('[data-bilgi]') || cerceve.firstElementChild || cerceve;
+                targetText.textContent = this.value;
+                _kolajDurumKaydet();
+            };
+        }
+    }
 
     document.getElementById('ceBg').oninput = function(){ cerceve.style.background = this.value; _kolajDurumKaydet(); };
     document.getElementById('ceBorderColor').oninput = function(){ cerceve.style.borderColor = this.value; _kolajDurumKaydet(); };
@@ -1474,10 +1818,15 @@ function _setRotate(el, deg){
 
 // ==================== ÇERÇEVE SEÇİMİ VE TAŞIMA ====================
 var _cerDrag = null, _cerSX, _cerSY, _cerIL, _cerIT;
+var _cerPendingEl = null, _cerPendingBilgi = null;
 
 document.addEventListener('mousedown', function(e){
     if(e.button !== 0) return;
     if(e.target.classList && e.target.classList.contains('kolaj-tutamac')) return;
+    if(e.target.closest && e.target.closest('[contenteditable="true"]')) {
+        if (e.target.closest('#kolaj-wrapper')) e.stopPropagation();
+        return;
+    }
     
     var wrap = document.getElementById('kolaj-wrapper');
     if (!wrap) return;
@@ -1489,16 +1838,30 @@ document.addEventListener('mousedown', function(e){
         }
         return;
     }
+
+    var clickedBilgi = (el.dataset.tip === 'yazi') ? _kolajTiklananBilgiBul(e.target, e.clientX, e.clientY) : null;
     
-    // Çerçeveyi anında seç (tutamaçlar ve sol panel editörü açılsın)
-    _cerceveSec(el);
+    // Çerçeveyi seç (tıklanan metin alanı varsa sol editörde o alanı öne çıkar)
+    _cerceveSec(el, { focusedBilgi: clickedBilgi });
 
     // Eğer dolu bir fotoğraf slotuysa ve Alt tuşuna basılmamışsa, fotoğraf pan/zoom motoru çalışsın
     if(el.dataset.tip === 'foto' && el.dataset.kzReady === '1' && !e.altKey) {
         return;
     }
 
-    // Yazı kutusu, boş slot veya Alt basılı foto ise çerçeveyi taşı
+    // Doğrudan fiyat / email / başlık gibi bir metin alanına tıklandıysa:
+    // Sürükleme yapılırsa (>6px) çerçeveyi taşı, tıklanıp bırakılırsa metni doğrudan düzenlemeye aç!
+    if(clickedBilgi && !e.altKey) {
+        e.stopPropagation();
+        _cerPendingEl = el;
+        _cerPendingBilgi = clickedBilgi;
+        _cerSX = e.clientX; _cerSY = e.clientY;
+        _cerIL = el.offsetLeft;
+        _cerIT = el.offsetTop;
+        return;
+    }
+
+    // Yazı kutusunun boş alanı, boş slot veya Alt basılı foto ise çerçeveyi taşı
     e.preventDefault(); e.stopPropagation();
     _cerDrag = el;
     _cerSX = e.clientX; _cerSY = e.clientY;
@@ -1508,6 +1871,14 @@ document.addEventListener('mousedown', function(e){
 }, true);
 
 document.addEventListener('mousemove', function(e){
+    if(_cerPendingEl && !_cerDrag){
+        if(Math.hypot(e.clientX - _cerSX, e.clientY - _cerSY) > 6){
+            _cerDrag = _cerPendingEl;
+            _cerPendingEl = null;
+            _cerPendingBilgi = null;
+            _cerDrag.style.cursor = 'move';
+        }
+    }
     if(!_cerDrag) return;
     var dx = e.clientX - _cerSX, dy = e.clientY - _cerSY;
     _cerDrag.style.left = (_cerIL + dx) + 'px';
@@ -1515,6 +1886,12 @@ document.addEventListener('mousemove', function(e){
 });
 
 document.addEventListener('mouseup', function(){
+    if(_cerPendingEl && _cerPendingBilgi){
+        var bilgiToEdit = _cerPendingBilgi;
+        _cerPendingEl = null;
+        _cerPendingBilgi = null;
+        _kolajBilgiInlineDuzenle(bilgiToEdit);
+    }
     if(_cerDrag){ _cerDrag.style.cursor = ''; _cerDrag = null; _kolajDurumKaydet(); }
 });
 
@@ -1598,7 +1975,17 @@ function _kolajDurumKaydet(){
 }
 
 function _kolajGeriAl(){
-    if(_kolajGecmis.length < 2){ console.log('⚠️ Geri alınacak yok'); return; }
+    if(_kolajGecmis.length < 2){
+        if(typeof window.clearAllTemplates === 'function') {
+            window.clearAllTemplates();
+        } else {
+            _kolajTemizle();
+        }
+        if(typeof window.undo === 'function') {
+            try { window.undo(); } catch(e) {}
+        }
+        return;
+    }
     _kolajGecmis.pop();
     var d = JSON.parse(_kolajGecmis[_kolajGecmis.length - 1]);
     var wrap = document.getElementById('kolaj-wrapper');
@@ -1623,7 +2010,7 @@ document.addEventListener('keydown', function(e){
         var wrap = document.getElementById('kolaj-wrapper');
         if(!wrap) return;
         var aktif = document.activeElement;
-        if(aktif && (aktif.tagName === 'INPUT' || aktif.tagName === 'TEXTAREA')) return;
+        if(aktif && (aktif.tagName === 'INPUT' || aktif.tagName === 'TEXTAREA' || aktif.isContentEditable)) return;
         e.preventDefault();
         _kolajGeriAl();
     }
@@ -1682,6 +2069,15 @@ document.addEventListener('dblclick', function(e){
     if(e.target.closest('.kolaj-foto')) return;
     if(e.target.classList.contains('kolaj-tutamac')) return;
     
+    // Öncelikli: tıklanan fiyat/email/başlık gibi [data-bilgi] alanı varsa doğrudan onu düzenle
+    var bilgiEl = _kolajTiklananBilgiBul(e.target, e.clientX, e.clientY);
+    if (bilgiEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        _kolajBilgiInlineDuzenle(bilgiEl);
+        return;
+    }
+
     // Yazı içeren en yakın element bul (span, div, p vs.)
     var el = e.target;
     // Text içeriği olan ve içinde başka element olmayan bir yer bul
@@ -1708,46 +2104,7 @@ document.addEventListener('dblclick', function(e){
     
     e.preventDefault();
     e.stopPropagation();
-    
-    // Düzenlenebilir yap
-    el.contentEditable = 'true';
-    el.style.outline = '2px dashed #0ff';
-    el.style.outlineOffset = '4px';
-    el.style.cursor = 'text';
-    el.focus();
-    
-    // Metni seç
-    var range = document.createRange();
-    range.selectNodeContents(el);
-    var sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-    
-    // Bitirince (blur olunca) kaydet
-    var kaydet = function(){
-        el.contentEditable = 'false';
-        el.style.outline = '';
-        el.style.outlineOffset = '';
-        el.style.cursor = '';
-        el.removeEventListener('blur', kaydet);
-        el.removeEventListener('keydown', enterBitir);
-        _kolajDurumKaydet();
-        console.log('✏️ Yazı düzenlendi:', el.textContent.substring(0, 30));
-    };
-    
-    // Enter tuşu → bitir
-    var enterBitir = function(ev){
-        if(ev.key === 'Enter' && !ev.shiftKey){
-            ev.preventDefault();
-            el.blur();
-        }
-        if(ev.key === 'Escape'){
-            el.blur();
-        }
-    };
-    
-    el.addEventListener('blur', kaydet);
-    el.addEventListener('keydown', enterBitir);
+    _kolajBilgiInlineDuzenle(el);
 }, true);
 
 console.log('✏️ Çift tık düzenleme sistemi yüklendi');

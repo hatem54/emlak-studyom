@@ -80,7 +80,7 @@
          * Tek bir 3D ögeyi çoklu seçime ekler veya çıkarır (Ctrl/Shift tık için).
          * @param {Object} el 
          */
-        toggleSelect3DElement: function(el) {
+        toggleSelect3DElement: function(el, options = {}) {
             if (!el) return;
             const idx = selected3DElements.findIndex(item => item.id === el.id);
             if (idx >= 0) {
@@ -88,7 +88,7 @@
             } else {
                 selected3DElements.push(el);
             }
-            this.setSelected3DElements(selected3DElements);
+            this.setSelected3DElements(selected3DElements, options);
         },
 
         /**
@@ -145,6 +145,12 @@
                     }
                 }
             }
+            if (typeof window.renderLayers === 'function') {
+                window.renderLayers();
+            }
+            if (document.activeElement && typeof document.activeElement.blur === 'function') {
+                document.activeElement.blur();
+            }
             if (typeof window.recordHistory === 'function') {
                 window.recordHistory('Seçili 3D Ögeler Silindi');
             }
@@ -160,7 +166,7 @@
             const clones = [];
             const targets = selected3DElements.slice();
             targets.forEach(el => {
-                const clone = window.ThreeDEngine.duplicateElement(el);
+                const clone = window.ThreeDEngine.duplicateElement(el, { skipHistory: true, silent: true });
                 if (clone) clones.push(clone);
             });
 
@@ -169,6 +175,9 @@
                 if (typeof window.showToast === 'function') {
                     window.showToast(`${clones.length} adet 3D öge çoğaltıldı`, 'info');
                 }
+            }
+            if (typeof window.renderLayers === 'function') {
+                window.renderLayers();
             }
             if (typeof window.recordHistory === 'function') {
                 window.recordHistory('Çoklu 3D Çoğaltma');
@@ -186,6 +195,12 @@
             });
             if (window.ThreeDEngine && typeof window.ThreeDEngine.requestRender === 'function') {
                 window.ThreeDEngine.requestRender();
+            }
+            if (typeof window.renderLayers === 'function') {
+                window.renderLayers();
+            }
+            if (typeof window.recordHistory === 'function') {
+                window.recordHistory(anyUnlocked ? 'Seçili 3D Ögeler Kilitlendi' : '3D Ögelerin Kilidi Açıldı');
             }
             if (typeof window.showToast === 'function') {
                 window.showToast(anyUnlocked ? 'Seçili 3D ögeler kilitlendi' : '3D ögelerin kilidi açıldı', 'info');
@@ -234,6 +249,12 @@
                 }
             }
             this.updateSelectionVisuals();
+            if (typeof window.renderLayers === 'function') {
+                window.renderLayers();
+            }
+            if (typeof window.recordHistory === 'function') {
+                window.recordHistory('Seçili 3D Ögeler Sıfırlandı');
+            }
         },
 
         /**
@@ -354,20 +375,23 @@
          * "birleştiri deyince ayrı hareket etmesinler tek öge olsun"
          * @param {Array} [elements] 
          */
-        groupSelectedElements: function(elements) {
+        groupSelectedElements: function(elements, options = {}) {
             const targets = Array.isArray(elements) ? elements : selected3DElements;
             if (!targets || targets.length < 2) return false;
 
-            // 🎯 Tabela + Yazı Mimarisi: 2 öge birleştirildiğinde otomatik yüzey bağlantısı kur
-            if (targets.length === 2 && window.ThreeDAlign && typeof window.ThreeDAlign.snapToSurface === 'function') {
+            // Yalnızca açıkça yüzey yapıştırma istendiyse (options.snapToSurface) yüzeye bağla;
+            // normal gruplamada (2+ öge) konumları koruyarak eşit groupId ile birleştir.
+            if (options && options.snapToSurface && targets.length === 2 && window.ThreeDAlign && typeof window.ThreeDAlign.snapToSurface === 'function') {
                 let baseEl = targets.find(e => e.isSurfaceBase || e.elementType === 'element_3d' || e.shapeMode === 'card' || e.shapeMode === 'coin' || (e.elementType && e.elementType.startsWith('badge_')));
                 if (!baseEl) {
                     baseEl = targets.find(e => e.elementType !== 'text') || targets[0];
                 }
                 let childEl = targets.find(e => e !== baseEl) || targets[1];
-                
+
                 window.ThreeDAlign.snapToSurface(childEl, baseEl, { offset: childEl.surfaceOffset !== undefined ? childEl.surfaceOffset : 2.5 });
                 this.setSelected3DElements([baseEl, childEl]);
+                if (typeof window.renderLayers === 'function') window.renderLayers();
+                if (typeof window.recordHistory === 'function') window.recordHistory('3D Yüzey Grubu Oluşturuldu');
                 return baseEl.groupId;
             }
 
@@ -387,6 +411,12 @@
 
             if (window.ThreeDEngine && typeof window.ThreeDEngine.requestRender === 'function') {
                 window.ThreeDEngine.requestRender();
+            }
+            if (typeof window.renderLayers === 'function') {
+                window.renderLayers();
+            }
+            if (typeof window.recordHistory === 'function') {
+                window.recordHistory('3D Grup Oluşturuldu');
             }
 
             return groupId;
@@ -422,8 +452,8 @@
                     if (el.contentGroup && el.attachedTo) {
                         const base = allElements.find(b => b && b.id === el.attachedTo);
                         if (base) {
-                            el.posX = base.posX;
-                            el.posY = base.posY;
+                            el.posX = Math.round((base.posX || 0) + (el.surfaceLocalX || 0));
+                            el.posY = Math.round((base.posY || 0) + (el.surfaceLocalZ || 0));
                             if (base.contentGroup && el.contentGroup.parent === base.contentGroup) {
                                 base.contentGroup.remove(el.contentGroup);
                             }
@@ -436,6 +466,8 @@
                     delete el.groupId;
                     delete el.attachedTo;
                     delete el.isSurfaceBase;
+                    delete el.surfaceLocalX;
+                    delete el.surfaceLocalZ;
                     if (window.ThreeDEngine && typeof window.ThreeDEngine.updatePlaneTransform === 'function') {
                         window.ThreeDEngine.updatePlaneTransform(el);
                     }
@@ -453,6 +485,12 @@
 
             if (window.ThreeDEngine && typeof window.ThreeDEngine.requestRender === 'function') {
                 window.ThreeDEngine.requestRender();
+            }
+            if (typeof window.renderLayers === 'function') {
+                window.renderLayers();
+            }
+            if (typeof window.recordHistory === 'function') {
+                window.recordHistory('3D Grup Dağıtıldı');
             }
 
             return true;

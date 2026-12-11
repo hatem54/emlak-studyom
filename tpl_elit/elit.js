@@ -296,8 +296,11 @@ function renderCustomDynamicTemplate(tplData) {
         isCanvaMode = true;
         activeCanvaId = 'custom';
 
-        photoLayer.style.display = 'none';
-        canvaRenderLayer.style.display = 'block';
+        const pLayerEl = (typeof photoLayer !== 'undefined' && photoLayer) ? photoLayer : document.getElementById('photo-layer');
+        const crLayerEl = (typeof canvaRenderLayer !== 'undefined' && canvaRenderLayer) ? canvaRenderLayer : document.getElementById('canva-render-layer');
+        if (pLayerEl) pLayerEl.style.display = 'none';
+        if (crLayerEl) crLayerEl.style.display = 'block';
+        else return;
 
         const canvasSize = getCanvasSize();
         const x = $('photoXCtrl') ? $('photoXCtrl').value : 50;
@@ -490,8 +493,11 @@ function buildCanvaRender(){
         document.querySelectorAll('.normal-el').forEach(el => el.style.display = 'none');
         document.querySelectorAll('.template-btn').forEach(b => b.classList.remove('active'));
     
-        photoLayer.style.display = 'none';
-        canvaRenderLayer.style.display = 'block';
+        const pLayerEl = (typeof photoLayer !== 'undefined' && photoLayer) ? photoLayer : document.getElementById('photo-layer');
+        const crLayerEl = (typeof canvaRenderLayer !== 'undefined' && canvaRenderLayer) ? canvaRenderLayer : document.getElementById('canva-render-layer');
+        if (pLayerEl) pLayerEl.style.display = 'none';
+        if (crLayerEl) crLayerEl.style.display = 'block';
+        else return;
         const tData = (typeof window.getUnifiedTemplateData === 'function')
             ? window.getUnifiedTemplateData()
             : { title: 'SATILIK MÜSTAKİL EV', price: '12.500.000 TL', contact: 'EMLAK STÜDYOM | 0532 000 00 00', featsLines: ['Geniş & Ferah Kullanım Alanı', 'Lüks Donanım & Modern Mimari'] };

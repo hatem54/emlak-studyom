@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="assets/logo/favicon.png?v=2026">
+    <title>TKGM'den KML / KMZ Nasıl Alınır ve Parsel Görseli Nasıl Hazırlanır? | EmlakStüdyom</title>
+    <meta name="description" content="TKGM Parsel Sorgu uygulamasından adım adım KML, KMZ ve GeoJSON dosyası indirme, tapu/nitelik bilgilerini okuma ve 3B uydu haritası üzerinde parsel görseli hazırlama rehberi.">
+    <meta name="keywords" content="tkgm kml nasıl indirilir, tkgm parsel sorgu kml, kmz geojson indirme, arsa parsel görseli hazırlama, ada parsel bilgileri nedir, 3d uydu parsel çizme">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://www.emlakstudyom.com/rehber-kml-parsel.html">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="TKGM'den KML / KMZ Nasıl Alınır ve Parsel Görseli Nasıl Hazırlanır?">
+    <meta property="og:description" content="TKGM Parsel Sorgu'dan KML, KMZ veya GeoJSON indirmenin tüm adımları, parsel bilgilerinin anlamı ve EmlakStüdyom'da 3B uyduya aktarma rehberi.">
+    <meta property="og:url" content="https://www.emlakstudyom.com/rehber-kml-parsel.html">
+    <meta property="og:image" content="https://www.emlakstudyom.com/assets/features/feature-cadastre.jpg">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
+    <link rel="stylesheet" href="css/guides-pages.css?v=20261211-1">
+    <script src="js/guide-theme.js?v=20261211-1"></script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "HowTo",
+          "name": "TKGM Parsel Sorgu'dan KML, KMZ veya GeoJSON Nasıl Alınır ve Haritaya Çizilir?",
+          "description": "TKGM Parsel Sorgu üzerinden parsel dosyasını indirip EmlakStüdyom uydu haritasında sınır ve bilgi rozetli ilan görseli hazırlama adımları.",
+          "step": [
+            { "@type": "HowToStep", "name": "TKGM Parsel Sorgu'yu açın", "text": "parselsorgu.tkgm.gov.tr adresine girip kullanım koşullarını onaylayın." },
+            { "@type": "HowToStep", "name": "Parseli sorgulayın", "text": "Sol panelden İl, İlçe, Mahalle, Ada ve Parsel numarasını girerek Sorgula butonuna basın veya harita üzerinden parselin üzerine tıklayın." },
+            { "@type": "HowToStep", "name": "KML, KMZ veya GeoJSON indirin", "text": "Seçilen parselin bilgi penceresindeki menü/indirme simgesinden KML, KMZ veya GeoJSON formatını seçerek bilgisayarınıza indirin." },
+            { "@type": "HowToStep", "name": "Stüdyoda uydu haritasını açın", "text": "EmlakStüdyom uygulamasında Uydu Görseli veya KML butonundan dosyanızı yükleyin ya da doğrudan tuval üzerine sürükleyin." },
+            { "@type": "HowToStep", "name": "Görünümü ve rozetleri ayarlayın", "text": "3B veya 2B uydu katmanını seçin, sınır rengini belirleyin ve otomatik okunan Ada/Parsel/m²/Nitelik rozetini yerleştirip görseli indirin." }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "TKGM Parsel Sorgu'dan hangi dosya formatları indirilebilir?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "TKGM Parsel Sorgu üzerinden parsel sınırları KML, KMZ ve GeoJSON formatlarında indirilebilir. EmlakStüdyom bu üç dosya türünün tamamını doğrudan okuyup haritaya çizer."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "TKGM Parsel Sorgu'da imar durumu görünür mü?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Hayır. TKGM yalnızca tapu ve kadastro bilgilerini (İl, İlçe, Mahalle, Mevkii, Ada, Parsel, Yüzölçümü ve Nitelik) gösterir. İmar oranı (TAKS/KAKS) ve kat izni ilgili belediyenin imar müdürlüğü veya e-imar sisteminden sorgulanır."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+</head>
+<body data-theme="light">
+    <header class="guide-topbar">
+        <div class="guide-topbar-inner">
+            <a href="index.html" class="guide-logo-link">
+                <img src="assets/logo/logo.png" alt="EmlakStüdyom">
+            </a>
+            <nav class="guide-nav-actions">
+                <a href="index.html" class="guide-nav-link">Ana Sayfa</a>
+                <a href="index.html#guides" class="guide-nav-link">Tüm Rehberler</a>
+                <a href="yardim.html" class="guide-nav-link">Yardım</a>
+                <button type="button" id="guideThemeBtn" class="guide-theme-btn" title="Açık / Koyu Tema"><i class="fas fa-moon"></i></button>
+                <a href="app.html?mode=demo&tool=satellite" class="guide-top-cta"><i class="fas fa-satellite"></i> Uydu Aracını Aç</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="guide-wrap">
+        <div class="guide-breadcrumb">
+            <a href="index.html">Ana Sayfa</a>
+            <span>/</span>
+            <a href="index.html#guides">Rehberler</a>
+            <span>/</span>
+            <span>TKGM Bilgileri &amp; KML Parsel</span>
+        </div>
+
+        <article class="guide-card-main">
+            <span class="guide-kicker"><i class="fas fa-map-location-dot"></i> TKGM &amp; Kadastro Rehberi</span>
+            <h1>TKGM'den KML / KMZ Nasıl Alınır ve Parsel Görseli Nasıl Hazırlanır?</h1>
+            <p class="guide-lead">Arsa, tarla veya bağ-bahçe ilanlarında müşteriye güven vermenin en hızlı yolu resmi kadastro sınırlarını uydu üzerinde net göstermektir. Aşağıda TKGM Parsel Sorgu'dan hangi bilgilerin nasıl alınacağını, dosya formatlarının farklarını ve EmlakStüdyom'da saniyeler içinde nasıl görsele dönüştüreceğinizi adım adım bulabilirsiniz.</p>
+
+            <div class="guide-cta-banner">
+                <div>
+                    <strong>KML, KMZ veya GeoJSON dosyanız hazır mı?</strong>
+                    <span>Dosyanızı doğrudan stüdyoya bırakın; sınırlar, Ada/Parsel/m² rozeti ve uydu görünümü otomatik gelsin.</span>
+                </div>
+                <div class="guide-cta-buttons">
+                    <a href="app.html?mode=demo&tool=satellite" class="guide-btn-primary"><i class="fas fa-map"></i> Uydu &amp; KML Aracını Aç</a>
+                    <a href="rehber-arsa-neon-cizim.html" class="guide-btn-secondary"><i class="fas fa-draw-polygon"></i> Neon Sınır Çizimi</a>
+                </div>
+            </div>
+
+            <h2>1. TKGM Parsel Sorgu Nedir, Hangi Bilgileri Alabilirsiniz?</h2>
+            <p>Tapu ve Kadastro Genel Müdürlüğü'nün resmi harita sistemi (<strong>parselsorgu.tkgm.gov.tr</strong>), Türkiye'deki kayıtlı tüm taşınmazların konumunu ve temel kadastro özetini ücretsiz görmenizi sağlar. Sorgulama yaptığınızda karşınıza çıkan başlıca genel bilgiler şunlardır:</p>
+            <div class="guide-table-wrap">
+                <table class="guide-table">
+                    <thead>
+                        <tr>
+                            <th>TKGM Bilgi Alanı</th>
+                            <th>Ne Anlama Gelir?</th>
+                            <th>Emlak İlanında Nasıl Kullanılır?</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>İl / İlçe / Mahalle / Mevkii</strong></td>
+                            <td>Taşınmazın bağlı bulunduğu resmi idari adres ve yerel mevkii adı.</td>
+                            <td>Konum doğruluğunu ve bölge etiketini göstermek için kullanılır.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Ada No &amp; Parsel No</strong></td>
+                            <td>Tapu ve kadastro kayıtlarındaki benzersiz parsel kimliği.</td>
+                            <td>Alıcıların taşınmazı kendilerinin de haritada doğrulamasını sağlar.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Tapu Alanı (Yüzölçümü m²)</strong></td>
+                            <td>Parselin resmi kadastro sisteminde kayıtlı net metrekaresi.</td>
+                            <td>Bilgi rozeti ve fiyat/m² hesabı için referans alınır.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Nitelik (Vasıf)</strong></td>
+                            <td>Taşınmazın tapudaki cinsi: <em>Arsa, Tarla, Bahçe, Zeytinlik, Kargir Ev</em> vb.</td>
+                            <td>Tarla ile imarlı arsa ayrımını müşteriye dürüstçe gösterir.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Pafta No &amp; Köşe Koordinatları</strong></td>
+                            <td>Kadastro paftası kodu ve parselin enlem-boylam köşe noktaları.</td>
+                            <td>KML/GeoJSON dosyasıyla sınırın haritaya milimetrik oturmasını sağlar.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="guide-example-box">
+                <h3>Önemli Not: TKGM ile İmar Bilgisi Farklıdır</h3>
+                <p>TKGM Parsel Sorgu <strong>tapu alanını, sınırını ve tapudaki niteliğini</strong> gösterir; ancak <strong>imar oranı (TAKS/KAKS), kat izni veya yola terk</strong> bilgileri belediyelerin e-imar sisteminden veya imar müdürlüğünden öğrenilir.</p>
+            </div>
+
+            <h2>2. TKGM'den Adım Adım KML, KMZ veya GeoJSON Dosyası Nasıl Alınır?</h2>
+            <div class="guide-steps">
+                <div class="guide-step-item">
+                    <div class="guide-step-num">1</div>
+                    <div>
+                        <h3>Resmi TKGM Parsel Sorgu Sayfasını Açın</h3>
+                        <p>Tarayıcınızdan <strong>parselsorgu.tkgm.gov.tr</strong> adresine girin ve ekrana gelen kullanım koşullarını kabul ederek haritaya geçin.</p>
+                    </div>
+                </div>
+                <div class="guide-step-item">
+                    <div class="guide-step-num">2</div>
+                    <div>
+                        <h3>İdari Bilgi veya Harita Üzerinden Parseli Bulun</h3>
+                        <p>Sol üstteki arama panelinden <strong>İdari</strong> sekmesine tıklayıp <em>İl &rarr; İlçe &rarr; Mahalle &rarr; Ada &rarr; Parsel</em> alanlarını seçin ve <strong>Sorgula</strong> deyin. Alternatif olarak <strong>Coğrafi</strong> sekmesinden enlem/boylam girebilir ya da haritadan parselin üzerine doğrudan tıklayabilirsiniz.</p>
+                    </div>
+                </div>
+                <div class="guide-step-item">
+                    <div class="guide-step-num">3</div>
+                    <div>
+                        <h3>Parsel Bilgi / Öznitelik Menüsünü Açın</h3>
+                        <p>Parsel haritada seçili hale geldiğinde açılan <strong>Öznitelik Bilgisi</strong> kutusunun üst veya yan kısmındaki <strong>üç nokta / İndir (Dışa Aktar)</strong> ikonuna tıklayın.</p>
+                    </div>
+                </div>
+                <div class="guide-step-item">
+                    <div class="guide-step-num">4</div>
+                    <div>
+                        <h3>Formatı Seçip Bilgisayarınıza İndirin</h3>
+                        <p>Açılan format listesinden <strong>KML</strong>, <strong>KMZ</strong> veya <strong>GeoJSON</strong> seçeneklerinden birini tıklayın. Dosya tarayıcınızın <em>İndirilenler</em> klasörüne kaydedilir. Bilgi özeti almak isterseniz aynı menüden PDF/özet çıktısını da saklayabilirsiniz.</p>
+                    </div>
+                </div>
+            </div>
+
+            <h2>3. TKGM Dosya Formatları Ne İşe Yarar?</h2>
+            <div class="guide-table-wrap">
+                <table class="guide-table">
+                    <thead>
+                        <tr>
+                            <th>Dosya Türü</th>
+                            <th>Nedir?</th>
+                            <th>EmlakStüdyom Desteği</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>KML</strong> (.kml)</td>
+                            <td>Parsel sınır koordinatlarını ve temel tapu metnini taşıyan standart XML harita dosyasıdır.</td>
+                            <td>Tam destek — Sınır ve Ada/Parsel/m²/Nitelik verisini otomatik okur.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>KMZ</strong> (.kmz)</td>
+                            <td>KML dosyasının sıkıştırılmış (zip) halidir. Google Earth masaüstü ile tam uyumludur.</td>
+                            <td>Tam destek — Sürükleyip bıraktığınızda otomatik açılır.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>GeoJSON</strong> (.geojson)</td>
+                            <td>Web harita sistemleri ve CBS yazılımları için hafif koordinat ve öznitelik dosyasıdır.</td>
+                            <td>Tam destek — Sınır çizgisi ve parsel özelliklerini doğrudan çizer.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Öznitelik PDF / Ekran Özeti</strong></td>
+                            <td>Parselin yalnızca yazılı özet tablosunu gösteren dokümandır; etkileşimli koordinat dosyası değildir.</td>
+                            <td>Harita çizimi için kullanılmaz; bilgi doğrulama için referans tutulur.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h2>4. İndirdiğiniz KML Dosyasını EmlakStüdyom'da Görsele Çevirme</h2>
+            <div class="guide-steps">
+                <div class="guide-step-item">
+                    <div class="guide-step-num">1</div>
+                    <div>
+                        <h3>Dosyayı Stüdyoya Bırakın</h3>
+                        <p>Uygulamada üstteki <strong>Uydu Görseli</strong> butonuna, alt çubuktaki <strong>KML</strong> düğmesine basın veya indirdiğiniz <code>.kml / .kmz / .geojson</code> dosyasını doğrudan boş tuvalin üzerine sürükleyin.</p>
+                    </div>
+                </div>
+                <div class="guide-step-item">
+                    <div class="guide-step-num">2</div>
+                    <div>
+                        <h3>Otomatik Okunan Bilgileri Kontrol Edin</h3>
+                        <p>EmlakStüdyom dosya içindeki <strong>İl, İlçe, Mahalle, Mevkii, Ada No, Parsel No, Alan (m²)</strong> ve <strong>Nitelik</strong> verilerini otomatik ayıklayıp harita üzerinde taşınabilir şık bilgi rozeti oluşturur.</p>
+                    </div>
+                </div>
+                <div class="guide-step-item">
+                    <div class="guide-step-num">3</div>
+                    <div>
+                        <h3>3B Uydu, Esri veya Hibrit Görünümü Ayarlayın</h3>
+                        <p>Google 3B Uydu ile eğimli arazi/çevre açısı alabilir veya dikey kuşbakışı katmanda sınır çizgisinin rengini ve dolgusunu ayarlayabilirsiniz. Ölçüm aracıyla ana yola veya sahile mesafe çizgisi de ekleyebilirsiniz.</p>
+                    </div>
+                </div>
+                <div class="guide-step-item">
+                    <div class="guide-step-num">4</div>
+                    <div>
+                        <h3>Tuvale Aktarıp Yön Oku ve Şablon Ekleyin</h3>
+                        <p>Kadrajı tek tıkla tuvale aktardıktan sonra üzerine <strong>imar yolu okları</strong>, <strong>fiyat etiketi</strong> veya <strong>marka logonuzu</strong> ekleyip ilan boyutunuza göre indirin.</p>
+                    </div>
+                </div>
+            </div>
+
+            <h2>5. TKGM Kullanımında Sık Sorulan Sorular</h2>
+            <ul class="guide-checklist">
+                <li><strong>Bazı köylerde Ada No neden "0" veya boş görünüyor?</strong> Eski veya toplulaştırılmamış kırsal kadastro alanlarında Ada numarası olmayabilir; yalnızca Parsel No üzerinden sorgulama ve KML indirme sorunsuz çalışır.</li>
+                <li><strong>Birden fazla bitişik parseli tek görselde gösterebilir miyim?</strong> Evet, her parselin KML dosyasını indirip haritaya art arda yükleyerek yan yana tüm parselleri aynı kadrajda gösterebilirsiniz.</li>
+                <li><strong>Yüklediğim KML dosyası sunucuya kaydediliyor mu?</strong> Hayır. KML, KMZ ve GeoJSON dosyalarının tamamı yalnızca sizin tarayıcınızda işlenir, sunucuya gönderilmez.</li>
+            </ul>
+
+            <div class="guide-example-box">
+                <h3>Sonraki Adım: Drone Fotoğrafında da Sınır Çizmek İster misiniz?</h3>
+                <p>Uydu yerine kendi çektiğiniz drone fotoğrafının üzerine sınır ve neon ışık çizmek için <a href="rehber-arsa-neon-cizim.html" style="color: var(--g-blue); font-weight: 600;">Arsa Sınırı Çizimi ve Neon Vurgusu Rehberi</a> sayfasını inceleyebilirsiniz.</p>
+            </div>
+        </article>
+
+        <section class="guide-related">
+            <h2>İlgili Diğer Rehberler</h2>
+            <div class="guide-related-grid">
+                <a href="rehber-arsa-neon-cizim.html" class="guide-related-card">
+                    <strong>Arsa Sınırı Çizimi ve Neon Vurgusu Nasıl Çizilir?</strong>
+                    <span>Rehberi Oku &rarr;</span>
+                </a>
+                <a href="rehber-ilan-olculeri.html" class="guide-related-card">
+                    <strong>Sahibinden ve Sosyal Medya İlan Fotoğrafı Ölçüleri</strong>
+                    <span>Rehberi Oku &rarr;</span>
+                </a>
+                <a href="rehber-ilan-metni.html" class="guide-related-card">
+                    <strong>Kolay İlan Metni Hazırlama ve Veri Süzme</strong>
+                    <span>Rehberi Oku &rarr;</span>
+                </a>
+            </div>
+        </section>
+
+        <footer class="guide-footer">
+            <span>&copy; 2026 EmlakStüdyom</span>
+            <span>
+                <a href="index.html">Ana Sayfa</a> &middot;
+                <a href="app.html?mode=demo">Stüdyo</a> &middot;
+                <a href="gizlilik.html">Gizlilik</a> &middot;
+                <a href="sartlar.html">Şartlar</a>
+            </span>
+        </footer>
+    </main>
+</body>
+</html>

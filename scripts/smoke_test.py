@@ -85,7 +85,11 @@ def phase1_static_checks(results):
         results.append(("vercel.json Yapisi", f"{len(v_obj['headers'])} header, {len(v_obj['redirects'])} redirect"))
 
     # 3. Local HTML asset references
-    html_pages = ["index.html", "app.html", "admin.html", "gizlilik.html", "sartlar.html", "yardim.html", "hakkimizda.html"]
+    html_pages = [
+        "index.html", "app.html", "admin.html", "gizlilik.html", "sartlar.html", "yardim.html", "hakkimizda.html",
+        "rehber-kml-parsel.html", "rehber-ilan-olculeri.html", "rehber-ilan-metni.html",
+        "rehber-video-seslendirme.html", "rehber-arsa-neon-cizim.html", "rehber-sablon-kolaj.html"
+    ]
     broken = []
     for page in html_pages:
         p = ROOT / page
@@ -230,21 +234,26 @@ def phase2_and_3_browser_checks(base_url, results):
         p_app.wait_for_timeout(150)
         results.append(("Metin Ekleme & Geri Al", f"Tuval ogesi {before_cnt}->{after_add}, undoGlobal hatasiz"))
 
-        # Harita modal ac-kapa (ag hatasi uretmeden)
-        p_app.evaluate("window.openSatelliteMapModal();")
-        p_app.wait_for_timeout(300)
-        sat_open = p_app.evaluate("""() => {
+        # Harita modal ac-kapa (ag hatasi uretmeden, lazy loader dahil)
+        sat_open = p_app.evaluate("""async () => {
+            if (typeof window.ensureSatelliteMapLoaded === 'function') {
+                await window.ensureSatelliteMapLoaded();
+            }
+            window.openSatelliteMapModal();
+            await new Promise(r => setTimeout(r, 250));
             const m = document.getElementById('satelliteMapModal') || document.getElementById('satMapModal');
-            return m ? getComputedStyle(m).display !== 'none' : true;
+            const isOpen = m ? getComputedStyle(m).display !== 'none' : false;
+            const ok = Boolean(isOpen && window.L && window.DroneRigEngine && window.SatelliteMapModule && typeof window.SatelliteMapModule.openModal === 'function');
+            window.closeSatelliteMapModal();
+            return ok;
         }""")
-        p_app.evaluate("window.closeSatelliteMapModal();")
-        assert sat_open, "Harita modali acilmadi"
-        results.append(("Uydu Harita Modali", "Acilip kapanma hatasiz"))
+        assert sat_open, "Harita modali (lazy loader + Leaflet + DroneRig) acilamadi"
+        results.append(("Uydu Harita Modali", "Tembel yukleme, Leaflet, DroneRig ve ac-kapa hatasiz"))
 
         # 3D Motoru on-demand yukleme kontrolu + 3D Ikon Secici modulu
         three_ok = p_app.evaluate("""async () => {
             await window.load3DEngineImmediately();
-            if (!window.ThreeDEngine || !window.ICON_LIBRARY || !window.ThreeDIconPicker || !window.ThreeDContextMenu) return false;
+            if (!window.ThreeDEngine || !window.ICON_LIBRARY || !window.ThreeDIconPicker || !window.ThreeDContextMenu || !window.ThreeDDockControls || !window.ThreeDAssetsLoader) return false;
             await window.ThreeDEngine.openIconPicker();
             const cards = document.querySelectorAll('#threeDIconCardsGrid .three-d-icon-card').length;
             window.ThreeDIconPicker.close();

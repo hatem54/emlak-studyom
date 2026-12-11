@@ -569,26 +569,34 @@ function setDrawMode(mode, preserveSelection = false){
     ['dmOff','dmFree','dmLine','dmArrow','dmRect','dmCircle','dmPoly'].forEach(id=>{if($(id))$(id).classList.remove('active')});
     const map={off:'dmOff',free:'dmFree',line:'dmLine',arrow:'dmArrow',rect:'dmRect',circle:'dmCircle',polygon:'dmPoly'};
     if($(map[mode]))$(map[mode]).classList.add('active');
-    $('polyInfo').style.display=mode==='polygon'?'block':'none';
+    const polyInfoEl = (typeof $ === 'function' ? $('polyInfo') : document.getElementById('polyInfo'));
+    if (polyInfoEl) polyInfoEl.style.display=mode==='polygon'?'block':'none';
     if(document.getElementById('arrowSettingsContainer')) {
         document.getElementById('arrowSettingsContainer').style.display = mode === 'arrow' ? 'block' : 'none';
     }
     if(document.getElementById('arrowStyleContainer')) {
         document.getElementById('arrowStyleContainer').style.display = mode === 'arrow' ? 'block' : 'none';
     }
+    const activeDrawCanvas = (typeof drawCanvas !== 'undefined' && drawCanvas) ? drawCanvas : (window.drawCanvas || document.getElementById('draw-layer'));
+    const drawIndicatorEl = (typeof $ === 'function' ? $('drawIndicator') : document.getElementById('drawIndicator'));
+    const canvasHintEl = (typeof $ === 'function' ? $('canvasHint') : document.getElementById('canvasHint'));
     if(mode==='off'){
-        drawCanvas.style.pointerEvents='none';
-        drawCanvas.style.zIndex='5';
+        if (activeDrawCanvas) {
+            activeDrawCanvas.style.pointerEvents='none';
+            activeDrawCanvas.style.zIndex='5';
+        }
         document.body.classList.remove('draw-mode-active');
-        $('drawIndicator').classList.remove('show');
-        $('canvasHint').textContent='💡 Tek tık: Seç | Çift tık: Yazıyı Düzenle | Sürükle: Taşı';
+        if (drawIndicatorEl) drawIndicatorEl.classList.remove('show');
+        if (canvasHintEl) canvasHintEl.textContent='💡 Tek tık: Seç | Çift tık: Yazıyı Düzenle | Sürükle: Taşı';
     }else{
-        drawCanvas.style.pointerEvents='auto';
-        drawCanvas.style.zIndex='10050';
+        if (activeDrawCanvas) {
+            activeDrawCanvas.style.pointerEvents='auto';
+            activeDrawCanvas.style.zIndex='10050';
+            activeDrawCanvas.style.cursor='default';
+        }
         document.body.classList.add('draw-mode-active');
-        drawCanvas.style.cursor='default';
-        $('drawIndicator').classList.add('show');
-        $('canvasHint').textContent=mode==='polygon'?'📍 Tıklayarak köşe ekle, çift tıkla kapat':(mode==='line'?'📏 Düz Çizgi: Tıklayıp sürükleyerek art arda çizebilirsiniz (Bitirmek için Çizimi Kapat)':(mode==='arrow'?'🏹 Ok: Tıklayıp sürükleyerek art arda çizebilirsiniz':'✏️ ÇİZİM AKTİF'));
+        if (drawIndicatorEl) drawIndicatorEl.classList.add('show');
+        if (canvasHintEl) canvasHintEl.textContent=mode==='polygon'?'📍 Tıklayarak köşe ekle, çift tıkla kapat':(mode==='line'?'📏 Düz Çizgi: Tıklayıp sürükleyerek art arda çizebilirsiniz (Bitirmek için Çizimi Kapat)':(mode==='arrow'?'🏹 Ok: Tıklayıp sürükleyerek art arda çizebilirsiniz':'✏️ ÇİZİM AKTİF'));
     }
 }
 window.setDrawMode = setDrawMode;

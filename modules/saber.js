@@ -156,6 +156,7 @@ window.SaberEngine = (function() {
     // 🚀 MOTORU BAŞLAT
     function init(canvasContainer) {
         if (app) return; // Zaten başlatılmış
+        if (typeof PIXI === 'undefined' || !canvasContainer) return false;
         
         const dc = document.getElementById('draw-layer') || document.getElementById('drawCanvas');
         const w = (dc && dc.width) ? dc.width : (canvasContainer.offsetWidth || 1920);
@@ -164,7 +165,6 @@ window.SaberEngine = (function() {
         app = new PIXI.Application({
             width: w,
             height: h,
-            backgroundAlpha: 0,
             backgroundAlpha: 0,
             antialias: true,
             resolution: 1,

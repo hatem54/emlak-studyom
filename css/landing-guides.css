@@ -1,0 +1,437 @@
+/* EmlakStüdyom Ana Sayfa Ek Stiller (Logo Renk Paleti: Lacivert #06244f -> Safir Mavi #0052b4 -> Gökyüzü #0284c7) */
+
+.hero-badge-brand {
+    background: rgba(0, 82, 180, 0.14) !important;
+    border: 1px solid rgba(56, 189, 248, 0.35) !important;
+    color: #7dd3fc !important;
+    font-weight: 600 !important;
+    box-shadow: 0 4px 14px rgba(0, 82, 180, 0.18);
+}
+
+.hero-badge-brand .dot {
+    background: #38bdf8 !important;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+}
+
+.hero .hero-brand-title {
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-size: clamp(36px, 4.5vw, 58px) !important;
+    font-weight: 800 !important;
+    line-height: 1.12 !important;
+    letter-spacing: -0.02em;
+    margin-bottom: 18px !important;
+    color: #f8fafc !important;
+    background: none !important;
+    -webkit-text-fill-color: #f8fafc !important;
+    animation: fadeInUp 0.8s ease 0.1s both !important;
+}
+
+.hero .hero-brand-title .hero-brand-accent {
+    display: inline-block;
+    background: linear-gradient(120deg, #38bdf8 0%, #60a5fa 45%, #818cf8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+.hero-brand-desc {
+    font-size: 16.5px !important;
+    line-height: 1.65 !important;
+    color: #cbd5e1 !important;
+    max-width: 92%;
+    margin-bottom: 26px !important;
+}
+
+/* Hero Butonları (Logo Lacivert-Mavi Gradyan & Çerçeveli İkincil) */
+.btn-hero-brand-primary {
+    background: linear-gradient(135deg, #06244f 0%, #0052b4 55%, #0284c7 100%) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(56, 189, 248, 0.45) !important;
+    box-shadow: 0 10px 26px -6px rgba(0, 82, 180, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+    padding: 14px 26px !important;
+}
+
+.btn-hero-brand-primary:hover {
+    transform: translateY(-2px);
+    background: linear-gradient(135deg, #083069 0%, #0061d5 55%, #0ea5e9 100%) !important;
+    box-shadow: 0 14px 30px -6px rgba(2, 132, 199, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+}
+
+.btn-hero-brand-primary i {
+    color: #bae6fd !important;
+    font-size: 13px;
+    transition: transform 0.2s ease;
+}
+
+.btn-hero-brand-primary:hover i {
+    transform: translateX(4px);
+}
+
+.btn-hero-brand-secondary {
+    background: rgba(0, 82, 180, 0.14) !important;
+    border: 1.5px solid rgba(56, 189, 248, 0.4) !important;
+    color: #f8fafc !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    padding: 14px 24px !important;
+}
+
+.btn-hero-brand-secondary i {
+    color: #38bdf8 !important;
+    font-size: 13px;
+}
+
+.btn-hero-brand-secondary:hover {
+    transform: translateY(-2px);
+    background: rgba(0, 82, 180, 0.28) !important;
+    border-color: #38bdf8 !important;
+}
+
+/* Hero Plan Kartları (Yan Yana Minimal Bilgilendirme) */
+.hero-plan-cards {
+    margin-top: 22px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    max-width: 580px;
+}
+
+.hero-plan-card {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    cursor: pointer;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hero-plan-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(56, 189, 248, 0.5);
+    box-shadow: 0 8px 20px rgba(0, 82, 180, 0.22);
+}
+
+.hero-plan-card.pro {
+    border-color: rgba(2, 132, 199, 0.38);
+    background: linear-gradient(145deg, rgba(6, 36, 79, 0.55), rgba(0, 82, 180, 0.22));
+}
+
+.hero-plan-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+}
+
+.hero-plan-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    background: rgba(56, 189, 248, 0.16);
+    color: #38bdf8;
+}
+
+.hero-plan-card.pro .hero-plan-icon {
+    background: linear-gradient(135deg, #0052b4, #0284c7);
+    color: #ffffff;
+}
+
+.hero-plan-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f8fafc;
+}
+
+.hero-plan-card p {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #cbd5e1;
+    margin: 0;
+}
+
+.hero-trust-line {
+    font-size: 12.5px;
+    color: #94a3b8;
+    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.hero-trust-stars {
+    color: #f59e0b;
+    font-size: 12px;
+    letter-spacing: 1.5px;
+}
+
+/* Açık Tema (Light Theme) Logo Lacivert & Safir Mavi Uyumları */
+body[data-theme="light"] .hero-badge-brand {
+    background: linear-gradient(135deg, rgba(6, 36, 79, 0.06), rgba(0, 82, 180, 0.1)) !important;
+    border-color: rgba(0, 82, 180, 0.24) !important;
+    color: #003976 !important;
+    box-shadow: 0 2px 10px rgba(0, 57, 118, 0.08);
+}
+
+body[data-theme="light"] .hero-badge-brand .dot {
+    background: #0052b4 !important;
+    box-shadow: 0 0 8px rgba(0, 82, 180, 0.45);
+}
+
+body[data-theme="light"] .hero .hero-brand-title {
+    color: #06244f !important;
+    background: none !important;
+    -webkit-text-fill-color: #06244f !important;
+    animation: fadeInUp 0.8s ease 0.1s both !important;
+}
+
+body[data-theme="light"] .hero .hero-brand-title .hero-brand-accent {
+    background: linear-gradient(120deg, #06244f 0%, #0052b4 48%, #0284c7 100%) !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    color: transparent !important;
+}
+
+body[data-theme="light"] .hero-brand-desc {
+    color: #475569 !important;
+}
+
+body[data-theme="light"] .btn-hero-brand-primary {
+    background: linear-gradient(135deg, #06244f 0%, #0052b4 58%, #0284c7 100%) !important;
+    border-color: #003976 !important;
+    color: #ffffff !important;
+    box-shadow: 0 10px 24px -6px rgba(0, 57, 118, 0.42) !important;
+}
+
+body[data-theme="light"] .btn-hero-brand-primary:hover {
+    background: linear-gradient(135deg, #0a2f66 0%, #0061d5 58%, #0ea5e9 100%) !important;
+    box-shadow: 0 14px 28px -6px rgba(0, 82, 180, 0.52) !important;
+}
+
+body[data-theme="light"] .btn-hero-brand-secondary {
+    background: #ffffff !important;
+    border: 1.5px solid rgba(0, 82, 180, 0.32) !important;
+    color: #06244f !important;
+    box-shadow: 0 4px 12px rgba(6, 36, 79, 0.08) !important;
+}
+
+body[data-theme="light"] .btn-hero-brand-secondary i {
+    color: #0052b4 !important;
+}
+
+body[data-theme="light"] .btn-hero-brand-secondary:hover {
+    background: #f0f6ff !important;
+    border-color: #0052b4 !important;
+    box-shadow: 0 8px 18px rgba(0, 82, 180, 0.16) !important;
+}
+
+body[data-theme="light"] .hero-plan-card {
+    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(0, 82, 180, 0.16);
+    box-shadow: 0 4px 14px rgba(6, 36, 79, 0.05);
+}
+
+body[data-theme="light"] .hero-plan-card.pro {
+    background: linear-gradient(145deg, #ffffff 0%, #f0f7ff 100%);
+    border-color: rgba(0, 82, 180, 0.28);
+}
+
+body[data-theme="light"] .hero-plan-card:hover {
+    border-color: #0052b4;
+    box-shadow: 0 10px 22px rgba(0, 82, 180, 0.12);
+}
+
+body[data-theme="light"] .hero-plan-icon {
+    background: #eff6ff;
+    color: #0052b4;
+}
+
+body[data-theme="light"] .hero-plan-card.pro .hero-plan-icon {
+    background: linear-gradient(135deg, #06244f, #0052b4);
+    color: #ffffff;
+}
+
+body[data-theme="light"] .hero-plan-title {
+    color: #06244f;
+}
+
+body[data-theme="light"] .hero-plan-card p {
+    color: #475569;
+}
+
+body[data-theme="light"] .hero-trust-line {
+    color: #475569;
+}
+
+/* Pratik Rehberler Bölümü (Nasıl Çalışır altı) */
+.guides-section {
+    padding-top: 40px;
+}
+
+.guides-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    max-width: 1200px;
+    margin: 32px auto 0;
+}
+
+.guide-card {
+    background: rgba(30, 41, 59, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 16px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.guide-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(56, 189, 248, 0.45);
+    box-shadow: 0 10px 24px rgba(0, 82, 180, 0.2);
+}
+
+.guide-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.guide-card-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 82, 180, 0.22);
+    color: #38bdf8;
+    font-size: 15px;
+    flex-shrink: 0;
+}
+
+.guide-card-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #94a3b8;
+}
+
+.guide-card h3 {
+    font-size: 16.5px;
+    font-weight: 700;
+    line-height: 1.35;
+    margin: 0 0 8px;
+    color: #f8fafc;
+}
+
+.guide-card p {
+    font-size: 13.5px;
+    line-height: 1.6;
+    margin: 0;
+    color: #cbd5e1;
+}
+
+.guide-card-links {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.guide-card-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #38bdf8;
+    text-decoration: none;
+    transition: gap 0.2s ease;
+}
+
+.guide-card-action:hover {
+    gap: 10px;
+}
+
+.guide-card-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #94a3b8;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.guide-card-secondary:hover {
+    color: #f8fafc;
+}
+
+body[data-theme="light"] .guide-card-secondary {
+    color: #475569;
+}
+
+body[data-theme="light"] .guide-card-secondary:hover {
+    color: #06244f;
+}
+
+body[data-theme="light"] .guide-card {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    box-shadow: 0 4px 16px rgba(6, 36, 79, 0.04);
+}
+
+body[data-theme="light"] .guide-card:hover {
+    border-color: #0052b4;
+    box-shadow: 0 10px 26px rgba(0, 82, 180, 0.12);
+}
+
+body[data-theme="light"] .guide-card-icon {
+    background: #eff6ff;
+    color: #0052b4;
+}
+
+body[data-theme="light"] .guide-card-kicker {
+    color: #64748b;
+}
+
+body[data-theme="light"] .guide-card h3 {
+    color: #06244f;
+}
+
+body[data-theme="light"] .guide-card p {
+    color: #475569;
+}
+
+body[data-theme="light"] .guide-card-action {
+    color: #0052b4;
+}
+
+@media (max-width: 1024px) {
+    .guides-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 680px) {
+    .hero-plan-cards,
+    .guides-grid {
+        grid-template-columns: 1fr;
+    }
+}

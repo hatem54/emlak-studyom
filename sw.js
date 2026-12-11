@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'emlak-studiom-v537-20261211-modular-step2-3d';
+﻿const CACHE_NAME = 'emlak-studiom-v543-20261211-seo-www-fixes';
 const CORE_ASSETS = [
   './core/utils.js',
   './modules/app-bus.js',
@@ -11,6 +11,8 @@ const CORE_ASSETS = [
   './js/jszip.min.js',
   './styles.css',
   './css/ai-assistant-modal.css',
+  './css/voiceover-studio.css',
+  './css/other-callouts.css',
   './css/callouts.css',
   './css/custom-badges.css',
   './modules/custom-badges.js',
@@ -47,6 +49,7 @@ const CORE_ASSETS = [
   './css/magic-eraser.css',
   './css/photo-masks.css',
   './modules/voiceover-studio.js',
+  './modules/satellite-map.js',
   './modules/satellite-core.js',
   './modules/satellite-cadastre.js',
   './modules/satellite-measure.js',
@@ -57,6 +60,8 @@ const CORE_ASSETS = [
   './modules/three-d-engine.js',
   './modules/three-d-icon-picker.js',
   './modules/three-d-context-menu.js',
+  './modules/three-d-dock-controls.js',
+  './modules/three-d-assets-loader.js',
   './modules/draw-arrows.js',
   './modules/three-d-model-colors.js',
   './modules/canvas-wheel-scaler.js',

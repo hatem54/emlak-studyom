@@ -141,6 +141,13 @@ async function handleRegister(event) {
     showToast(passErr, 'error');
     return;
   }
+
+  const consentBox = document.getElementById('registerConsentCheckbox');
+  if (consentBox && !consentBox.checked) {
+    showToast('Lütfen Kullanım Şartları ve Gizlilik/KVKK onay kutusunu işaretleyin.', 'error');
+    consentBox.focus();
+    return;
+  }
   
   const form = document.getElementById('registerForm');
   const btn = form ? form.querySelector('.btn-submit') : null;
@@ -268,6 +275,14 @@ async function handleLogin(event) {
 // SOSYAL MEDYA İLE GİRİŞ / KAYIT (Google, Apple, Facebook)
 // mode: 'login' (Giriş Yap) veya 'register' (Kayıt Ol)
 async function handleSocialLogin(provider, mode = 'login') {
+  if (mode === 'register') {
+    const consentBox = document.getElementById('registerConsentCheckbox');
+    if (consentBox && !consentBox.checked) {
+      showToast('Lütfen kayıt öncesinde Kullanım Şartları ve Gizlilik/KVKK onay kutusunu işaretleyin.', 'error');
+      consentBox.focus();
+      return;
+    }
+  }
   const client = window.supabaseClient || (typeof initSupabase === 'function' ? initSupabase() : null);
   if (!client) {
     showToast('Veritabanı bağlantısı kurulamadı. Lütfen sayfayı yenileyin.', 'error');

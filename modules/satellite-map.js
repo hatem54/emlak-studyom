@@ -14,12 +14,15 @@
 (function(window) {
     'use strict';
 
-    function loadScript(src) {
+    function loadScript(src, attrs) {
         return new Promise((resolve, reject) => {
             const cleanSrc = src.split('?')[0];
             const existing = document.querySelector(`script[src*="${cleanSrc}"]`);
             if (existing) {
-                if (window.SatelliteMapModule && window.openSatelliteMapModal) return resolve();
+                if (existing.dataset && existing.dataset.loaded === '1') return resolve();
+                if (window.SatelliteMapModule && typeof window.SatelliteMapModule.openModal === 'function' && cleanSrc.includes('satellite-')) {
+                    return resolve();
+                }
                 existing.addEventListener('load', () => resolve(), { once: true });
                 existing.addEventListener('error', (e) => reject(e), { once: true });
                 return;
@@ -27,28 +30,79 @@
             const s = document.createElement('script');
             s.src = src;
             s.async = false;
-            s.onload = () => resolve();
+            if (attrs && attrs.integrity) s.integrity = attrs.integrity;
+            if (attrs && attrs.crossorigin) s.crossOrigin = attrs.crossorigin;
+            s.onload = () => {
+                if (s.dataset) s.dataset.loaded = '1';
+                resolve();
+            };
             s.onerror = (e) => reject(e);
-            document.head.appendChild(s);
+            document.body.appendChild(s);
         });
     }
 
-    // Gerekli alt modülleri asenkron hazırla
-    window.ensureSatelliteMapLoaded = async function() {
-        if (window.openSatelliteMapModal && window.SatelliteMapModule && typeof window.SatelliteMapModule.openModal === 'function') {
-            return true;
+    // Açılışta SatelliteMapModule ve closeSatelliteMapModal referanslarının tanımlı kalmasını sağla (gerçek motor yüklenince devralır)
+    window.SatelliteMapModule = window.SatelliteMapModule || {};
+    if (typeof window.closeSatelliteMapModal !== 'function') {
+        window.closeSatelliteMapModal = function() {
+            const m = document.getElementById('satelliteMapModal');
+            if (m) m.style.display = 'none';
+        };
+    }
+
+    // Gerekli alt modülleri asenkron hazırla (Leaflet + Satellite çekirdek + Kadastro + Ölçüm + Drone Rig)
+    window.ensureSatelliteMapLoaded = function() {
+        if (window.SatelliteMapModule && typeof window.SatelliteMapModule.openModal === 'function' && window.DroneRigEngine && window.L) {
+            return Promise.resolve(true);
         }
-        const v = '20261126-4';
-        try {
-            await loadScript(`modules/satellite-core.js?v=${v}`);
-            await loadScript(`modules/satellite-cadastre.js?v=${v}`);
-            await loadScript(`modules/satellite-measure.js?v=${v}`);
-            return true;
-        } catch(e) {
-            console.error('[SatelliteMap] Alt modüller yüklenirken hata oluştu:', e);
-            return false;
-        }
+        if (window._satMapLoadPromise) return window._satMapLoadPromise;
+
+        window._satMapLoadPromise = (async function() {
+            try {
+                if (typeof window.L === 'undefined') {
+                    await loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', {
+                        integrity: 'sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH',
+                        crossorigin: 'anonymous'
+                    });
+                }
+                await loadScript('modules/satellite-core.js?v=20261129-1');
+                await loadScript('modules/satellite-cadastre.js?v=20261129-1');
+                await loadScript('modules/satellite-measure.js?v=20260928-3');
+                await loadScript('modules/drone-rig.js?v=20260930-1');
+                return !!(window.SatelliteMapModule && typeof window.SatelliteMapModule.openModal === 'function');
+            } catch(e) {
+                console.error('[SatelliteMap] Alt modüller yüklenirken hata oluştu:', e);
+                window._satMapLoadPromise = null;
+                return false;
+            }
+        })();
+
+        return window._satMapLoadPromise;
     };
+
+    // Sayfa tamamen boyandıktan sonra kullanıcı boşta kaldığında sessizce ön yükleme yap
+    if (typeof window !== 'undefined' && !window._satIdleScheduled) {
+        window._satIdleScheduled = true;
+        const scheduleIdleSat = function() {
+            const run = function() {
+                setTimeout(function() {
+                    if (typeof window.ensureSatelliteMapLoaded === 'function') {
+                        window.ensureSatelliteMapLoaded();
+                    }
+                }, 1600);
+            };
+            if (typeof window.requestIdleCallback === 'function') {
+                window.requestIdleCallback(run, { timeout: 6000 });
+            } else {
+                setTimeout(run, 2500);
+            }
+        };
+        if (document.readyState === 'complete') {
+            scheduleIdleSat();
+        } else {
+            window.addEventListener('load', scheduleIdleSat, { once: true });
+        }
+    }
 
     // Global açılış fonksiyonu hazır değilse güvenli vekil fonksiyon (proxy)
     if (!window.openSatelliteMapModal) {

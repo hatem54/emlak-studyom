@@ -120,14 +120,20 @@
                             window.loadPhotoFile(f);
                         }
                     } else if (f.name.toLowerCase().endsWith('.kml') || f.name.toLowerCase().endsWith('.kmz') || f.name.toLowerCase().endsWith('.geojson')) {
-                        if (typeof window.openSatelliteMapModal === 'function') {
-                            window.openSatelliteMapModal();
+                        const readyPromise = (typeof window.ensureSatelliteMapLoaded === 'function')
+                            ? window.ensureSatelliteMapLoaded()
+                            : Promise.resolve(true);
+                        readyPromise.then(() => {
+                            if (typeof window.openSatelliteMapModal === 'function') {
+                                return Promise.resolve(window.openSatelliteMapModal());
+                            }
+                        }).then(() => {
                             setTimeout(() => {
                                 if (window.SatelliteMapModule && typeof window.SatelliteMapModule.handleKmlFile === 'function') {
                                     window.SatelliteMapModule.handleKmlFile(f);
                                 }
-                            }, 400);
-                        }
+                            }, 300);
+                        });
                     }
                 }
             }, false);

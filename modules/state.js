@@ -90,7 +90,52 @@ window.clearHistory = function() {
 };
 
 const MAX_HISTORY_STEPS = 40;
+const MIN_HISTORY_STEPS = 8;
+const MAX_HISTORY_BYTES = 96 * 1024 * 1024; // ~96 MB bellek tavanı (uzun oturumlarda tarayıcı donmasını önler)
 let historyRecordTimeout = null;
+
+function _estimateHistoryStackBytes(stack, seenPhotoRefs) {
+    let total = 0;
+    for (let i = 0; i < stack.length; i++) {
+        const s = stack[i];
+        if (!s) continue;
+        // Aynı photoImgUrl referansı bellekte tek kez sayılır (JS string paylaşımı)
+        if (typeof s.photoImgUrl === 'string' && !seenPhotoRefs.has(s.photoImgUrl)) {
+            seenPhotoRefs.add(s.photoImgUrl);
+            total += s.photoImgUrl.length * 2;
+        }
+        if (typeof s.canvaHtml === 'string') total += s.canvaHtml.length * 2;
+        if (s.kolajState && typeof s.kolajState.html === 'string') total += s.kolajState.html.length * 2;
+        if (typeof s.canvasBgImage === 'string' && s.canvasBgImage.length > 256) total += s.canvasBgImage.length * 2;
+        if (Array.isArray(s.templateFrames)) {
+            for (let j = 0; j < s.templateFrames.length; j++) {
+                const fr = s.templateFrames[j];
+                if (fr && typeof fr.imgSrc === 'string' && !seenPhotoRefs.has(fr.imgSrc)) {
+                    seenPhotoRefs.add(fr.imgSrc);
+                    total += fr.imgSrc.length * 2;
+                }
+            }
+        }
+        total += 4096; // Yapısal JSON yükü için taban tahmin
+    }
+    return total;
+}
+
+function _pruneHistoryMemory() {
+    while (window.undoStack.length > MAX_HISTORY_STEPS) {
+        window.undoStack.shift();
+    }
+    while (window.redoStack.length > MAX_HISTORY_STEPS) {
+        window.redoStack.shift();
+    }
+    if (window.undoStack.length <= MIN_HISTORY_STEPS) return;
+    while (window.undoStack.length > MIN_HISTORY_STEPS) {
+        const seen = new Set();
+        const usedBytes = _estimateHistoryStackBytes(window.undoStack, seen) + _estimateHistoryStackBytes(window.redoStack, seen);
+        if (usedBytes <= MAX_HISTORY_BYTES) break;
+        window.undoStack.shift();
+    }
+}
 
 // Çizim yollarını Saber ve DOM referanslarından arındırarak kopyalar
 function cloneDrawPaths(paths) {
@@ -745,10 +790,8 @@ window.recordHistory = function(desc = '', immediate = false) {
         }
 
         window.undoStack.push(snap);
-        if (window.undoStack.length > MAX_HISTORY_STEPS) {
-            window.undoStack.shift();
-        }
         window.redoStack = []; // Yeni bir aksiyon yapıldığında redo temizlenir
+        _pruneHistoryMemory();
         if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
     };
 
@@ -805,6 +848,7 @@ window.redoGlobal = async function() {
 
     const nextState = window.redoStack.pop();
     window.undoStack.push(nextState);
+    _pruneHistoryMemory();
     await applySnapshot(nextState);
     if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
 };

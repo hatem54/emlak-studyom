@@ -23,4 +23,4 @@ Disallow: /docs/
 Disallow: /archive/
 Disallow: /scratch/
 
-Sitemap: https://emlakstudyom.com/sitemap.xml
+Sitemap: https://www.emlakstudyom.com/sitemap.xml

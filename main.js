@@ -1395,25 +1395,35 @@ function bindInputs(){
                         window.loadPhotoFile(allImages[0]);
                     }
                 } else if (f.name.toLowerCase().endsWith('.kml') || f.name.toLowerCase().endsWith('.kmz') || f.name.toLowerCase().endsWith('.geojson')) {
-                    if (typeof window.openSatelliteMapModal === 'function') {
-                        window.openSatelliteMapModal();
+                    const readyPromise = (typeof window.ensureSatelliteMapLoaded === 'function')
+                        ? window.ensureSatelliteMapLoaded()
+                        : Promise.resolve(true);
+                    readyPromise.then(() => {
+                        if (typeof window.openSatelliteMapModal === 'function') {
+                            return Promise.resolve(window.openSatelliteMapModal());
+                        }
+                    }).then(() => {
                         setTimeout(() => {
                             if (window.SatelliteMapModule && typeof window.SatelliteMapModule.handleKmlFile === 'function') {
                                 window.SatelliteMapModule.handleKmlFile(f);
                             }
-                        }, 400);
-                    }
+                        }, 300);
+                    });
                 }
             }
         }, false);
     }
 
     // Tuval altı dock üzerindeki KML / KMZ yükleme butonu tetikleyicisi
-    window.handleDockKmlUpload = function(event) {
+    window.handleDockKmlUpload = async function(event) {
         const file = event && event.target && event.target.files && event.target.files[0];
         if (!file) return;
+        if (event.target) event.target.value = '';
+        if (typeof window.ensureSatelliteMapLoaded === 'function') {
+            await window.ensureSatelliteMapLoaded();
+        }
         if (typeof window.openSatelliteMapModal === 'function') {
-            window.openSatelliteMapModal(true);
+            await Promise.resolve(window.openSatelliteMapModal(true));
             let attempts = 0;
             const checkSat = () => {
                 attempts++;
@@ -1428,7 +1438,6 @@ function bindInputs(){
             };
             setTimeout(checkSat, 150);
         }
-        if (event.target) event.target.value = '';
     };
 
     // Harita / Uydu veya dış kaynaklardan gelen dataUrl görsellerini projeye doğrudan uygular
@@ -4314,6 +4323,31 @@ document.addEventListener('mousedown', (e) => {
         });
     }
 });
+
+// Rehber veya dış bağlantılardan doğrudan istenen sekme/aracı güvenli şekilde açar
+window.addEventListener('load', () => {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const tabParam = params.get('tab');
+        const toolParam = params.get('tool');
+        const allowedTabs = new Set(['data', 'photo', 'staging', 'draw', 'canva', 'callout', 'icons', 'layers', 'font', 'batch']);
+        if (tabParam && allowedTabs.has(tabParam)) {
+            setTimeout(() => {
+                if (typeof window.switchTab === 'function') {
+                    window.switchTab(tabParam);
+                }
+            }, 350);
+        }
+        if (toolParam === 'satellite') {
+            setTimeout(() => {
+                if (typeof window.openSatelliteMapModal === 'function') {
+                    window.openSatelliteMapModal();
+                }
+            }, 450);
+        }
+    } catch (e) {}
+});
+
 
 
 

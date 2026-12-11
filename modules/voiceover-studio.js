@@ -28,6 +28,7 @@
     const DEFAULT_MAX_QUOTA = 50; // Aylık / Dönemlik Admin Neural Kotası
     const STORAGE_KEY_QUOTA = 'emlak_neural_quota_used';
     const STORAGE_KEY_CUSTOM_TTS_KEY = 'emlak_tts_api_key';
+    const getVoiceStorageKey = (baseKey) => (typeof window.getScopedStorageKey === 'function' ? window.getScopedStorageKey(baseKey) : baseKey);
 
     // Ses Durum Yönetimi
     const VoiceStudio = {
@@ -178,7 +179,7 @@
          * Kalan Neural kota miktarını getirir
          */
         getQuotaStatus: function() {
-            const used = parseInt(localStorage.getItem(STORAGE_KEY_QUOTA) || '0', 10);
+            const used = parseInt(localStorage.getItem(getVoiceStorageKey(STORAGE_KEY_QUOTA)) || '0', 10);
             const remaining = Math.max(0, DEFAULT_MAX_QUOTA - used);
             return {
                 used: used,
@@ -192,8 +193,9 @@
          * Neural seslendirme yapıldığında kotayı 1 artırır
          */
         consumeQuota: function() {
-            const current = parseInt(localStorage.getItem(STORAGE_KEY_QUOTA) || '0', 10);
-            localStorage.setItem(STORAGE_KEY_QUOTA, (current + 1).toString());
+            const quotaKey = getVoiceStorageKey(STORAGE_KEY_QUOTA);
+            const current = parseInt(localStorage.getItem(quotaKey) || '0', 10);
+            localStorage.setItem(quotaKey, (current + 1).toString());
             this.updateQuotaUI();
         },
 
@@ -223,7 +225,7 @@
                 const gKey = window.getGeminiApiKey();
                 if (gKey && gKey.trim()) return gKey.trim();
             }
-            const customKey = localStorage.getItem(STORAGE_KEY_CUSTOM_TTS_KEY);
+            const customKey = localStorage.getItem(getVoiceStorageKey(STORAGE_KEY_CUSTOM_TTS_KEY));
             if (customKey && customKey.trim()) return customKey.trim();
             // 🛡️ Güvenlik: Sayfa kaynağında herkese açık duran harita anahtarına (GOOGLE_MAPS_3D_KEY) ASLA düşülmez.
             // Aksi halde o anahtarda TTS izni açık kalmak zorunda kalır ve kopyalanıp faturaya yazdırılabilir.
@@ -766,7 +768,8 @@ ${currentText}`;
                 return;
             }
 
-            const current = localStorage.getItem(STORAGE_KEY_CUSTOM_TTS_KEY) || '';
+            const ttsStorageKey = getVoiceStorageKey(STORAGE_KEY_CUSTOM_TTS_KEY);
+            const current = localStorage.getItem(ttsStorageKey) || '';
             let newKey = null;
             if (window.AppDialog && typeof window.AppDialog.prompt === 'function') {
                 newKey = await window.AppDialog.prompt({
@@ -784,14 +787,14 @@ ${currentText}`;
 
             if (newKey !== null) {
                 if (newKey.trim()) {
-                    localStorage.setItem(STORAGE_KEY_CUSTOM_TTS_KEY, newKey.trim());
+                    localStorage.setItem(ttsStorageKey, newKey.trim());
                     if (typeof window.showAppToast === 'function') {
                         window.showAppToast('Özel Google TTS API anahtarı kaydedildi', 'success');
                     } else {
                         alert('Özel Google TTS API anahtarı kaydedildi');
                     }
                 } else {
-                    localStorage.removeItem(STORAGE_KEY_CUSTOM_TTS_KEY);
+                    localStorage.removeItem(ttsStorageKey);
                     if (typeof window.showAppToast === 'function') {
                         window.showAppToast('Özel anahtar kaldırıldı, standart ses motoru devrede', 'info');
                     } else {

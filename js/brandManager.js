@@ -4,9 +4,16 @@
 let editingBrandId = null;
 let currentLogoDataUrl = null;
 
+function getBrandStorageKey() {
+    return typeof window.getScopedStorageKey === 'function'
+        ? window.getScopedStorageKey('canvaBrandTemplates')
+        : 'canvaBrandTemplates';
+}
+
 function getBrands() {
+    const storageKey = getBrandStorageKey();
     try {
-        let brands = JSON.parse(localStorage.getItem('canvaBrandTemplates'));
+        let brands = JSON.parse(localStorage.getItem(storageKey));
         if (!brands || brands.length === 0) {
             brands = [{
                 id: 'default_emlak_studiom',
@@ -19,7 +26,7 @@ function getBrands() {
                 color2: '#f59e0b',
                 logo: 'assets/logo/logo.png' // Default logo
             }];
-            localStorage.setItem('canvaBrandTemplates', JSON.stringify(brands));
+            localStorage.setItem(storageKey, JSON.stringify(brands));
         } else {
             const defBrand = brands.find(b => b.id === 'default_emlak_studiom');
             if (defBrand) {
@@ -33,7 +40,7 @@ function getBrands() {
                     updated = true;
                 }
                 if (updated) {
-                    localStorage.setItem('canvaBrandTemplates', JSON.stringify(brands));
+                    localStorage.setItem(storageKey, JSON.stringify(brands));
                 }
             }
         }
@@ -43,7 +50,7 @@ function getBrands() {
 
 function saveBrands(brands) {
     try {
-        localStorage.setItem('canvaBrandTemplates', JSON.stringify(brands));
+        localStorage.setItem(getBrandStorageKey(), JSON.stringify(brands));
         return true;
     } catch (e) {
         console.warn('Marka şablonu kaydedilemedi (Depolama kotası):', e);

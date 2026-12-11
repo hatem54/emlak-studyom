@@ -1507,7 +1507,8 @@
 
             // 5. LocalStorage'daki kayıtlı marka şablonu logosu
             try {
-                const brands = JSON.parse(localStorage.getItem('canvaBrandTemplates') || '[]');
+                const brandKey = typeof window.getScopedStorageKey === 'function' ? window.getScopedStorageKey('canvaBrandTemplates') : 'canvaBrandTemplates';
+                const brands = JSON.parse(localStorage.getItem(brandKey) || '[]');
                 if (brands.length > 0 && this.isValidLogoUrl(brands[0].logo) && !brands[0].logo.includes('assets/logo/logo.png')) {
                     return brands[0].logo;
                 }

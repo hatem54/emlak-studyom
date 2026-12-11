@@ -107,6 +107,12 @@ async function ensureAutoSaveDB() {
     return dbInstance;
 }
 
+function getAutoSaveRecordId() {
+    return typeof window.getScopedStorageKey === 'function'
+        ? window.getScopedStorageKey('latest_save')
+        : 'latest_save';
+}
+
 async function saveStateToDB(state) {
     const db = await ensureAutoSaveDB();
     if (!db) return;
@@ -114,7 +120,7 @@ async function saveStateToDB(state) {
         const cleanState = sanitizeStateForDB(state);
         const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
-        const request = store.put({ id: 'latest_save', timestamp: Date.now(), state: cleanState });
+        const request = store.put({ id: getAutoSaveRecordId(), timestamp: Date.now(), state: cleanState });
         
         request.onsuccess = () => resolve();
         request.onerror = (e) => {
@@ -133,7 +139,7 @@ async function loadStateFromDB() {
     return new Promise((resolve, reject) => {
         const transaction = db.transaction([STORE_NAME], 'readonly');
         const store = transaction.objectStore(STORE_NAME);
-        const request = store.get('latest_save');
+        const request = store.get(getAutoSaveRecordId());
         
         request.onsuccess = (e) => resolve(e.target.result);
         request.onerror = (e) => reject(e.target.error);
@@ -147,7 +153,7 @@ async function deleteStateFromDB() {
     return new Promise((resolve, reject) => {
         const transaction = db.transaction([STORE_NAME], 'readwrite');
         const store = transaction.objectStore(STORE_NAME);
-        const request = store.delete('latest_save');
+        const request = store.delete(getAutoSaveRecordId());
         
         request.onsuccess = () => resolve();
         request.onerror = (e) => reject(e.target.error);

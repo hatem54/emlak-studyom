@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'emlak-studiom-v536-20261210-three-d-icon-picker';
+﻿const CACHE_NAME = 'emlak-studiom-v537-20261211-modular-step2-3d';
 const CORE_ASSETS = [
   './core/utils.js',
   './modules/app-bus.js',
@@ -10,6 +10,7 @@ const CORE_ASSETS = [
   './modules/staging-export-trays.js',
   './js/jszip.min.js',
   './styles.css',
+  './css/ai-assistant-modal.css',
   './css/callouts.css',
   './css/custom-badges.css',
   './modules/custom-badges.js',
@@ -32,6 +33,8 @@ const CORE_ASSETS = [
   './js/searchManager.js',
   './js/autoSave.js',
   './ui/onboarding-tour.js',
+  './ui/hsl-controls.js',
+  './ui/mobile-shell.js',
   './ui/help-assistant.js',
   './css/help-assistant-shortcuts.css',
   './modules/webgl-photo-engine.js',
@@ -53,6 +56,8 @@ const CORE_ASSETS = [
   './modules/three-d-badge-solid.js',
   './modules/three-d-engine.js',
   './modules/three-d-icon-picker.js',
+  './modules/three-d-context-menu.js',
+  './modules/draw-arrows.js',
   './modules/three-d-model-colors.js',
   './modules/canvas-wheel-scaler.js',
   './modules/canvas-zoom.js',

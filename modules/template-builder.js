@@ -4154,7 +4154,8 @@
 
         loadCustomTemplates: function() {
             try {
-                const data = localStorage.getItem('emlakstudiom_custom_templates');
+                const tplKey = typeof window.getScopedStorageKey === 'function' ? window.getScopedStorageKey('emlakstudiom_custom_templates') : 'emlakstudiom_custom_templates';
+                const data = localStorage.getItem(tplKey);
                 if (data) this.customTemplates = JSON.parse(data);
             } catch (e) {
                 this.customTemplates = [];
@@ -4162,8 +4163,9 @@
         },
 
         persistCustomTemplates: function() {
+            const tplKey = typeof window.getScopedStorageKey === 'function' ? window.getScopedStorageKey('emlakstudiom_custom_templates') : 'emlakstudiom_custom_templates';
             try {
-                localStorage.setItem('emlakstudiom_custom_templates', JSON.stringify(this.customTemplates));
+                localStorage.setItem(tplKey, JSON.stringify(this.customTemplates));
                 return true;
             } catch (e) {
                 try {
@@ -4175,7 +4177,7 @@
                                 if (f.imgUrl && f.imgUrl.startsWith('data:')) f.imgUrl = '';
                             });
                         }
-                        localStorage.setItem('emlakstudiom_custom_templates', JSON.stringify(this.customTemplates));
+                        localStorage.setItem(tplKey, JSON.stringify(this.customTemplates));
                         return 'lightweight';
                     }
                 } catch (retryErr) {

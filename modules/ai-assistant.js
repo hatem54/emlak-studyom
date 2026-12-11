@@ -14,17 +14,20 @@
     // Kullanıcı dilerse ayarlardan kendi şahsi Gemini API anahtarını tanımlayabilir.
     const BUILTIN_GEMINI_API_KEY = "";
 
+    const getScopedAiKey = (baseKey) => (typeof window.getScopedStorageKey === 'function' ? window.getScopedStorageKey(baseKey) : baseKey);
+
     // ==================== GEMINI API KEY YÖNETİMİ ====================
     window.getGeminiApiKey = function() {
-        return BUILTIN_GEMINI_API_KEY || localStorage.getItem('emlakstudiom_gemini_api_key') || '';
+        return BUILTIN_GEMINI_API_KEY || localStorage.getItem(getScopedAiKey('emlakstudiom_gemini_api_key')) || '';
     };
 
     window.setGeminiApiKey = function(key) {
+        const storageKey = getScopedAiKey('emlakstudiom_gemini_api_key');
         if (!key || !key.trim()) {
-            localStorage.removeItem('emlakstudiom_gemini_api_key');
+            localStorage.removeItem(storageKey);
             return false;
         }
-        localStorage.setItem('emlakstudiom_gemini_api_key', key.trim());
+        localStorage.setItem(storageKey, key.trim());
         return true;
     };
 
@@ -60,7 +63,7 @@
         if (isPro) return { allowed: true, remaining: 'Sınırsız (Admin/Pro)', isPro: true };
 
         const today = new Date().toISOString().slice(0, 10);
-        const usageKey = 'es_ai_chat_usage_' + today;
+        const usageKey = getScopedAiKey('es_ai_chat_usage_' + today);
         const currentCount = parseInt(localStorage.getItem(usageKey) || '0', 10);
         const MAX_FREE_DAILY = 25;
 
@@ -75,7 +78,7 @@
         if (isPro) return true;
 
         const today = new Date().toISOString().slice(0, 10);
-        const usageKey = 'es_ai_chat_usage_' + today;
+        const usageKey = getScopedAiKey('es_ai_chat_usage_' + today);
         const currentCount = parseInt(localStorage.getItem(usageKey) || '0', 10);
         localStorage.setItem(usageKey, (currentCount + 1).toString());
         return true;

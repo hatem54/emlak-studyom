@@ -54,10 +54,9 @@ Bu maddeler daha önce çözülmüştür, kodda veya harici panellerde aktiftir;
 
 ## 2. ⚠️ HÂLÂ YAPILMASI GEREKENLER
 
-### 2.1. 🟠 Ortak Bilgisayarda Verilerin Karışması (Emlak Ofisi Senaryosu)
-- **Dosyalar:** `js/autoSave.js`, `js/brandManager.js`, `modules/ai-assistant.js`
-- **Sorun:** Çıkış yapıldığında yerel depolamadaki son proje, marka logosu ve kişisel AI anahtarı silinmemektedir.
-- **Yapılacak Düzeltme:** Yerel kayıt anahtarları kullanıcı ID'si ile ayrılmalı (`es:<uid>:latest_save`) ve çıkışta temizlenmelidir.
+### 2.1. ✅ Ortak Bilgisayarda Verilerin Karışması (Emlak Ofisi Senaryosu - 11 Aralık 2026 Çözüldü)
+- **Dosyalar:** `core/utils.js`, `js/mode-manager.js`, `js/autoSave.js`, `js/brandManager.js`, `modules/ai-assistant.js`, `modules/photo-staging.js`, `modules/template-responsive-engine.js`, `modules/satellite-core.js`, `modules/voiceover-studio.js`, `modules/template-builder.js`
+- **Yapılan Çözüm:** `window.getActiveStorageUserId()` ve `window.getScopedStorageKey(baseKey)` ile tüm otomatik taslak (`latest_save`), marka şablonları (`canvaBrandTemplates`), özel şablonlar (`emlakstudiom_custom_templates`), kişisel AI/TTS/Harita anahtarları, kotalar ve son harita konumu `es:<uid>:<anahtar>` biçiminde kullanıcıya özel ayrıştırıldı. Farklı bir kullanıcı giriş yaptığında veya çıkış (`handleLogout`) yapıldığında eski/düz anahtarlar otomatik temizlenir.
 
 ---
 

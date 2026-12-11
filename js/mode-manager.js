@@ -117,7 +117,15 @@ async function checkUserMode() {
       }
 
       CURRENT_USER = session.user;
+      window.CURRENT_USER = session.user;
       sessionStorage.setItem('emlak_tab_session', 'active');
+      try {
+          const prevUid = localStorage.getItem('es_active_user_id');
+          if (prevUid && prevUid !== String(session.user.id)) {
+              clearUserLocalArtifacts(prevUid);
+          }
+          localStorage.setItem('es_active_user_id', String(session.user.id));
+      } catch (_) {}
       
       // Profil & Abonelik Bilgilerini Çek
       try {
@@ -686,22 +694,48 @@ function addWatermark(canvas) {
   });
 }
 
+const SCOPED_USER_KEYS = [
+  'emlakstudiom_gemini_api_key',
+  'GOOGLE_MAPS_3D_KEY',
+  'emlak_tts_api_key',
+  'emlak_neural_quota_used',
+  'canvaBrandTemplates',
+  'emlakstudiom_custom_templates',
+  'emlak_sat_last_location'
+];
+
+function clearUserLocalArtifacts(targetUid) {
+  const scopes = ['guest', 'demo'];
+  if (targetUid) scopes.push(String(targetUid));
+  SCOPED_USER_KEYS.forEach(k => {
+    try { localStorage.removeItem(k); } catch (e) {}
+    scopes.forEach(scope => {
+      try { localStorage.removeItem('es:' + scope + ':' + k); } catch (e) {}
+    });
+  });
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const quotaBase = 'es_ai_chat_usage_' + today;
+    localStorage.removeItem(quotaBase);
+    scopes.forEach(scope => {
+      try { localStorage.removeItem('es:' + scope + ':' + quotaBase); } catch (e) {}
+    });
+  } catch (e) {}
+}
+
 async function handleLogout() {
   try {
+    const activeUid = (typeof window.getActiveStorageUserId === 'function')
+      ? window.getActiveStorageUserId()
+      : (CURRENT_USER && CURRENT_USER.id ? String(CURRENT_USER.id) : null);
     localStorage.removeItem('emlak_admin_access');
+    localStorage.removeItem('emlak_remember_me');
+    localStorage.removeItem('es_active_user_id');
     // 🛡️ Ortak bilgisayar (emlak ofisi) hijyeni: kullanıcının kendi girdiği kişisel API anahtarları,
-    // marka şablonları, özel şablonlar ve son harita konumu çıkışta silinir.
-    [
-      'emlakstudiom_gemini_api_key',
-      'GOOGLE_MAPS_3D_KEY',
-      'emlak_tts_api_key',
-      'canvaBrandTemplates',
-      'emlakstudiom_custom_templates',
-      'emlak_sat_last_location',
-      'emlak_remember_me'
-    ].forEach(k => {
-      try { localStorage.removeItem(k); } catch (e) {}
-    });
+    // marka şablonları, özel şablonlar ve son harita konumu çıkışta hem düz hem de UID izoleli anahtarlardan silinir.
+    clearUserLocalArtifacts(activeUid);
+    CURRENT_USER = null;
+    window.CURRENT_USER = null;
     try { sessionStorage.removeItem('emlak_tab_session'); } catch (e) {}
     window._suppressBeforeUnload = true;
     if (typeof window.deleteStateFromDB === 'function') {

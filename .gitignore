@@ -20,3 +20,36 @@ monitor_crop.png
 shadow_vis.png
 test_blur_shadow.png
 white_mask.png
+
+# Ortam Sırları & Güvenlik
+.env.*
+!.env.example
+
+# Python / Node Önbellek & Derleme Çıktıları
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.tsbuildinfo
+dist/
+build/
+.cache/
+
+# Geçici Sistem, Log & Medya Çıktıları (Site içi assets/ korunur)
+logs/
+temp/
+tmp/
+*.tmp
+.idea/
+desktop.ini
+backups/
+*.zip
+*.rar
+*.7z
+*.sqlite
+*.db
+*.mp4
+*.mov
+*.mp3
+*.wav
+*.m4a

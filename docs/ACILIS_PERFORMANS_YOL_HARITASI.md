@@ -8,11 +8,11 @@
 
 | Alan | Değer |
 |---|---|
-| Son güncelleme | 2026-12-10 16:50 – 3D İkon Seçici Modülü Ayrıştırıldı (`modules/three-d-icon-picker.js`) |
+| Son güncelleme | 2026-12-11 08:20 – Ortak PC Veri Ayrımı + Paket 3A/3B/3C/3D Tamamlandı |
 | Aktif görev | — (Sistem kararlı ve smoke testle doğrulandı) |
 | Yarım kalan görev | Yok |
-| Son ölçüm | Blocking yerel CSS: 924 KB -> ~334 KB \| Eager veri JS: -660,5 KB \| three-d-engine.js 165 satır hafifledi \| sw.js v536 |
-| Notlar | 24 ikincil CSS non-blocking, AppBus olay kanalı ve 3D İkon Seçici ayrıştırması tamamlandı. Geri alma adımları Bölüm 10'da kayıtlıdır. |
+| Son ölçüm | `app.html` -632 satır \| `styles.css` -342 satır (non-blocking) \| `draw.js` -603 satır \| `three-d-engine.js` -483 satır \| `sw.js` v537 |
+| Notlar | Ortak bilgisayar kullanıcı veri ayrımı (`getScopedStorageKey`), `ui/hsl-controls.js`, `ui/onboarding-tour.js`, `ui/mobile-shell.js`, `css/ai-assistant-modal.css`, `modules/draw-arrows.js` ve `modules/three-d-context-menu.js` ayrıştırması tamamlandı. Geri alma adımları Bölüm 10'da kayıtlıdır. **Kullanıcı tercihi:** Minify (F5.1) istenmiyor. **Sıradaki adımlar:** (1) `three-d-engine.js` içinden Dock 3D Stepper & Emlak/Çit/GLB yükleyiciyi ayırma, (2) `styles.css` kalan ikincil stilleri ayırma, (3) Uydu modüllerini taslak kurtarmayı bozmadan gecikmeli yükleme, (4) Fotoğraf/undo RAM optimizasyonu & ticari Pro sunucu doğrulaması. |
 
 ### Durum İşaretleri
 - `[ ]` başlanmadı
@@ -339,3 +339,4 @@ Select-String -Path app.html -Pattern '<script[^>]*src=|<link[^>]*stylesheet' | 
 | 2026-12-10 16:40 | F4.4 Veri Kütüphaneleri | ✅ | `modules/data-libraries-loader.js`, `app.html`, `modules/ui-core.js`, `modules/pro-callouts.js`, `sw.js`, `scripts/smoke_test.py`, `docs/ACILIS_PERFORMANS_YOL_HARITASI.md` | 4 saf SVG/ikon veri dosyası (660,5 KB) rölanti+talep anına taşındı; smoke test 13/13 doğrulandı; sw cache v534 |
 | 2026-12-10 16:45 | Non-Blocking CSS & AppBus | ✅ | `app.html`, `modules/app-bus.js`, `modules/data-libraries-loader.js`, `modules/ui-core.js`, `sw.js`, `AGENTS.md`, `scripts/smoke_test.py` | 24 ikincil CSS + leaflet.css `media="print" onload="this.media='all'"` yapıldı (blocking CSS 924 KB -> ~334 KB); `AppBus` olay kanalı eklendi; geri alma için `app.html` satır 85-115'ten `media="print" onload="this.media='all'"` kaldırılır; sw cache v535 |
 | 2026-12-10 16:50 | C: 3D İkon Seçici Ayıklama | ✅ | `modules/three-d-icon-picker.js`, `modules/three-d-engine.js`, `app.html`, `sw.js`, `scripts/smoke_test.py` | `ThreeDIconPicker` alt modülü `three-d-engine.js`'den çıkarıldı (`openIconPicker` köprüsü korundu); geri alma için önceki `openIconPicker` bloğu geri konulup `app.html` yüklemesi çıkarılır; sw cache v536 |
+| 2026-12-11 08:20 | Madde 2 & Paket 3A-3D | ✅ | `core/utils.js`, `js/mode-manager.js`, `js/autoSave.js`, `js/brandManager.js`, `modules/ai-assistant.js`, `modules/photo-staging.js`, `modules/template-responsive-engine.js`, `modules/satellite-core.js`, `modules/voiceover-studio.js`, `modules/template-builder.js`, `ui/hsl-controls.js`, `ui/onboarding-tour.js`, `ui/mobile-shell.js`, `css/ai-assistant-modal.css`, `modules/draw-arrows.js`, `modules/draw.js`, `modules/three-d-context-menu.js`, `modules/three-d-engine.js`, `app.html`, `styles.css`, `sw.js` | Ortak bilgisayar kullanıcı veri ayrımı (`es:<uid>:*`) uygulandı; `app.html` (-632), `styles.css` (-342), `draw.js` (-603) ve `three-d-engine.js` (-483) modüllere ayrıldı; geri alma için yeni modüllerin `<script>`/`<link>` etiketleri kaldırılıp ilgili bloklar eski dosyaya geri konur ve `sw.js` artırılır; sw cache v537 |

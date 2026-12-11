@@ -650,7 +650,8 @@
             if (isUsable(stLogo)) return stLogo;
         }
         try {
-            const brands = JSON.parse(localStorage.getItem('canvaBrandTemplates') || '[]');
+            const brandKey = typeof window.getScopedStorageKey === 'function' ? window.getScopedStorageKey('canvaBrandTemplates') : 'canvaBrandTemplates';
+            const brands = JSON.parse(localStorage.getItem(brandKey) || '[]');
             if (Array.isArray(brands) && brands.length > 0 && isUsable(brands[0].logo)) {
                 return brands[0].logo;
             }

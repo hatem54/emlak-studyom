@@ -1,0 +1,89 @@
+# ==============================================================================
+# .antigravityignore — Yapay Zeka İndeksleme & Bağlam Kota Koruması
+# Kod mantığı dışındaki ağır klasörler, medya/arşiv dosyaları ve bağımlılıklar
+# taranmaz; böylece arama hızlanır ve gereksiz token/kota tüketimi önlenir.
+# ==============================================================================
+
+# 1. Paket Bağımlılıkları, Sanal Ortamlar, Önbellekler & Git
+node_modules/
+.venv/
+venv/
+env/
+__pycache__/
+.git/
+.vscode/
+.idea/
+dist/
+build/
+out/
+coverage/
+.cache/
+logs/
+temp/
+tmp/
+
+# 2. Yedekler, Arşiv & Ağır Medya/Vendor Klasörleri
+backups/
+_BACKUP_/
+_backup_*/
+assets_backup/
+archive/
+scratch/
+assets/previews/
+assets/features/
+assets/logo/
+assets/vendor/
+assets/admin-callouts/
+
+# 3. Ses & Video Dosyaları
+*.mp3
+*.m4a
+*.wav
+*.ogg
+*.aac
+*.flac
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.vob
+
+# 4. Görsel, Ham Kamera & Tasarım Dosyaları
+*.arw
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.gif
+*.bmp
+*.ico
+*.svg
+*.psd
+
+# 5. Doküman, Arşiv, Veritabanı, Harita & Derleme Çıktıları
+*.pdf
+*.docx
+*.xlsx
+*.xls
+*.pptx
+*.zip
+*.rar
+*.7z
+*.tar
+*.gz
+*.sqlite
+*.sqlite3
+*.db
+*.csv
+*.jsonl
+*.wasm
+*.map
+*.tsbuildinfo
+*.log
+
+# 6. Kritik Küçük Yapılandırma Dosyaları Hariç Tutulur
+!package.json
+!vercel.json
+!manifest.json
+!config.js

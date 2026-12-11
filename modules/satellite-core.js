@@ -1201,7 +1201,8 @@
                     parcelData: (data.parcelData !== undefined) ? data.parcelData : (this.parcelData || null),
                     measureData: (data.measureData !== undefined) ? data.measureData : (this.getMeasureDataToSave ? this.getMeasureDataToSave() : null)
                 };
-                localStorage.setItem('emlak_sat_last_location', JSON.stringify(toSave));
+                const locKey = typeof window.getScopedStorageKey === 'function' ? window.getScopedStorageKey('emlak_sat_last_location') : 'emlak_sat_last_location';
+                localStorage.setItem(locKey, JSON.stringify(toSave));
             } catch(e) {
                 console.warn('Konum hafızaya kaydedilemedi:', e);
             }
@@ -1212,7 +1213,8 @@
          */
         getLastLocation: function() {
             try {
-                const raw = localStorage.getItem('emlak_sat_last_location');
+                const locKey = typeof window.getScopedStorageKey === 'function' ? window.getScopedStorageKey('emlak_sat_last_location') : 'emlak_sat_last_location';
+                const raw = localStorage.getItem(locKey);
                 if (!raw) return null;
                 const parsed = JSON.parse(raw);
                 if (parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
@@ -4658,7 +4660,8 @@
             }
             // 2. localStorage GOOGLE_MAPS_3D_KEY
             try {
-                const k = localStorage.getItem('GOOGLE_MAPS_3D_KEY');
+                const k3d = typeof window.getScopedStorageKey === 'function' ? window.getScopedStorageKey('GOOGLE_MAPS_3D_KEY') : 'GOOGLE_MAPS_3D_KEY';
+                const k = localStorage.getItem(k3d);
                 if (k && typeof k === 'string' && k.trim()) return k.trim();
             } catch(e) {}
             // 3. Kullanıcının bağlı Gemini / Google API Anahtarı (window.getGeminiApiKey())
@@ -4668,7 +4671,8 @@
             }
             // 4. localStorage emlakstudiom_gemini_api_key
             try {
-                const k = localStorage.getItem('emlakstudiom_gemini_api_key');
+                const kgem = typeof window.getScopedStorageKey === 'function' ? window.getScopedStorageKey('emlakstudiom_gemini_api_key') : 'emlakstudiom_gemini_api_key';
+                const k = localStorage.getItem(kgem);
                 if (k && typeof k === 'string' && k.trim()) return k.trim();
             } catch(e) {}
             // 5. this.google3DKey veya varsayılan hesap anahtarı

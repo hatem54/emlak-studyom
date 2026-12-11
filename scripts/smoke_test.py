@@ -164,16 +164,19 @@ def phase2_and_3_browser_checks(base_url, results):
             const loader = document.getElementById('initialAppLoader');
             const loaderHidden = !loader || loader.style.display === 'none' || getComputedStyle(loader).opacity === '0' || loader.classList.contains('hidden');
             const missing = [];
-            for (const fn of ['switchTab', 'addCustomTextBox', 'undoGlobal', 'requestAutoSave', 'load3DEngineImmediately', 'openSatelliteMapModal', 'closeSatelliteMapModal', 'saveImage', 'exportMultiFormat']) {
+            for (const fn of ['switchTab', 'addCustomTextBox', 'undoGlobal', 'requestAutoSave', 'load3DEngineImmediately', 'openSatelliteMapModal', 'closeSatelliteMapModal', 'saveImage', 'exportMultiFormat', 'getScopedStorageKey', 'toggleArrowPicker', 'toggleMobileMenu']) {
                 if (typeof window[fn] !== 'function') missing.push(fn);
             }
-            for (const obj of ['AppBus', 'OmniSearch', 'SatelliteMapModule', 'SecurityGuard', 'PhotoStagingArchive']) {
+            for (const obj of ['AppBus', 'OmniSearch', 'SatelliteMapModule', 'SecurityGuard', 'PhotoStagingArchive', 'OnboardingTour', 'ARROW_STYLES']) {
                 if (!window[obj]) missing.push(obj);
             }
-            return { loaderHidden, missing };
+            const scopedOk = window.getScopedStorageKey('test_key').startsWith('es:');
+            const arrowsLen = Array.isArray(window.ARROW_STYLES) ? window.ARROW_STYLES.length : 0;
+            return { loaderHidden, missing, scopedOk, arrowsLen };
         }""")
         assert core_check["missing"] == [], f"Eksik cekirdek moduller: {core_check['missing']}"
-        results.append(("Ana Studyo Acilisi", "0 JS/dosya hatasi, tum ana moduller yuklu"))
+        assert core_check["scopedOk"] and core_check["arrowsLen"] == 20, f"Izole depolama veya ok stilleri eksik: {core_check}"
+        results.append(("Ana Studyo Acilisi", "0 JS/dosya hatasi, tum ana moduller yuklu (20 ok + scoped storage)"))
 
         # AppBus olay kanali testi
         bus_ok = p_app.evaluate("""() => {
@@ -241,13 +244,13 @@ def phase2_and_3_browser_checks(base_url, results):
         # 3D Motoru on-demand yukleme kontrolu + 3D Ikon Secici modulu
         three_ok = p_app.evaluate("""async () => {
             await window.load3DEngineImmediately();
-            if (!window.ThreeDEngine || !window.ICON_LIBRARY || !window.ThreeDIconPicker) return false;
+            if (!window.ThreeDEngine || !window.ICON_LIBRARY || !window.ThreeDIconPicker || !window.ThreeDContextMenu) return false;
             await window.ThreeDEngine.openIconPicker();
             const cards = document.querySelectorAll('#threeDIconCardsGrid .three-d-icon-card').length;
             window.ThreeDIconPicker.close();
             return cards > 0;
         }""")
-        assert three_ok, "ThreeDEngine veya ThreeDIconPicker yuklenemedi"
+        assert three_ok, "ThreeDEngine, ThreeDIconPicker veya ThreeDContextMenu yuklenemedi"
         results.append(("3D Motoru & Ikon Secici", "Talep uzerine hatasiz yuklendi ve ikon kartlari acildi"))
 
         # Ikonlar & Rozetler tembel veri kutuphaneleri kontrolu

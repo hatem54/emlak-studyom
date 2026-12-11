@@ -19,6 +19,41 @@ window.getGlobalScale = function() {
     return sf * ps;
 };
 
+/**
+ * Ortak bilgisayar (emlak ofisi) ortamında aktif kullanıcıya özel yerel depolama kimliğini döndürür.
+ * Supabase oturumu henüz çözülmeden de aktif token içinden UID'yi senkron okuyabilir.
+ */
+window.getActiveStorageUserId = function() {
+    if (window.CURRENT_USER && window.CURRENT_USER.id) {
+        return String(window.CURRENT_USER.id);
+    }
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+                const raw = localStorage.getItem(k);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    const uid = parsed && parsed.user && parsed.user.id;
+                    if (uid) return String(uid);
+                }
+            }
+        }
+        if (window.location && window.location.search && window.location.search.indexOf('mode=demo') !== -1) {
+            return 'demo';
+        }
+    } catch (e) {}
+    return 'guest';
+};
+
+/**
+ * Kullanıcıya özel izole edilmiş localStorage / IndexedDB anahtarı üretir.
+ */
+window.getScopedStorageKey = function(baseKey) {
+    const uid = typeof window.getActiveStorageUserId === 'function' ? window.getActiveStorageUserId() : 'guest';
+    return 'es:' + uid + ':' + baseKey;
+};
+
 if (typeof window.isMobileDevice !== 'function') {
     window.isMobileDevice = function() {
         return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || 

@@ -136,11 +136,11 @@ Kullanıcının her seferinde tek tek komut vermesine gerek kalmaksızın, siste
   3. **Bellek & Dinleyici Kapısı (Memory Gate):** Eklenen fare veya dokunma olaylarının `removeEventListener` ile temizlendiği doğrulanır.
   4. **Kullanıcıya Teslim:** Yapay zeka tarayıcı üzerinde canlı uygulama testlerine girişmez; sentaks kontrolü (`node -c`) hatasız tamamlandıktan sonra uygulama kontrolü ve görsel testler doğrudan kullanıcıya teslim edilir.
 
-### 4.4. Test & Doğrulama Sınırı: Uygulama & Arayüz Kontrolü Kullanıcıya Aittir (Kesin Kural)
+### 4.4. Test & Doğrulama Sınırı: Uygulama, Wi-Fi & Kota Kuralı (Kesin Kural)
 - **Yapay Zeka Sadece Sentaks ve Kural Denetimi Yapar:**
-  - Yapay zeka, kod değişikliklerinden sonra **yalnızca sentaks hatası olup olmadığını** (`node -c <dosya>`) ve arayüz/mimari kural kapılarını kontrol etmekle yükümlüdür.
-  - **Uygulama İçi Test Yasağı:** Yapay zeka, kullanıcı açıkça talep etmedikçe tarayıcıda veya uygulamada butonlara tıklama, öge ekleme, ekran sınırlarını ölçme veya manuel test senaryolarını kendiliğinden yürütmeyecektir ("kontrolleri ben yaparım, sen uygulama kontrolünü bana bırak").
-  - **Uygulama Kontrolü Kullanıcıya Bırakılır:** Kod yazılıp sentaks onayı (`node -c`) alındıktan sonra işlem tamamlanacak; uygulamanın canlı arayüz, görsel ve fonksiyonel testi daima kullanıcıya bırakılacaktır.
+  - Yapay zeka, kod değişikliklerinden sonra **yalnızca sentaks hatası olup olmadığını** (`node -c <dosya>`), arayüz kural kapısını (`verify_ui.js`) ve gerektiğinde yerel duman testini (`python scripts/smoke_test.py`) kontrol etmekle yükümlüdür.
+  - **Evde Wi-Fi & Açık Talep Kuralı (Tarayıcı Testi):** `browser` alt ajanı ile yapılan fiziksel/görsel tarayıcı testleri yüksek veri ve kota tükettiği için **yalnızca kullanıcı evde Wi-Fi ağına bağlı olduğunu ve tarayıcı testi istediğini açıkça belirttiğinde** çalıştırılacaktır. Mobil/sınırlı internet bağlantısında veya açık talep olmadan tarayıcı alt ajanı kesinlikle başlatılmayacaktır.
+  - **Uygulama Kontrolü Kullanıcıya Bırakılır:** Normal akışta kod yazılıp sentaks/duman onayı alındıktan sonra uygulamanın canlı görsel ve fonksiyonel testi kullanıcıya bırakılacaktır.
 
 ---
 
@@ -181,12 +181,13 @@ Yeni sohbet açıldığında geçmiş konuşma mesajları taşınmaz; aşağıda
 - **Güvenlik Kalkanı, Barındırma & SRI:** Canlı site **Vercel** üzerinde yayınlanır (`vercel.json` güvenlik başlıkları ve teknik dosya yönlendirmelerini yönetir; `_headers`/`_redirects` ise Cloudflare/Netlify uyumluluğu için tutulur). `modules/security-guard.js` (`DOMPurify`, XXE, piksel bombası koruması), `supabase_schema.sql`. Tüm CDN kütüphanelerinde `integrity` (SRI) mevcuttur (`pixi-filters.min.js` yerel `assets/vendor/` altındadır); CDN sürümü güncellenirse SHA-384 hash yenilenmelidir.
 
 ### 7.3. Kritik Dosya & Şablon Haritası
-- **Sayfalar & Çekirdek:** `app.html` (ana stüdyo), `index.html` (vitrin/giriş), `admin.html` (yönetim & `error_logs`), `main.js`, `styles.css`, `sw.js`, `js/mode-manager.js`, `js/presence.js`, `modules/app-bus.js` (ortak olay kanalı `AppBus`), `modules/data-libraries-loader.js` (F4.4 rölanti/talep anında SVG/ikon veri yükleyici).
+- **Sayfalar & Çekirdek:** `app.html` (ana stüdyo), `index.html` (vitrin/giriş), `admin.html` (yönetim & `error_logs`), `main.js`, `styles.css`, `sw.js` (`v537`), `core/utils.js` (`getScopedStorageKey` ortak PC kullanıcı veri ayrımı), `js/mode-manager.js`, `js/presence.js`, `modules/app-bus.js` (ortak olay kanalı `AppBus`), `modules/data-libraries-loader.js` (F4.4 rölanti/talep anında SVG/ikon veri yükleyici), `scripts/smoke_test.py` (14 aşamalı otomatik duman testi).
+- **Son Ayrıştırılan Modüller (10-11 Aralık 2026):** `ui/hsl-controls.js`, `ui/onboarding-tour.js`, `ui/mobile-shell.js`, `css/ai-assistant-modal.css`, `modules/draw-arrows.js`, `modules/three-d-icon-picker.js`, `modules/three-d-context-menu.js`.
 - **Şablon Sistemi:** `js/templateManager.js`, `modules/templates-core.js`, `modules/template-builder.js`, `modules/template-responsive-engine.js`, `tpl_kolaj/kolaj.js` (`.kolaj-foto` slotları) ve diğer `tpl_*/*.js` paketleri (`.photo-panel` slotları).
-- **Bilerek Eager Bırakılanlar:** `docs/ACILIS_PERFORMANS_YOL_HARITASI.md` (Bölüm 3.1) gereği `lucide`, `DOMPurify`, `SweetAlert2`, `Supabase`, `ThreeDEngine`, `TemplateBuilder`, `PhotoStaging` senkron/eager kalır; `heic2any` ise `core/utils.js` üzerinden idle/on-demand yüklenir.
+- **Bilerek Eager Bırakılanlar & Kullanıcı Tercihi:** `docs/ACILIS_PERFORMANS_YOL_HARITASI.md` (Bölüm 3.1) gereği `lucide`, `DOMPurify`, `SweetAlert2`, `Supabase`, `ThreeDEngine`, `TemplateBuilder`, `PhotoStaging` senkron/eager kalır; `heic2any` `core/utils.js` üzerinden idle/on-demand yüklenir. **Kullanıcı `minify` (F5.1) istememektedir; kod sıkıştırma/paketleme yapılmayacaktır.** Sıradaki planlı adımlar için [docs/ACILIS_PERFORMANS_YOL_HARITASI.md](file:///c:/Users/Hatemi/Desktop/emlak%20d%C3%BCzenlemeleri%20i%C3%A7in%20uygulama/emlak-studiom%20v7-0/docs/ACILIS_PERFORMANS_YOL_HARITASI.md) "KALDIĞIMIZ YER" bölümüne bakılır.
 
 ### 7.4. MCP ve Araç Kullanım Standardı
-- **`codebase-memory` MCP:** Repo indekslidir. Büyük dosyalarda (`app.html`, `styles.css`, `main.js`, `three-d-engine.js`) tüm dosyayı okumak yerine önce `search_graph`, `trace_path`, `get_code_snippet` veya `search_code` kullan.
+- **`codebase-memory` MCP & `.antigravityignore`:** Repo indekslidir ve [`.antigravityignore`](file:///c:/Users/Hatemi/Desktop/emlak%20d%C3%BCzenlemeleri%20i%C3%A7in%20uygulama/emlak-studiom%20v7-0/.antigravityignore) üzerinden ağır medya/yedek/`node_modules` klasörleri hariç tutulmuştur. Büyük dosyalarda (`app.html`, `styles.css`, `main.js`, `three-d-engine.js`) tüm dosyayı okumak yerine önce `search_graph`, `trace_path`, `get_code_snippet` veya `search_code` kullan.
 - **`context7` MCP:** Three.js, PixiJS, Leaflet ve Supabase güncel API dokümantasyonu için kullan.
 - **`supabase_mcp` & `cloudflare_cloudflare` MCP:** Veritabanı/RLS/Auth kontrolleri için Supabase, Worker/Pages/DNS kontrolleri için Cloudflare MCP'lerini kullan.
 - **Dosya Silme Kuralı:** Kullanıcı açık onay vermeden hiçbir dosya/klasör silinmez.

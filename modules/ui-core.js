@@ -99,6 +99,9 @@ function switchTab(name){
                 window.syncNeonTextUI(curEl);
             }
         } else if (name === 'icons') {
+            if (typeof window.ensureIconLibraryLoaded === 'function') {
+                window.ensureIconLibraryLoaded();
+            }
             if (typeof buildIconCategoriesUI === 'function') {
                 const iconCatList = document.getElementById('iconCategoryList');
                 if (!iconCatList || !iconCatList.children || iconCatList.children.length === 0 || !window.ICON_CATEGORIES) {
@@ -196,6 +199,9 @@ function switchTab(name){
         window.PhotoStagingArchive.closeCanvasCompare();
     }
     if(name==='callout') {
+        if (typeof window.ensureCalloutLibrariesLoaded === 'function') {
+            window.ensureCalloutLibrariesLoaded();
+        }
         if(typeof renderCalloutPanel==='function') renderCalloutPanel();
         if(typeof renderNeonCallouts==='function') {
             const pool = document.getElementById('neonCalloutPool');
@@ -218,6 +224,9 @@ function switchTab(name){
         window.healSvgElementIds();
     }
 
+    if (window.AppBus) {
+        window.AppBus.emit('tab:changed', { tab: name });
+    }
     if(document.getElementById('kolaj-wrapper')){
         const photoLayer = document.getElementById('photo-layer');
         const canvaRenderLayer = document.getElementById('canva-render-layer');

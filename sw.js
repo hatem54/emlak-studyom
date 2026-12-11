@@ -1,6 +1,7 @@
-﻿const CACHE_NAME = 'emlak-studiom-v533-20261210-security-hardening';
+﻿const CACHE_NAME = 'emlak-studiom-v536-20261210-three-d-icon-picker';
 const CORE_ASSETS = [
   './core/utils.js',
+  './modules/app-bus.js',
   './app.html',
   './modules/format-layout-adapter.js',
   './modules/frame-photo-filters.js',
@@ -12,6 +13,7 @@ const CORE_ASSETS = [
   './css/callouts.css',
   './css/custom-badges.css',
   './modules/custom-badges.js',
+  './modules/data-libraries-loader.js',
   './css/satellite-map.css',
   './css/three-d.css',
   './css/neon-text.css',
@@ -50,6 +52,7 @@ const CORE_ASSETS = [
   './css/photo-staging.css',
   './modules/three-d-badge-solid.js',
   './modules/three-d-engine.js',
+  './modules/three-d-icon-picker.js',
   './modules/three-d-model-colors.js',
   './modules/canvas-wheel-scaler.js',
   './modules/canvas-zoom.js',

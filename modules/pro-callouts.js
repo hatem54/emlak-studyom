@@ -59,7 +59,10 @@
 
             const lib = window.PRO_CALLOUT_LIBRARY;
             if (!lib || typeof lib !== 'object') {
-                acc.innerHTML = '<div style="padding:12px; font-size:11.5px; color:#64748b;">Rozet paketi yüklenemedi.</div>';
+                acc.innerHTML = '<div style="padding:12px; font-size:11.5px; color:#64748b;">Rozet paketi hazırlanıyor...</div>';
+                if (typeof window.ensureCalloutLibrariesLoaded === 'function') {
+                    window.ensureCalloutLibrariesLoaded();
+                }
                 return;
             }
 

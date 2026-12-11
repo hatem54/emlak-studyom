@@ -8,11 +8,11 @@
 
 | Alan | Değer |
 |---|---|
-| Son güncelleme | 2026-11-12 08:08 – iPhone heic2any Idle/On-Demand Geçişi & Mobil Uydu Toast'ı Tamamlandı |
-| Aktif görev | — (Sistem kararlı ve optimize) |
+| Son güncelleme | 2026-12-10 16:50 – 3D İkon Seçici Modülü Ayrıştırıldı (`modules/three-d-icon-picker.js`) |
+| Aktif görev | — (Sistem kararlı ve smoke testle doğrulandı) |
 | Yarım kalan görev | Yok |
-| Son ölçüm | Eager CDN JS: -1.3 MB (heic2any idle/on-demand'e alındı) \| Mobil uydu toast aktif \| sw.js v306 |
-| Notlar | 1.3 MB boyutundaki heic2any kütüphanesi <head> bloklayıcı listeden çıkarıldı, core/utils.js üzerinden sayfa açıldıktan sonra rölantide veya ilk HEIC görseli seçildiğinde dinamik yüklenecek şekilde optimize edildi. Açılış ilk boyaması 1.3 MB hafifletildi. sw.js cache: emlak-studiom-v306-20261112-heic-idle-perf. |
+| Son ölçüm | Blocking yerel CSS: 924 KB -> ~334 KB \| Eager veri JS: -660,5 KB \| three-d-engine.js 165 satır hafifledi \| sw.js v536 |
+| Notlar | 24 ikincil CSS non-blocking, AppBus olay kanalı ve 3D İkon Seçici ayrıştırması tamamlandı. Geri alma adımları Bölüm 10'da kayıtlıdır. |
 
 ### Durum İşaretleri
 - `[ ]` başlanmadı
@@ -283,8 +283,20 @@ Select-String -Path app.html -Pattern '<script[^>]*src=|<link[^>]*stylesheet' | 
 - **Ön inceleme:** `state.js` (12), `layers.js` (9), `core/drag.js` (5), `dock-manager.js` (3), `ui-core.js` (2) ve app.html'deki 93 kullanımın guard'lı olup olmadığını kontrol et. Guard'sız kullanım (ör. `TemplateBuilder.x()` doğrudan) varsa önce guard ekle. Autosave şablon durumunu geri yüklüyorsa F4.2'deki gibi `await` ekle. "Şablon Oluştur" sekme butonunu `LazyLoader.load('template-builder')` ile sar.
 - **Risk:** 🔴 Yüksek. Ön inceleme sonucunu "Notlar"a yaz; guard'sız kullanım çoksa bu görevi `[!]` yapıp kullanıcıya danış.
 
-### [ ] F4.4: Ağır veri kütüphaneleri (idle)
-- `modules/callouts-library-extra.js` (223 KB), `modules/icon-library.js` (191 KB), `modules/photo-staging.js` (95 KB, sıkı bağlı) için aynı ön inceleme. Açılışta kullanılmıyor ve guard'lıysa idle listesine ekle.
+### [x] F4.4: Ağır veri kütüphaneleri (idle / on-demand — 10 Aralık 2026)
+- **Ayrılan saf veri dosyaları (toplam 660,5 KB):** `modules/icon-library.js` (196,3 KB), `modules/callouts-library-extra.js` (222,4 KB), `modules/pro-callouts-bestseller.js` (169,7 KB), `modules/pro-callouts-tek.js` (72,1 KB).
+- **Bilerek bırakılanlar:** `modules/callout_v2.js` (`addSVGCalloutToCanvas`, `addParcelBadgeToCanvas`, `addMeasureRibbonToCanvas` içerdiği için) ve `modules/callouts-library-core.js` (`dock-manager.js` & `smart-suggestions.js` için) açılışta senkron tutuldu.
+- **Mekanizma (`modules/data-libraries-loader.js`):**
+  - `window.ensureIconLibraryLoaded()` ve `window.ensureCalloutLibrariesLoaded()` ile tekil Promise önbellekli yükleme.
+  - `window.load` sonrası `requestIdleCallback` ile arka planda ön yükleme + `switchTab('icons')`, `switchTab('callout')`, `ProCallouts.renderAccordion()` ve `load3DEngineImmediately()` girişlerinde anında güvence.
+- **Geri Alma (Rollback — 10 saniyede eski hâle dönüş):**
+  1. `app.html` içinde `<script src="modules/data-libraries-loader.js?v=20261210-1" defer></script>` satırını kaldırın.
+  2. `app.html` içine `modules/callouts-library-core.js` altına şu 3 etiketi geri ekleyin:
+     - `<script src="modules/callouts-library-extra.js"></script>`
+     - `<script src="modules/pro-callouts-bestseller.js?v=20261126-3"></script>`
+     - `<script src="modules/pro-callouts-tek.js?v=20261126-3"></script>`
+  3. `app.html` içine `ui/fonts.js` altına `<script src="modules/icon-library.js?v=20261126-1"></script>` etiketini geri ekleyin.
+  4. `sw.js` `CACHE_NAME` sürümünü bir artırın (`v535`). (`ui-core.js`, `pro-callouts.js` ve `load3DEngineImmediately` içindeki `typeof window.ensure... === 'function'` guard'ları zararsızdır, kaldırmasanız bile çalışır.)
 
 **Faz 4 bitince:** Ölçüm + `CACHE_NAME` artır. Beklenen: eager JS ~3 MB altına.
 
@@ -324,3 +336,6 @@ Select-String -Path app.html -Pattern '<script[^>]*src=|<link[^>]*stylesheet' | 
 | 2026-10-03 12:25 | Faz 2 | ✅ | `app.html`, `sw.js` | Modül stilleri media=print onload ile non-blocking yapıldı (771 KB -> 233 KB), sw cache v115 |
 | 2026-10-03 12:35 | Faz 3 | ✅ | `core/lazy-loader.js`, `modules/satellite-map.js`, `main.js`, `modules/empty-state.js`, `modules/carousel-manager.js`, `modules/photo-staging.js`, `modules/satellite-cadastre.js`, `js/modules/qrManager.js`, `app.html`, `sw.js` | LazyLoader ile 7 paket on-demand bağlandı, 6 CDN kütüphanesi açılıştan kaldırıldı, eager JS 967 KB düştü, sw cache v116 |
 | 2026-10-21 16:05 | Yenileme & Açılış İyileştirmesi | ✅ | `app.html`, `index.html`, `main.js`, `modules/ui-core.js`, `js/autoSave.js`, `sw.js`, `docs/ACILIS_PERFORMANS_YOL_HARITASI.md` | initialAppLoader yapay 500ms gecikmesi kaldırıldı (requestAnimationFrame + 200ms fadeout), CDN sürümleri sabitlendi (SweetAlert2 v11.26.25, Supabase v2.117.2), İkon ve Neon UI inşası requestIdleCallback'e ve sekme geçişine bağlandı, AutoSave beforeunload+pagehide çifte Base64 kaydı debounced tekilleştirildi, sw cache v226 |
+| 2026-12-10 16:40 | F4.4 Veri Kütüphaneleri | ✅ | `modules/data-libraries-loader.js`, `app.html`, `modules/ui-core.js`, `modules/pro-callouts.js`, `sw.js`, `scripts/smoke_test.py`, `docs/ACILIS_PERFORMANS_YOL_HARITASI.md` | 4 saf SVG/ikon veri dosyası (660,5 KB) rölanti+talep anına taşındı; smoke test 13/13 doğrulandı; sw cache v534 |
+| 2026-12-10 16:45 | Non-Blocking CSS & AppBus | ✅ | `app.html`, `modules/app-bus.js`, `modules/data-libraries-loader.js`, `modules/ui-core.js`, `sw.js`, `AGENTS.md`, `scripts/smoke_test.py` | 24 ikincil CSS + leaflet.css `media="print" onload="this.media='all'"` yapıldı (blocking CSS 924 KB -> ~334 KB); `AppBus` olay kanalı eklendi; geri alma için `app.html` satır 85-115'ten `media="print" onload="this.media='all'"` kaldırılır; sw cache v535 |
+| 2026-12-10 16:50 | C: 3D İkon Seçici Ayıklama | ✅ | `modules/three-d-icon-picker.js`, `modules/three-d-engine.js`, `app.html`, `sw.js`, `scripts/smoke_test.py` | `ThreeDIconPicker` alt modülü `three-d-engine.js`'den çıkarıldı (`openIconPicker` köprüsü korundu); geri alma için önceki `openIconPicker` bloğu geri konulup `app.html` yüklemesi çıkarılır; sw cache v536 |

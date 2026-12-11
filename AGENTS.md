@@ -181,7 +181,7 @@ Yeni sohbet açıldığında geçmiş konuşma mesajları taşınmaz; aşağıda
 - **Güvenlik Kalkanı, Barındırma & SRI:** Canlı site **Vercel** üzerinde yayınlanır (`vercel.json` güvenlik başlıkları ve teknik dosya yönlendirmelerini yönetir; `_headers`/`_redirects` ise Cloudflare/Netlify uyumluluğu için tutulur). `modules/security-guard.js` (`DOMPurify`, XXE, piksel bombası koruması), `supabase_schema.sql`. Tüm CDN kütüphanelerinde `integrity` (SRI) mevcuttur (`pixi-filters.min.js` yerel `assets/vendor/` altındadır); CDN sürümü güncellenirse SHA-384 hash yenilenmelidir.
 
 ### 7.3. Kritik Dosya & Şablon Haritası
-- **Sayfalar & Çekirdek:** `app.html` (ana stüdyo), `index.html` (vitrin/giriş), `admin.html` (yönetim & `error_logs`), `main.js`, `styles.css`, `sw.js`, `js/mode-manager.js`, `js/presence.js`.
+- **Sayfalar & Çekirdek:** `app.html` (ana stüdyo), `index.html` (vitrin/giriş), `admin.html` (yönetim & `error_logs`), `main.js`, `styles.css`, `sw.js`, `js/mode-manager.js`, `js/presence.js`, `modules/app-bus.js` (ortak olay kanalı `AppBus`), `modules/data-libraries-loader.js` (F4.4 rölanti/talep anında SVG/ikon veri yükleyici).
 - **Şablon Sistemi:** `js/templateManager.js`, `modules/templates-core.js`, `modules/template-builder.js`, `modules/template-responsive-engine.js`, `tpl_kolaj/kolaj.js` (`.kolaj-foto` slotları) ve diğer `tpl_*/*.js` paketleri (`.photo-panel` slotları).
 - **Bilerek Eager Bırakılanlar:** `docs/ACILIS_PERFORMANS_YOL_HARITASI.md` (Bölüm 3.1) gereği `lucide`, `DOMPurify`, `SweetAlert2`, `Supabase`, `ThreeDEngine`, `TemplateBuilder`, `PhotoStaging` senkron/eager kalır; `heic2any` ise `core/utils.js` üzerinden idle/on-demand yüklenir.
 

@@ -814,8 +814,21 @@ window.recordHistoryImmediate = function(desc = '') {
     window.recordHistory(desc, true);
 };
 
-// Evrensel Geri Al (Global Undo)
+// Evrensel Geri Al (Global Undo) - Alt araçlar (Ön Plan Maskesi, Çokgen, Klonlama, Fotoğraf Maskesi) dahil
 window.undoGlobal = async function() {
+    if (window.ForegroundMask && typeof window.ForegroundMask.handleUndoRequest === 'function' && window.ForegroundMask.handleUndoRequest()) {
+        return;
+    }
+    if (typeof window.isPolygonDrawingActive === 'function' && window.isPolygonDrawingActive() && typeof window.undoPolygonPoint === 'function') {
+        window.undoPolygonPoint();
+        return;
+    }
+    if (window.CloneStamp && typeof window.CloneStamp.undoPending === 'function' && window.CloneStamp.undoPending()) {
+        return;
+    }
+    if (window.PhotoMasksManager && typeof window.PhotoMasksManager.handleUndoRequest === 'function' && window.PhotoMasksManager.handleUndoRequest()) {
+        return;
+    }
     if (historyRecordTimeout) {
         clearTimeout(historyRecordTimeout);
         historyRecordTimeout = null;
@@ -837,6 +850,12 @@ window.undoGlobal = async function() {
 
 // Evrensel İleri Al (Global Redo)
 window.redoGlobal = async function() {
+    if (window.ForegroundMask && typeof window.ForegroundMask.handleRedoRequest === 'function' && window.ForegroundMask.handleRedoRequest()) {
+        return;
+    }
+    if (window.PhotoMasksManager && typeof window.PhotoMasksManager.handleRedoRequest === 'function' && window.PhotoMasksManager.handleRedoRequest()) {
+        return;
+    }
     if (historyRecordTimeout) {
         clearTimeout(historyRecordTimeout);
         historyRecordTimeout = null;

@@ -1697,6 +1697,21 @@
             }
 
             this.svgEl.innerHTML = html;
+        },
+
+        undoPending: function() {
+            if (!this.isActive) return false;
+            if (this.mode === 'area_brush' && Array.isArray(this.brushStrokes) && this.brushStrokes.length > 0) {
+                this.brushStrokes.pop();
+                this.renderSvg();
+                return true;
+            }
+            if (this.mode === 'polygon' && !this.isAreaClosed && Array.isArray(this.areaPoints) && this.areaPoints.length > 0) {
+                this.areaPoints.pop();
+                this.renderSvg();
+                return true;
+            }
+            return false;
         }
     };
 

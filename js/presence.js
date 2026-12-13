@@ -17,6 +17,7 @@
             let pageName = 'index';
             if (path.includes('app.html')) pageName = 'app';
             else if (path.includes('admin.html')) pageName = 'admin';
+            else if (path.includes('rehber-')) pageName = 'guide';
 
             const isMobile = window.innerWidth <= 768;
             // 🛡️ KVKK: Presence durumu kanaldaki TÜM istemcilere yayınlanır.
@@ -61,6 +62,7 @@
         let desktop = 0;
         let app = 0;
         let index = 0;
+        let guide = 0;
         let admin = 0;
         let activeList = [];
 
@@ -72,6 +74,7 @@
                     if (p.device === 'mobile') mobile++; else desktop++;
                     if (p.page === 'app') app++;
                     else if (p.page === 'admin') admin++;
+                    else if (p.page === 'guide') guide++;
                     else index++;
 
                     activeList.push(p);
@@ -85,6 +88,7 @@
             desktop,
             app,
             index,
+            guide,
             admin,
             activeList
         };

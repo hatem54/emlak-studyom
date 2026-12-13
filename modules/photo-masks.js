@@ -1443,10 +1443,11 @@
         /**
          * Kement (Lasso) veya Çokgen (Polygon) kapalı alanını maskeye boyar veya siler
          */
-        fillPolygonMask(points, mode, feather) {
+        fillPolygonMask(points, mode, feather, pushUndo = true) {
             const mask = this.getSelectedMask();
             if (!mask || !points || points.length < 3) return;
             this.ensureMaskCanvases(mask);
+            if (pushUndo) this.pushRasterUndoSnapshot(mask);
 
             const raw = mask.rawMaskCanvas;
             const ctx = raw.getContext('2d');
@@ -2378,6 +2379,7 @@
                 const subTool = (selMask && selMask.brushSubTool) ? selMask.brushSubTool : (this.brushSubTool || 'brush');
 
                 if (subTool === 'smart_object') {
+                    this.pushRasterUndoSnapshot(selMask);
                     this.isDrawingSmartBox = true;
                     this.smartBoxStart = { x: pos.x, y: pos.y };
                     this.smartBoxCurrent = { x: pos.x, y: pos.y };
@@ -2385,6 +2387,7 @@
                     this.renderSvg();
                     return;
                 } else if (subTool === 'smart_brush' && window.PhotoMaskSmartTools) {
+                    this.pushRasterUndoSnapshot(selMask);
                     this.isPaintingSmartBrush = true;
                     this._smartPalette = [];
                     this.lastBrushPt = { x: pos.x, y: pos.y };
@@ -2399,12 +2402,14 @@
                     this.renderSvg();
                     return;
                 } else if (subTool === 'edge_push' && window.PhotoMaskSmartTools) {
+                    this.pushRasterUndoSnapshot(selMask);
                     this.isPushingEdge = true;
                     this.lastBrushPt = { x: pos.x, y: pos.y };
                     this.lastHoverPos = { x: pos.x, y: pos.y };
                     this.renderSvg();
                     return;
                 } else if (subTool === 'brush') {
+                    this.pushRasterUndoSnapshot(selMask);
                     this.isPaintingBrush = true;
                     this.lastBrushPt = { x: pos.x, y: pos.y };
                     this.lastHoverPos = { x: pos.x, y: pos.y };
@@ -2413,6 +2418,7 @@
                     this.renderSvg();
                     return;
                 } else if (subTool === 'lasso') {
+                    this.pushRasterUndoSnapshot(selMask);
                     this.isDrawingLasso = true;
                     this.lassoPoints = [{ x: pos.x, y: pos.y }];
                     this.lastHoverPos = { x: pos.x, y: pos.y };
@@ -2751,7 +2757,7 @@
             if (this.isDrawingLasso) {
                 this.isDrawingLasso = false;
                 if (this.lassoPoints.length >= 3) {
-                    this.fillPolygonMask(this.lassoPoints);
+                    this.fillPolygonMask(this.lassoPoints, undefined, undefined, false);
                 }
                 this.lassoPoints = [];
                 this.renderSvg();
@@ -3200,6 +3206,77 @@
             this.renderLayersList();
             this.renderSvg();
             this.notifyChange();
+        }
+
+        _cloneRasterCanvas(src) {
+            if (!src || !src.width || !src.height) return null;
+            const c = document.createElement('canvas');
+            c.width = src.width;
+            c.height = src.height;
+            c.getContext('2d').drawImage(src, 0, 0);
+            return c;
+        }
+
+        pushRasterUndoSnapshot(mask) {
+            if (!mask || !mask.rawMaskCanvas) return;
+            if (!Array.isArray(mask._rasterUndoStack)) mask._rasterUndoStack = [];
+            mask._rasterUndoStack.push({
+                raw: this._cloneRasterCanvas(mask.rawMaskCanvas),
+                ai: mask.aiMaskCanvas && mask.aiMaskCanvas !== mask.rawMaskCanvas ? this._cloneRasterCanvas(mask.aiMaskCanvas) : null
+            });
+            if (mask._rasterUndoStack.length > 15) mask._rasterUndoStack.shift();
+            mask._rasterRedoStack = [];
+        }
+
+        _restoreRasterSnapshot(mask, snap) {
+            if (!mask || !snap || !snap.raw || !mask.rawMaskCanvas) return false;
+            const rCtx = mask.rawMaskCanvas.getContext('2d');
+            rCtx.clearRect(0, 0, mask.rawMaskCanvas.width, mask.rawMaskCanvas.height);
+            rCtx.drawImage(snap.raw, 0, 0, mask.rawMaskCanvas.width, mask.rawMaskCanvas.height);
+            if (mask.aiMaskCanvas && mask.aiMaskCanvas !== mask.rawMaskCanvas) {
+                const aCtx = mask.aiMaskCanvas.getContext('2d');
+                aCtx.clearRect(0, 0, mask.aiMaskCanvas.width, mask.aiMaskCanvas.height);
+                aCtx.drawImage(snap.ai || snap.raw, 0, 0, mask.aiMaskCanvas.width, mask.aiMaskCanvas.height);
+            }
+            mask._pixelRev = (mask._pixelRev || 0) + 1;
+            this.notifyChange();
+            this.renderSvg();
+            return true;
+        }
+
+        handleUndoRequest() {
+            const selMask = this.getSelectedMask();
+            if (!this.isGuidesVisible || !selMask || !this.isMaskRasterEditable(selMask)) return false;
+            if (Array.isArray(this.polygonPoints) && this.polygonPoints.length > 0) {
+                this.polygonPoints.pop();
+                this.renderSvg();
+                return true;
+            }
+            if (Array.isArray(selMask._rasterUndoStack) && selMask._rasterUndoStack.length > 0) {
+                if (!Array.isArray(selMask._rasterRedoStack)) selMask._rasterRedoStack = [];
+                selMask._rasterRedoStack.push({
+                    raw: this._cloneRasterCanvas(selMask.rawMaskCanvas),
+                    ai: selMask.aiMaskCanvas && selMask.aiMaskCanvas !== selMask.rawMaskCanvas ? this._cloneRasterCanvas(selMask.aiMaskCanvas) : null
+                });
+                if (selMask._rasterRedoStack.length > 15) selMask._rasterRedoStack.shift();
+                return this._restoreRasterSnapshot(selMask, selMask._rasterUndoStack.pop());
+            }
+            return false;
+        }
+
+        handleRedoRequest() {
+            const selMask = this.getSelectedMask();
+            if (!this.isGuidesVisible || !selMask || !this.isMaskRasterEditable(selMask)) return false;
+            if (Array.isArray(selMask._rasterRedoStack) && selMask._rasterRedoStack.length > 0) {
+                if (!Array.isArray(selMask._rasterUndoStack)) selMask._rasterUndoStack = [];
+                selMask._rasterUndoStack.push({
+                    raw: this._cloneRasterCanvas(selMask.rawMaskCanvas),
+                    ai: selMask.aiMaskCanvas && selMask.aiMaskCanvas !== selMask.rawMaskCanvas ? this._cloneRasterCanvas(selMask.aiMaskCanvas) : null
+                });
+                if (selMask._rasterUndoStack.length > 15) selMask._rasterUndoStack.shift();
+                return this._restoreRasterSnapshot(selMask, selMask._rasterRedoStack.pop());
+            }
+            return false;
         }
     }
 

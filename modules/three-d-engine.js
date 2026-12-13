@@ -52,6 +52,7 @@
         lightIntensity: 1.2,
         frontFillIntensity: 0.45, // Ön yüz dolgu ışığı (arka güneş/ters ışıkta yazıyı aydınlatır, gölge atmaz)
         shadowOpacity: 0.20,   // Zemin gölgesi koyuluğu (Varsayılan %20 - açık, zarif ve şık)
+        _shadowCustomized: false, // Kullanıcı gölgeyi elle açıp/kapattıysa akıllı güneş otomatik üzerine yazmasın
         shadowSoftness: 2.5,   // Gölge yumuşaklığı (Doğal yumuşak geçiş blur radius)
         shadowLength: 1.0,     // Gölge boyu ölçeği (0.3x kısa - 2.5x uzun akşam gölgesi)
         shadowSurfaceMode: 'auto', // 'auto' | 'floor' (Arazi/Zemin) | 'wall' (Dikey Duvar)
@@ -169,6 +170,7 @@
             scaleZ: overrides.scaleZ !== undefined ? overrides.scaleZ : 1.0,
             heightScale: overrides.heightScale !== undefined ? overrides.heightScale : 1.0,
             shadowOpacity: overrides.shadowOpacity !== undefined ? overrides.shadowOpacity : 0.20,
+        _shadowCustomized: !!(overrides._shadowCustomized),
             shadowSoftness: overrides.shadowSoftness !== undefined ? overrides.shadowSoftness : 2.5,
             posX: overrides.posX !== undefined ? overrides.posX : 0,
             posY: overrides.posY !== undefined ? overrides.posY : 0,
@@ -276,6 +278,7 @@
         state.scaleX = el.scaleX !== undefined ? el.scaleX : 1.0;
         state.heightScale = el.heightScale !== undefined ? el.heightScale : 1.0;
         state.shadowOpacity = el.shadowOpacity;
+        if (el._shadowCustomized) state._shadowCustomized = true;
         state.shadowSoftness = el.shadowSoftness;
         state.posX = el.posX;
         state.posY = el.posY;
@@ -488,6 +491,14 @@
             scene.add(globalShadowPlane);
         }
         return globalShadowPlane;
+    }
+
+    function syncLightAngleFromSunPos() {
+        const sx = parseFloat(state.sunPosX) || 0;
+        const sz = parseFloat(state.sunPosZ) || 0;
+        if (sx * sx + sz * sz > 25) {
+            state.lightAngle = ((Math.round(Math.atan2(sx, sz) * 180 / Math.PI) % 360) + 360) % 360;
+        }
     }
 
     function resolveEffectiveShadowSurface(refEl) {
@@ -3952,6 +3963,9 @@
             });
 
             if (onlySide) {
+                if (el.wrap3DShape && el.wrap3DShape !== 'none' && window.TextShapeWrap && typeof window.TextShapeWrap.applyLighting === 'function') {
+                    window.TextShapeWrap.applyLighting(el, { x: state.sunPosX, y: state.sunPosY, z: state.sunPosZ }, state.lightIntensity);
+                }
                 if (window.ThreeDTextures && typeof window.ThreeDTextures.syncUI === 'function') {
                     window.ThreeDTextures.syncUI();
                 }
@@ -8067,6 +8081,7 @@
                     state.sunPosY = Math.round(startSunY - dy * sunWorldScale);
                 }
 
+                syncLightAngleFromSunPos();
                 updateLighting();
                 updateGizmoPositions();
                 notifyExternalUpdates(false);
@@ -8096,7 +8111,11 @@
                 if (!isDraggingSun) return;
                 isDraggingSun = false;
                 hideGizmoHud();
+                syncLightAngleFromSunPos();
                 syncControlsUI();
+                if (window.TextShapeWrap && typeof window.TextShapeWrap.syncUI === 'function') {
+                    window.TextShapeWrap.syncUI(getActiveElement());
+                }
                 notifyExternalUpdates(true);
                 try { sunEl.releasePointerCapture(e.pointerId); } catch(ex){}
             };
@@ -13242,73 +13261,35 @@
             });
         }
 
+        const applySunPresetAndSync = (sx, sy, sz) => {
+            if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                window.ThreeDSmartSun.markManualOverride();
+            }
+            state.sunPosX = sx;
+            state.sunPosY = sy;
+            state.sunPosZ = sz;
+            syncLightAngleFromSunPos();
+            updateLighting();
+            syncControlsUI();
+            if (window.TextShapeWrap && typeof window.TextShapeWrap.syncUI === 'function') {
+                window.TextShapeWrap.syncUI(getActiveElement());
+            }
+            updateGizmoPositions();
+            notifyExternalUpdates();
+            requestRender();
+        };
+
         const presetRight = panel.querySelector('#threeDSunPresetRight');
-        if (presetRight) {
-            presetRight.addEventListener('click', () => {
-                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
-                    window.ThreeDSmartSun.markManualOverride();
-                }
-                state.sunPosX = 350;
-                state.sunPosY = 600;
-                state.sunPosZ = 450;
-                updateLighting();
-                syncControlsUI();
-                updateGizmoPositions();
-                notifyExternalUpdates();
-                requestRender();
-            });
-        }
+        if (presetRight) presetRight.addEventListener('click', () => applySunPresetAndSync(350, 600, 450));
 
         const presetLeft = panel.querySelector('#threeDSunPresetLeft');
-        if (presetLeft) {
-            presetLeft.addEventListener('click', () => {
-                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
-                    window.ThreeDSmartSun.markManualOverride();
-                }
-                state.sunPosX = -350;
-                state.sunPosY = 600;
-                state.sunPosZ = 450;
-                updateLighting();
-                syncControlsUI();
-                updateGizmoPositions();
-                notifyExternalUpdates();
-                requestRender();
-            });
-        }
+        if (presetLeft) presetLeft.addEventListener('click', () => applySunPresetAndSync(-350, 600, 450));
 
         const presetTop = panel.querySelector('#threeDSunPresetTop');
-        if (presetTop) {
-            presetTop.addEventListener('click', () => {
-                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
-                    window.ThreeDSmartSun.markManualOverride();
-                }
-                state.sunPosX = 0;
-                state.sunPosY = 750;
-                state.sunPosZ = 450;
-                updateLighting();
-                syncControlsUI();
-                updateGizmoPositions();
-                notifyExternalUpdates();
-                requestRender();
-            });
-        }
+        if (presetTop) presetTop.addEventListener('click', () => applySunPresetAndSync(0, 750, 450));
 
         const presetFront = panel.querySelector('#threeDSunPresetFront');
-        if (presetFront) {
-            presetFront.addEventListener('click', () => {
-                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
-                    window.ThreeDSmartSun.markManualOverride();
-                }
-                state.sunPosX = 0;
-                state.sunPosY = 450;
-                state.sunPosZ = 650;
-                updateLighting();
-                syncControlsUI();
-                updateGizmoPositions();
-                notifyExternalUpdates();
-                requestRender();
-            });
-        }
+        if (presetFront) presetFront.addEventListener('click', () => applySunPresetAndSync(0, 450, 650));
 
         const sunPosXInput = panel.querySelector('#threeDSunPosX');
         if (sunPosXInput) {
@@ -13317,9 +13298,13 @@
                     window.ThreeDSmartSun.markManualOverride();
                 }
                 state.sunPosX = parseInt(e.target.value) || 0;
+                syncLightAngleFromSunPos();
                 panel.querySelector('#threeDSunPosXVal').textContent = state.sunPosX + 'px';
                 updateLighting();
                 updateGizmoPositions();
+                if (window.TextShapeWrap && typeof window.TextShapeWrap.syncUI === 'function') {
+                    window.TextShapeWrap.syncUI(getActiveElement());
+                }
                 notifyExternalUpdates();
                 requestRender();
             });
@@ -13347,9 +13332,13 @@
                     window.ThreeDSmartSun.markManualOverride();
                 }
                 state.sunPosZ = parseInt(e.target.value) || 0;
+                syncLightAngleFromSunPos();
                 panel.querySelector('#threeDSunPosZVal').textContent = state.sunPosZ + 'px';
                 updateLighting();
                 updateGizmoPositions();
+                if (window.TextShapeWrap && typeof window.TextShapeWrap.syncUI === 'function') {
+                    window.TextShapeWrap.syncUI(getActiveElement());
+                }
                 notifyExternalUpdates();
                 requestRender();
             });
@@ -13368,9 +13357,15 @@
         const lightIntensityInput = panel.querySelector('#threeDLightIntensity');
         if (lightIntensityInput) {
             lightIntensityInput.addEventListener('input', (e) => {
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 state.lightIntensity = parseFloat(e.target.value) || 1.3;
                 panel.querySelector('#threeDLightIntensityVal').textContent = state.lightIntensity + 'x';
                 updateLighting();
+                if (window.TextShapeWrap && typeof window.TextShapeWrap.syncUI === 'function') {
+                    window.TextShapeWrap.syncUI(getActiveElement());
+                }
                 notifyExternalUpdates();
                 requestRender();
             });
@@ -13415,11 +13410,21 @@
             shadowOp.addEventListener('input', (e) => {
                 const rawVal = parseFloat(e.target.value);
                 state.shadowOpacity = (isNaN(rawVal) ? 0 : rawVal) / 100;
+                state._shadowCustomized = true;
                 const act = getActiveElement();
-                if (act) act.shadowOpacity = state.shadowOpacity;
+                if (act) {
+                    act.shadowOpacity = state.shadowOpacity;
+                    act._shadowCustomized = true;
+                }
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markShadowCustomized === 'function') {
+                    window.ThreeDSmartSun.markShadowCustomized();
+                }
                 panel.querySelector('#threeDShadowVal').textContent = Math.round(state.shadowOpacity * 100) + '%';
                 updateLighting();
                 updatePlaneTransform();
+                if (window.TextShapeWrap && typeof window.TextShapeWrap.syncUI === 'function') {
+                    window.TextShapeWrap.syncUI(act);
+                }
                 notifyExternalUpdates();
                 requestRender();
             });
@@ -14044,7 +14049,7 @@
     function setShadowSurfaceMode(mode, opts = {}) {
         const nextMode = (mode === 'floor' || mode === 'wall') ? mode : 'auto';
         state.shadowSurfaceMode = nextMode;
-        if (!opts.skipSunRecalib && (parseFloat(state.shadowOpacity) || 0) <= 0.02) {
+        if (!opts.skipSunRecalib && !state._shadowCustomized && (parseFloat(state.shadowOpacity) || 0) <= 0.02) {
             state.shadowOpacity = 0.35;
             const act = getActiveElement();
             if (act) act.shadowOpacity = 0.35;
@@ -14099,13 +14104,23 @@
         const nextOn = (forceState !== undefined) ? !!forceState : (curOp <= 0.005);
         const nextVal = nextOn ? 0.22 : 0;
         state.shadowOpacity = nextVal;
+        state._shadowCustomized = true;
         const act = getActiveElement();
-        if (act) act.shadowOpacity = nextVal;
+        if (act) {
+            act.shadowOpacity = nextVal;
+            act._shadowCustomized = true;
+        }
+        if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markShadowCustomized === 'function') {
+            window.ThreeDSmartSun.markShadowCustomized();
+        }
         updateLighting();
         updatePlaneTransform();
         syncControlsUI();
         if (window.TextProTools && typeof window.TextProTools.syncFromElement === 'function') {
             window.TextProTools.syncFromElement(act);
+        }
+        if (window.TextShapeWrap && typeof window.TextShapeWrap.syncUI === 'function') {
+            window.TextShapeWrap.syncUI(act);
         }
         requestRender();
         return nextOn;
@@ -14231,7 +14246,11 @@
         state.sunPosZ = 450;
         state.lightIntensity = 1.2;
         state.shadowOpacity = 0.20;
+        state._shadowCustomized = false;
         state.shadowSoftness = 2.5;
+        if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.resetShadowOverride === 'function') {
+            window.ThreeDSmartSun.resetShadowOverride();
+        }
 
         // 5. Tutamaçları ve modları güncelle (Varsayılan: Serbest Taşıma)
         state.cornerPinActive = false;
@@ -14388,6 +14407,7 @@
             scaleY: el.scaleY !== undefined ? el.scaleY : 1.0,
             scaleZ: el.scaleZ !== undefined ? el.scaleZ : 1.0,
             shadowOpacity: el.shadowOpacity,
+            _shadowCustomized: !!el._shadowCustomized,
             shadowSoftness: el.shadowSoftness,
             posX: el.posX,
             posY: el.posY,
@@ -14459,6 +14479,7 @@
             lightAngle: state.lightAngle,
             lightIntensity: state.lightIntensity,
             shadowOpacity: state.shadowOpacity,
+            _shadowCustomized: !!state._shadowCustomized,
             shadowSoftness: state.shadowSoftness,
             sunPosX: state.sunPosX !== undefined ? state.sunPosX : 280,
             sunPosY: state.sunPosY !== undefined ? state.sunPosY : 600,
@@ -15884,7 +15905,10 @@
             bevelEnabled: !isFlatMode && resolvedDepth > 0,
             bevelThickness: (!isFlatMode && resolvedDepth > 0) ? 2 : 0,
             bevelSize: (!isFlatMode && resolvedDepth > 0) ? 1.5 : 0,
-            shadowOpacity: (meta && meta.shadowOpacity !== undefined) ? meta.shadowOpacity : (isFlatMode ? 0 : (elemType === 'text' ? 0.35 : 0.20)),
+            shadowOpacity: (meta && meta.shadowOpacity !== undefined)
+                ? meta.shadowOpacity
+                : (isFlatMode ? 0 : ((state && state._shadowCustomized) ? state.shadowOpacity : (elemType === 'text' ? 0.35 : 0.20))),
+            _shadowCustomized: !!(state && state._shadowCustomized) || (meta && meta.shadowOpacity !== undefined),
             orientation: orientation,
             planePitch: planePitch,
             planeYaw: planeYaw,
@@ -16256,13 +16280,15 @@
         const count = elements.length + 1;
         const textVal = (text && text !== '3D METİN') ? text : (elements.length > 0 ? ('3D METİN ' + count) : '3D METİN');
         const nameVal = options.name || ('3D Metin ' + count);
+        const defShadow = (state && state._shadowCustomized) ? state.shadowOpacity : 0.35;
         return await add3DElementFromData(Object.assign({
             elementType: 'text',
             name: nameVal,
             text: textVal,
             textSize: 36,
             depth: 16,
-            shadowOpacity: options.shadowOpacity !== undefined ? options.shadowOpacity : 0.35,
+            shadowOpacity: options.shadowOpacity !== undefined ? options.shadowOpacity : defShadow,
+            _shadowCustomized: !!(state && state._shadowCustomized) || options.shadowOpacity !== undefined,
             showPanel: options.showPanel !== undefined ? options.showPanel : false
         }, options));
     }
@@ -16505,7 +16531,10 @@
             bevelSize: options.bevelSize !== undefined ? options.bevelSize : 1.5,
             roughness: options.roughness !== undefined ? options.roughness : (elemType === 'element_3d' ? 0.42 : 0.35),
             metalness: options.metalness !== undefined ? options.metalness : (elemType === 'element_3d' ? 0.12 : 0.40),
-            shadowOpacity: options.shadowOpacity !== undefined ? options.shadowOpacity : (elemType === 'text' ? 0.35 : 0.20),
+            shadowOpacity: options.shadowOpacity !== undefined
+                ? options.shadowOpacity
+                : ((state && state._shadowCustomized) ? state.shadowOpacity : (elemType === 'text' ? 0.35 : 0.20)),
+            _shadowCustomized: !!(options._shadowCustomized || (state && state._shadowCustomized)),
             orientation: orientation,
             planePitch: planePitch,
             planeYaw: planeYaw,
@@ -16904,6 +16933,9 @@
             updateLighting();
             updateGizmoPositions();
             syncControlsUI();
+            if (window.TextShapeWrap && typeof window.TextShapeWrap.syncUI === 'function') {
+                window.TextShapeWrap.syncUI(getActiveElement());
+            }
             requestRender();
         },
         getShadowPlaneNormal: () => {
@@ -16917,15 +16949,22 @@
             if (x !== undefined) state.sunPosX = parseFloat(x) || 0;
             if (y !== undefined) state.sunPosY = parseFloat(y) || 0;
             if (z !== undefined) state.sunPosZ = parseFloat(z) || 0;
+            syncLightAngleFromSunPos();
             updateLighting();
             updateGizmoPositions();
             syncControlsUI();
+            if (window.TextShapeWrap && typeof window.TextShapeWrap.syncUI === 'function') {
+                window.TextShapeWrap.syncUI(getActiveElement());
+            }
             requestRender();
         },
         setLightIntensity: (i) => {
             state.lightIntensity = parseFloat(i) || 1.2;
             updateLighting();
             syncControlsUI();
+            if (window.TextShapeWrap && typeof window.TextShapeWrap.syncUI === 'function') {
+                window.TextShapeWrap.syncUI(getActiveElement());
+            }
             requestRender();
         },
         setFrontFillIntensity: (pctOrRatio) => {
@@ -16944,12 +16983,19 @@
             syncControlsUI();
             requestRender();
         },
-        setShadowOpacity: (o) => {
+        setShadowOpacity: (o, opts = {}) => {
             const parsed = parseFloat(o);
             const safeVal = isNaN(parsed) ? 0 : Math.max(0, Math.min(100, parsed));
             state.shadowOpacity = safeVal <= 0.5 ? 0 : (safeVal / 100);
             const act = getActiveElement();
             if (act) act.shadowOpacity = state.shadowOpacity;
+            if (!opts || !opts.fromSmartSun) {
+                state._shadowCustomized = true;
+                if (act) act._shadowCustomized = true;
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markShadowCustomized === 'function') {
+                    window.ThreeDSmartSun.markShadowCustomized();
+                }
+            }
             updateLighting();
             updatePlaneTransform();
             syncControlsUI();

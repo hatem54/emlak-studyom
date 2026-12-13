@@ -289,7 +289,7 @@
                 if (!item.geo) continue;
                 const sCenter = (item.start + item.centerOffset) * scale;
                 const theta = startTheta + (sCenter / rOut);
-                group.add(_placeOnCylinderOrSphere(item.geo, charMat, true, R, ringY, offset, theta, scale));
+                group.add(_placeOnCylinderOrSphere(item.geo, charMat, true, R, ringY, offset, theta, scale, 1.0, el));
             }
         } else if (shapeType === 'cylinder' || shapeType === 'mask') {
             const isMaskWrap = (shapeType === 'mask');
@@ -316,7 +316,7 @@
                 if (!item.geo) continue;
                 const sCenter = (item.start + item.centerOffset) * scale;
                 const theta = startTheta + (sCenter / rOutAvg);
-                group.add(_placeOnCylinderOrSphere(item.geo, charMat, false, R, ringY, offset, theta, scale, depthRatio));
+                group.add(_placeOnCylinderOrSphere(item.geo, charMat, false, R, ringY, offset, theta, scale, depthRatio, el));
             }
         } else if (shapeType === 'cube') {
             const half = R * 0.82;
@@ -339,7 +339,7 @@
                         if (!item.geo) continue;
                         const clonedGeo = (f === 0) ? item.geo : item.geo.clone();
                         const sCenter = faceStart + (item.start + item.centerOffset) * faceScale;
-                        group.add(_placeOnPolygonPerimeter(THREE, clonedGeo, charMat, 4, half, side, ringY, offset, sCenter, 0, faceScale));
+                        group.add(_placeOnPolygonPerimeter(THREE, clonedGeo, charMat, 4, half, side, ringY, offset, sCenter, 0, faceScale, el));
                     }
                 }
             } else {
@@ -350,7 +350,7 @@
                 for (const item of metrics.items) {
                     if (!item.geo) continue;
                     const sCenter = startS + (item.start + item.centerOffset) * scale;
-                    group.add(_placeOnPolygonPerimeter(THREE, item.geo, charMat, 4, half, side, ringY, offset, sCenter, 0, scale));
+                    group.add(_placeOnPolygonPerimeter(THREE, item.geo, charMat, 4, half, side, ringY, offset, sCenter, 0, scale, el));
                 }
             }
         } else if (shapeType === 'prism' || shapeType === 'pyramid') {
@@ -396,7 +396,7 @@
                         if (!item.geo) continue;
                         const clonedGeo = (f === 0) ? item.geo : item.geo.clone();
                         const sCenter = faceStart + (item.start + item.centerOffset) * faceScale;
-                        group.add(_placeOnPolygonPerimeter(THREE, clonedGeo, charMat, 3, apothem, side, effY, effOffset, sCenter, slopePitch, faceScale));
+                        group.add(_placeOnPolygonPerimeter(THREE, clonedGeo, charMat, 3, apothem, side, effY, effOffset, sCenter, slopePitch, faceScale, el));
                     }
                 }
             } else {
@@ -407,7 +407,7 @@
                 for (const item of metrics.items) {
                     if (!item.geo) continue;
                     const sCenter = startS + (item.start + item.centerOffset) * scale;
-                    group.add(_placeOnPolygonPerimeter(THREE, item.geo, charMat, 3, apothem, side, effY, effOffset, sCenter, slopePitch, scale));
+                    group.add(_placeOnPolygonPerimeter(THREE, item.geo, charMat, 3, apothem, side, effY, effOffset, sCenter, slopePitch, scale, el));
                 }
             }
         }
@@ -424,7 +424,15 @@
     }
 
     async function _ensure3DTextTarget(shapeType) {
-        const eng = window.ThreeDEngine;
+        let eng = window.ThreeDEngine;
+        if (!eng && typeof window.load3DEngineImmediately === 'function') {
+            try {
+                await window.load3DEngineImmediately();
+            } catch (err) {
+                console.warn('[TextShapeWrap] 3D motoru yüklenemedi:', err);
+            }
+            eng = window.ThreeDEngine;
+        }
         if (!eng) return null;
 
         let active3D = _getActive3DTextEl();
@@ -432,7 +440,7 @@
 
         let active2D = _getActive2DTextEl();
         if (!active2D) {
-            const textEls = document.querySelectorAll('#canvas-container .canvas-el.custom-text-el, #canvas-container .canvas-el.custom-text-box, #canvas-container .neon-text-el, #canvas-container .editable-text');
+            const textEls = document.querySelectorAll('#canvas-container .canvas-el.custom-text-el, #canvas-container .canvas-el.custom-text-box, #canvas-container .neon-text-el');
             if (textEls.length > 0) active2D = textEls[textEls.length - 1];
         }
 
@@ -440,9 +448,11 @@
         const oVal = parseFloat(document.getElementById('wrap3DOffsetSlider')?.value || '4') || 4;
         const repVal = parseInt(document.getElementById('wrap3DRepeatSlider')?.value || '2', 10) || 2;
         const cCol = document.getElementById('wrap3DCarrierColorInput')?.value || '#1e293b';
+        const hasCustomShadow = !!(eng.state && eng.state._shadowCustomized);
+        const preservedShadow = hasCustomShadow ? eng.state.shadowOpacity : undefined;
 
         if (active2D && typeof eng.convert2DBadgeTo3D === 'function') {
-            await eng.convert2DBadgeTo3D(active2D, {
+            const convMeta = {
                 flat3D: false,
                 forceGizmo: true,
                 showPanel: false,
@@ -453,12 +463,14 @@
                 wrap3DOffset: oVal,
                 wrap3DRepeat: repVal,
                 wrap3DCarrierColor: cCol
-            });
+            };
+            if (hasCustomShadow) convMeta.shadowOpacity = preservedShadow;
+            await eng.convert2DBadgeTo3D(active2D, convMeta);
             return eng.getActiveElement ? eng.getActiveElement() : null;
         }
 
         if (typeof eng.add3DText === 'function') {
-            await eng.add3DText('LÜKS PORTFÖY', {
+            const addOpts = {
                 showPanel: false,
                 depth: 10,
                 wrap3DShape: shapeType,
@@ -467,7 +479,9 @@
                 wrap3DOffset: oVal,
                 wrap3DRepeat: repVal,
                 wrap3DCarrierColor: cCol
-            });
+            };
+            if (hasCustomShadow) addOpts.shadowOpacity = preservedShadow;
+            await eng.add3DText('LÜKS PORTFÖY', addOpts);
             if (typeof eng.toggleGizmo === 'function') eng.toggleGizmo(true);
             return eng.getActiveElement ? eng.getActiveElement() : null;
         }
@@ -526,6 +540,7 @@
 
             if (existing3D.wrap3DShape === 'mask') {
                 existing3D.wrap3DShowCarrier = true;
+                existing3D.wrap3DEllipseZ = 1.0;
             }
             existing3D.wrap3DShape = shapeType;
             existing3D.wrap3DDepthSplit = false;
@@ -546,6 +561,7 @@
                 eng.state.wrap3DDepthSplit = false;
                 eng.state.wrap3DShowCarrier = existing3D.wrap3DShowCarrier;
                 eng.state.wrap3DRadius = existing3D.wrap3DRadius;
+                eng.state.wrap3DEllipseZ = existing3D.wrap3DEllipseZ !== undefined ? existing3D.wrap3DEllipseZ : 1.0;
                 eng.state.wrap3DOffset = existing3D.wrap3DOffset;
                 eng.state.wrap3DRepeat = existing3D.wrap3DRepeat;
                 eng.state.wrap3DCarrierColor = existing3D.wrap3DCarrierColor;
@@ -758,6 +774,9 @@
                 const deg = Math.max(0, Math.min(360, parseFloat(value) || 0));
                 const lbl = document.getElementById('wrap3DSunAngleVal');
                 if (lbl) lbl.textContent = Math.round(deg) + '°';
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 if (eng && typeof eng.setLightAngle === 'function') {
                     eng.setLightAngle(deg);
                 }
@@ -765,6 +784,9 @@
                 const pct = Math.max(20, Math.min(250, parseFloat(value) || 120));
                 const lbl = document.getElementById('wrap3DLightIntVal');
                 if (lbl) lbl.textContent = Math.round(pct) + '%';
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markManualOverride === 'function') {
+                    window.ThreeDSmartSun.markManualOverride();
+                }
                 if (eng && typeof eng.setLightIntensity === 'function') {
                     eng.setLightIntensity(pct / 100);
                 }
@@ -773,6 +795,9 @@
                 const effPct = pct <= 1 ? 0 : pct;
                 const lbl = document.getElementById('wrap3DShadowVal');
                 if (lbl) lbl.textContent = Math.round(effPct) + '%';
+                if (window.ThreeDSmartSun && typeof window.ThreeDSmartSun.markShadowCustomized === 'function') {
+                    window.ThreeDSmartSun.markShadowCustomized();
+                }
                 if (eng && typeof eng.setShadowOpacity === 'function') {
                     eng.setShadowOpacity(effPct);
                 }

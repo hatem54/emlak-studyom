@@ -560,3 +560,104 @@ CREATE INDEX IF NOT EXISTS idx_feedback_user_id ON public.feedback(user_id);
 CREATE INDEX IF NOT EXISTS idx_license_codes_created_by ON public.license_codes(created_by);
 CREATE INDEX IF NOT EXISTS idx_license_codes_used_by ON public.license_codes(used_by);
 DROP INDEX IF EXISTS public.idx_license_codes_code;
+
+-- ========================================================
+-- 10. 📊 ANONİM ZİYARETÇİ VE SAYFA TRAFİĞİ TABLOSU (VISITOR LOGS)
+-- KVKK uyumlu: IP, e-posta veya kişisel kimlik tutmaz; yalnızca
+-- geçici oturum kodu, sayfa yolu, yönlendiren alan adı ve cihaz türü kaydedilir.
+-- ========================================================
+CREATE TABLE IF NOT EXISTS public.visitor_logs (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    page_path TEXT NOT NULL,
+    page_label TEXT,
+    referrer_host TEXT DEFAULT 'direct',
+    site_host TEXT,
+    device_type TEXT NOT NULL DEFAULT 'desktop',
+    screen_width INTEGER,
+    is_member BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT visitor_logs_len_chk CHECK (
+        length(trim(session_id)) BETWEEN 4 AND 64
+        AND length(trim(page_path)) BETWEEN 1 AND 120
+        AND (page_label IS NULL OR length(page_label) <= 80)
+        AND (referrer_host IS NULL OR length(referrer_host) <= 120)
+        AND (site_host IS NULL OR length(site_host) <= 120)
+        AND device_type IN ('mobile', 'desktop')
+        AND (screen_width IS NULL OR (screen_width >= 100 AND screen_width <= 16000))
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_visitor_logs_created_at ON public.visitor_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_visitor_logs_session_page ON public.visitor_logs (session_id, page_path, created_at DESC);
+
+CREATE OR REPLACE FUNCTION public.visitor_logs_guard()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_recent_min INTEGER;
+    v_recent_day INTEGER;
+    v_total_est  BIGINT;
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM public.visitor_logs
+        WHERE created_at > NOW() - INTERVAL '30 minutes'
+          AND session_id = NEW.session_id
+          AND page_path = NEW.page_path
+    ) THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT COUNT(*) INTO v_recent_min FROM public.visitor_logs WHERE created_at > NOW() - INTERVAL '1 minute';
+    IF v_recent_min >= 120 THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT COUNT(*) INTO v_recent_day FROM public.visitor_logs WHERE created_at > NOW() - INTERVAL '1 day';
+    IF v_recent_day >= 10000 THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT reltuples::BIGINT INTO v_total_est FROM pg_class WHERE oid = 'public.visitor_logs'::regclass;
+    IF v_total_est >= 100000 THEN
+        RETURN NULL;
+    END IF;
+
+    IF random() < 0.005 THEN
+        DELETE FROM public.visitor_logs WHERE created_at < NOW() - INTERVAL '90 days';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.visitor_logs_guard() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_visitor_logs_guard ON public.visitor_logs;
+CREATE TRIGGER trg_visitor_logs_guard
+    BEFORE INSERT ON public.visitor_logs
+    FOR EACH ROW EXECUTE FUNCTION public.visitor_logs_guard();
+
+ALTER TABLE public.visitor_logs ENABLE ROW LEVEL SECURITY;
+
+GRANT INSERT ON public.visitor_logs TO anon, authenticated;
+GRANT SELECT, DELETE ON public.visitor_logs TO authenticated;
+
+DROP POLICY IF EXISTS "visitor_logs_insert_public" ON public.visitor_logs;
+DROP POLICY IF EXISTS "visitor_logs_select_admin" ON public.visitor_logs;
+DROP POLICY IF EXISTS "visitor_logs_delete_admin" ON public.visitor_logs;
+
+CREATE POLICY "visitor_logs_insert_public" ON public.visitor_logs
+    FOR INSERT TO anon, authenticated
+    WITH CHECK (length(trim(session_id)) >= 4 AND length(trim(page_path)) >= 1);
+
+CREATE POLICY "visitor_logs_select_admin" ON public.visitor_logs
+    FOR SELECT TO authenticated
+    USING (private.is_admin());
+
+CREATE POLICY "visitor_logs_delete_admin" ON public.visitor_logs
+    FOR DELETE TO authenticated
+    USING (private.is_admin());

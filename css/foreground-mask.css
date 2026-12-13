@@ -62,9 +62,9 @@ body.fg-mask-editing #canvas-container .text-handle {
 .fg-mask-btn-row .btn-action {
     flex: 1 1 0;
     min-width: 0;
-    height: 30px;
+    height: 32px;
     margin: 0 !important;
-    padding: 0 6px !important;
+    padding: 0 8px !important;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -192,4 +192,57 @@ body[data-theme="light"] #detailsForegroundMask .fg-mask-btn-row button.btn-acti
 
 :root:not([data-theme="light"]) body:not([data-theme="light"]) .fg-mask-import-item-type {
     color: #94a3b8;
+}
+
+.fg-mask-group-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #64748b;
+    margin: 2px 0 6px 0;
+}
+
+:root:not([data-theme="light"]) body:not([data-theme="light"]) .fg-mask-group-label {
+    color: #94a3b8;
+}
+
+.fg-mask-subdetails {
+    margin: 8px 0 4px 0;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    padding: 6px 8px;
+    background: transparent;
+}
+
+:root:not([data-theme="light"]) body:not([data-theme="light"]) .fg-mask-subdetails {
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.fg-mask-subsummary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    color: #334155;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.fg-mask-subsummary::-webkit-details-marker {
+    display: none;
+}
+
+:root:not([data-theme="light"]) body:not([data-theme="light"]) .fg-mask-subsummary {
+    color: #cbd5e1;
+}
+
+.fg-mask-subdetails[open] .fa-chevron-down {
+    transform: rotate(180deg);
+}
+
+.fg-mask-subbody {
+    margin-top: 8px;
 }

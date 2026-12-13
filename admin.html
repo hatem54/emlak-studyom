@@ -13,7 +13,7 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js" integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
     <script src="js/supabase-client.js" defer></script>
-    <script src="js/presence.js?v=20261111-1" defer></script>
+    <script src="js/presence.js?v=20261213-1" defer></script>
     <script src="js/subscription.js?v=20260819-1" defer></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Plus Jakarta Sans', sans-serif; }
@@ -226,6 +226,24 @@
             border-color: #cbd5e1;
         }
         body.light-theme .live-badge span strong { color: #0f172a !important; }
+        .visitor-summary-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 16px; margin-bottom: 18px;
+        }
+        .visitor-subcard {
+            background: rgba(10, 14, 26, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 12px; padding: 14px;
+        }
+        .visitor-subcard-title {
+            font-size: 13px; font-weight: 700; color: #e2e8f0;
+            margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+        }
+        body.light-theme .visitor-subcard {
+            background: #f8fafc;
+            border-color: #e2e8f0;
+        }
+        body.light-theme .visitor-subcard-title { color: #0f172a; }
     </style>
 </head>
 <body>
@@ -275,6 +293,7 @@
             <div class="live-pills">
                 <div class="live-pill" title="Tasarım Stüdyosunda Olanlar"><i class="fa-solid fa-palette" style="color:#60a5fa;"></i> Stüdyo: <strong id="liveAppCount">1</strong></div>
                 <div class="live-pill" title="Vitrin / Ana Sayfada Olanlar"><i class="fa-solid fa-house" style="color:#f59e0b;"></i> Vitrin: <strong id="liveIndexCount">0</strong></div>
+                <div class="live-pill" title="Rehber Sayfalarında Olanlar"><i class="fa-solid fa-book-open" style="color:#38bdf8;"></i> Rehber: <strong id="liveGuideCount">0</strong></div>
                 <div class="live-pill" title="Mobil Kullanıcılar"><i class="fa-solid fa-mobile-screen" style="color:#a78bfa;"></i> Mobil: <strong id="liveMobileCount">0</strong></div>
                 <div class="live-pill" title="Masaüstü Kullanıcılar"><i class="fa-solid fa-desktop" style="color:#34d399;"></i> Masaüstü: <strong id="liveDesktopCount">1</strong></div>
             </div>
@@ -321,6 +340,101 @@
                 <div class="stat-icon">📊</div>
                 <div class="stat-value" id="statDeviceRatio" style="font-size:18px; margin-top:6px;">-%</div>
                 <div class="stat-label">Cihaz Dağılımı</div>
+            </div>
+            <div class="stat-card today" style="border-top: 3px solid #06b6d4;">
+                <div class="stat-icon">👀</div>
+                <div class="stat-value" id="statVisitorsToday">-</div>
+                <div class="stat-label">Bugün Ziyaretçi</div>
+            </div>
+            <div class="stat-card" style="border-top: 3px solid #38bdf8;">
+                <div class="stat-icon">📅</div>
+                <div class="stat-value" id="statVisitors7d">-</div>
+                <div class="stat-label">Son 7 Gün Ziyaretçi</div>
+            </div>
+            <div class="stat-card" style="border-top: 3px solid #f59e0b;">
+                <div class="stat-icon">🕵️</div>
+                <div class="stat-value" id="statVisitorsAnon">-</div>
+                <div class="stat-label">Üye Olmadan Giren (7g)</div>
+            </div>
+        </div>
+
+        <!-- 📊 ZİYARETÇİ TRAFİĞİ & ANONİM GİRİŞ İSTATİSTİKLERİ -->
+        <div class="section" id="sectionVisitorLogs">
+            <div class="section-header">
+                <div class="section-title"><i class="fa-solid fa-chart-line" style="color:#38bdf8;"></i> Ziyaretçi Trafiği &amp; Anonim Girişler</div>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <select id="visitorRangeFilter" onchange="renderVisitorAnalytics()" class="search-input" style="width:130px; padding:6px 10px; font-size:12px;">
+                        <option value="today">Bugün</option>
+                        <option value="7d" selected>Son 7 Gün</option>
+                        <option value="30d">Son 30 Gün</option>
+                    </select>
+                    <select id="visitorEnvFilter" onchange="renderVisitorAnalytics()" class="search-input" style="width:165px; padding:6px 10px; font-size:12px;">
+                        <option value="all" selected>Tümü (Yerel Dahil)</option>
+                        <option value="live">Sadece Canlı Site</option>
+                    </select>
+                    <select id="visitorMemberFilter" onchange="renderVisitorAnalytics()" class="search-input" style="width:165px; padding:6px 10px; font-size:12px;">
+                        <option value="all" selected>Tüm Ziyaretçiler</option>
+                        <option value="anon">Üye Olmayanlar</option>
+                        <option value="member">Kayıtlı Üyeler</option>
+                    </select>
+                    <button class="btn btn-secondary" onclick="loadVisitorLogs()" style="padding:6px 12px; font-size:12px;" title="Ziyaretçi verilerini yenile"><i class="fa-solid fa-arrows-rotate"></i> Yenile</button>
+                    <button class="btn btn-secondary" onclick="clearLocalVisitorLogs()" style="padding:6px 12px; font-size:12px; color:#f59e0b;" title="Yalnızca yerel test (127.0.0.1 / localhost) ziyaret kayıtlarını temizler"><i class="fa-solid fa-broom"></i> Yerelleri Sil</button>
+                </div>
+            </div>
+
+            <div class="visitor-summary-grid">
+                <div class="visitor-subcard">
+                    <div class="visitor-subcard-title"><i class="fa-solid fa-file-lines" style="color:#60a5fa;"></i> En Çok Ziyaret Edilen Sayfalar</div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Sayfa</th>
+                                    <th>Tekil Oturum</th>
+                                    <th>Açılış</th>
+                                </tr>
+                            </thead>
+                            <tbody id="visitorTopPagesBody">
+                                <tr><td colspan="3" style="text-align:center; padding:14px; color:#94a3b8;">Yükleniyor...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="visitor-subcard">
+                    <div class="visitor-subcard-title"><i class="fa-solid fa-arrow-up-right-from-square" style="color:#34d399;"></i> Nereden Geliyorlar? (Kaynak)</div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Kaynak</th>
+                                    <th>Tekil Oturum</th>
+                                    <th>Açılış</th>
+                                </tr>
+                            </thead>
+                            <tbody id="visitorTopRefsBody">
+                                <tr><td colspan="3" style="text-align:center; padding:14px; color:#94a3b8;">Yükleniyor...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Tarih</th>
+                            <th>Sayfa</th>
+                            <th>Üye Durumu</th>
+                            <th>Kaynak</th>
+                            <th>Cihaz</th>
+                            <th>Ortam</th>
+                        </tr>
+                    </thead>
+                    <tbody id="visitorLogsTableBody">
+                        <tr><td colspan="6" style="text-align:center; padding:20px; color:#94a3b8;">Ziyaretçi kayıtları yükleniyor...</td></tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
@@ -482,6 +596,7 @@
         let ALL_USERS = [];
         let ALL_CODES = [];
         let ALL_ERROR_LOGS = [];
+        let ALL_VISITOR_LOGS = [];
         let LATEST_GENERATED_CODE = '';
 
         // 0. Tema Yönetimi (Açık / Koyu Tema)
@@ -563,6 +678,8 @@
                         document.getElementById('statLiveUsers').textContent = stats.total;
                         document.getElementById('liveAppCount').textContent = stats.app;
                         document.getElementById('liveIndexCount').textContent = stats.index;
+                        const guideEl = document.getElementById('liveGuideCount');
+                        if (guideEl) guideEl.textContent = stats.guide || 0;
                         document.getElementById('liveMobileCount').textContent = stats.mobile;
                         document.getElementById('liveDesktopCount').textContent = stats.desktop;
                     });
@@ -610,7 +727,8 @@
                 loadUsers(),
                 loadLicenseCodes(),
                 loadFeedback(),
-                loadErrorLogs()
+                loadErrorLogs(),
+                loadVisitorLogs()
             ]);
             updateDeviceAnalytics();
         }
@@ -1361,7 +1479,15 @@
             let mobile = 0;
             let desktop = 0;
 
-            if (ALL_ERROR_LOGS && ALL_ERROR_LOGS.length > 0) {
+            if (ALL_VISITOR_LOGS && ALL_VISITOR_LOGS.length > 0) {
+                ALL_VISITOR_LOGS.forEach(v => {
+                    if (v.device_type === 'mobile' || (v.screen_width && v.screen_width <= 768)) {
+                        mobile++;
+                    } else {
+                        desktop++;
+                    }
+                });
+            } else if (ALL_ERROR_LOGS && ALL_ERROR_LOGS.length > 0) {
                 ALL_ERROR_LOGS.forEach(log => {
                     const ua = (log.user_agent || '').toLowerCase();
                     const w = log.screen_width || 1200;
@@ -1379,7 +1505,201 @@
                 const dskPct = 100 - mobPct;
                 statDeviceEl.textContent = `%${mobPct} Mob / %${dskPct} Masa`;
             } else {
-                statDeviceEl.textContent = 'Masaüstü Ağırlıklı';
+                statDeviceEl.textContent = 'Henüz Veri Yok';
+            }
+        }
+
+        // 9. 📊 Anonim Ziyaretçi & Sayfa Trafiği Analizi
+        function isLocalVisitorHost(host) {
+            const h = String(host || '').toLowerCase();
+            return !h || h.indexOf('127.0.0.1') !== -1 || h.indexOf('localhost') !== -1;
+        }
+
+        function formatVisitorReferrer(ref) {
+            const r = String(ref || 'direct').toLowerCase();
+            if (!r || r === 'direct') return 'Doğrudan Giriş';
+            if (r.indexOf('google.') !== -1) return 'Google Arama';
+            if (r.indexOf('yandex.') !== -1) return 'Yandex Arama';
+            if (r.indexOf('bing.') !== -1) return 'Bing Arama';
+            if (r.indexOf('instagram.') !== -1) return 'Instagram';
+            if (r.indexOf('facebook.') !== -1 || r === 'fb.com') return 'Facebook';
+            if (r.indexOf('whatsapp.') !== -1 || r === 'wa.me') return 'WhatsApp';
+            if (r.indexOf('youtube.') !== -1) return 'YouTube';
+            if (r.indexOf('t.co') !== -1 || r.indexOf('twitter.') !== -1 || r === 'x.com') return 'X / Twitter';
+            if (r.indexOf('linkedin.') !== -1) return 'LinkedIn';
+            return r;
+        }
+
+        async function loadVisitorLogs() {
+            try {
+                if (!window.supabaseClient) return;
+                const since30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+                const { data: logs, error } = await window.supabaseClient
+                    .from('visitor_logs')
+                    .select('*')
+                    .gte('created_at', since30d)
+                    .order('created_at', { ascending: false })
+                    .limit(1500);
+
+                if (error) {
+                    console.warn('[Admin] visitor_logs sorgu uyarısı:', error.message);
+                    const tbody = document.getElementById('visitorLogsTableBody');
+                    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px; color:#94a3b8;">Ziyaretçi kayıtları henüz yüklenemedi.</td></tr>';
+                    return;
+                }
+
+                ALL_VISITOR_LOGS = logs || [];
+                renderVisitorAnalytics();
+                updateDeviceAnalytics();
+            } catch (e) {
+                console.warn('Ziyaretçi kayıtları yüklenemedi:', e);
+            }
+        }
+
+        function renderVisitorAnalytics() {
+            const rangeVal = (document.getElementById('visitorRangeFilter') && document.getElementById('visitorRangeFilter').value) || '7d';
+            const envVal = (document.getElementById('visitorEnvFilter') && document.getElementById('visitorEnvFilter').value) || 'all';
+            const memberVal = (document.getElementById('visitorMemberFilter') && document.getElementById('visitorMemberFilter').value) || 'all';
+
+            const now = Date.now();
+            const startOfToday = new Date();
+            startOfToday.setHours(0, 0, 0, 0);
+            const todayMs = startOfToday.getTime();
+            const days7Ms = now - 7 * 24 * 60 * 60 * 1000;
+
+            // Üst özet kartlarını hesapla (seçili ortam filtresine göre)
+            const envBase = ALL_VISITOR_LOGS.filter(v => envVal !== 'live' || !isLocalVisitorHost(v.site_host));
+            const todaySessions = new Set();
+            const sessions7d = new Set();
+            const anonSessions7d = new Set();
+
+            envBase.forEach(v => {
+                const ts = v.created_at ? new Date(v.created_at).getTime() : 0;
+                if (ts >= todayMs) todaySessions.add(v.session_id);
+                if (ts >= days7Ms) {
+                    sessions7d.add(v.session_id);
+                    if (!v.is_member) anonSessions7d.add(v.session_id);
+                }
+            });
+
+            const todayEl = document.getElementById('statVisitorsToday');
+            const d7El = document.getElementById('statVisitors7d');
+            const anonEl = document.getElementById('statVisitorsAnon');
+            if (todayEl) todayEl.textContent = todaySessions.size;
+            if (d7El) d7El.textContent = sessions7d.size;
+            if (anonEl) anonEl.textContent = anonSessions7d.size;
+
+            const minMs = rangeVal === 'today' ? todayMs : (rangeVal === '7d' ? days7Ms : (now - 30 * 24 * 60 * 60 * 1000));
+            const filtered = envBase.filter(v => {
+                const ts = v.created_at ? new Date(v.created_at).getTime() : 0;
+                if (ts < minMs) return false;
+                if (memberVal === 'anon' && v.is_member) return false;
+                if (memberVal === 'member' && !v.is_member) return false;
+                return true;
+            });
+
+            // 1. En çok ziyaret edilen sayfalar
+            const pageMap = new Map();
+            const refMap = new Map();
+            filtered.forEach(v => {
+                const pKey = v.page_path || '/';
+                const pLabel = v.page_label || pKey;
+                if (!pageMap.has(pKey)) pageMap.set(pKey, { label: pLabel, path: pKey, views: 0, sessions: new Set() });
+                const pEntry = pageMap.get(pKey);
+                pEntry.views++;
+                pEntry.sessions.add(v.session_id);
+
+                const rKey = formatVisitorReferrer(v.referrer_host);
+                if (!refMap.has(rKey)) refMap.set(rKey, { label: rKey, views: 0, sessions: new Set() });
+                const rEntry = refMap.get(rKey);
+                rEntry.views++;
+                rEntry.sessions.add(v.session_id);
+            });
+
+            const topPagesEl = document.getElementById('visitorTopPagesBody');
+            if (topPagesEl) {
+                const sortedPages = Array.from(pageMap.values()).sort((a, b) => b.sessions.size - a.sessions.size || b.views - a.views).slice(0, 8);
+                topPagesEl.innerHTML = sortedPages.length
+                    ? sortedPages.map(p => `
+                        <tr>
+                            <td><strong>${escapeHtml(p.label)}</strong> <span style="font-size:11px; color:#94a3b8;">${escapeHtml(p.path)}</span></td>
+                            <td><strong style="color:#60a5fa;">${p.sessions.size}</strong></td>
+                            <td>${p.views}</td>
+                        </tr>
+                    `).join('')
+                    : '<tr><td colspan="3" style="text-align:center; padding:14px; color:#94a3b8;">Bu aralıkta ziyaret yok.</td></tr>';
+            }
+
+            const topRefsEl = document.getElementById('visitorTopRefsBody');
+            if (topRefsEl) {
+                const sortedRefs = Array.from(refMap.values()).sort((a, b) => b.sessions.size - a.sessions.size || b.views - a.views).slice(0, 8);
+                topRefsEl.innerHTML = sortedRefs.length
+                    ? sortedRefs.map(r => `
+                        <tr>
+                            <td><strong>${escapeHtml(r.label)}</strong></td>
+                            <td><strong style="color:#34d399;">${r.sessions.size}</strong></td>
+                            <td>${r.views}</td>
+                        </tr>
+                    `).join('')
+                    : '<tr><td colspan="3" style="text-align:center; padding:14px; color:#94a3b8;">Bu aralıkta kaynak verisi yok.</td></tr>';
+            }
+
+            const tbody = document.getElementById('visitorLogsTableBody');
+            if (!tbody) return;
+            if (!filtered.length) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px; color:#94a3b8;">Seçilen filtrede henüz ziyaret kaydı bulunmuyor.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtered.slice(0, 100).map(v => {
+                const dateStr = v.created_at ? new Date(v.created_at).toLocaleString('tr-TR') : '-';
+                const pageLabel = escapeHtml(v.page_label || v.page_path || '/');
+                const pagePath = escapeHtml(v.page_path || '/');
+                const memberBadge = v.is_member
+                    ? '<span class="badge badge-pro">Kayıtlı Üye</span>'
+                    : '<span class="badge badge-demo">Üye Olmadan</span>';
+                const refLabel = escapeHtml(formatVisitorReferrer(v.referrer_host));
+                const devText = v.device_type === 'mobile' ? '📱 Mobil' : '🖥️ Masaüstü';
+                const devSize = v.screen_width ? ` (${v.screen_width}px)` : '';
+                const isLoc = isLocalVisitorHost(v.site_host);
+                const envBadge = isLoc
+                    ? '<span class="badge badge-used">Yerel Test</span>'
+                    : '<span class="badge badge-active">Canlı Site</span>';
+
+                return `
+                    <tr>
+                        <td style="font-size:12px; color:#94a3b8; white-space:nowrap;">${dateStr}</td>
+                        <td><strong>${pageLabel}</strong> <span style="font-size:11px; color:#94a3b8;">${pagePath}</span></td>
+                        <td>${memberBadge}</td>
+                        <td>${refLabel}</td>
+                        <td style="font-size:12px;">${devText}${devSize}</td>
+                        <td>${envBadge}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function clearLocalVisitorLogs() {
+            const localCount = ALL_VISITOR_LOGS.filter(v => isLocalVisitorHost(v.site_host)).length;
+            if (!localCount) {
+                Swal.fire({ icon: 'info', title: 'Temiz', text: 'Silinecek yerel test ziyaret kaydı yok.', timer: 1500, showConfirmButton: false });
+                return;
+            }
+            if (!confirm(`Yalnızca yerel geliştirme (127.0.0.1 / localhost) ortamından gelen ${localCount} adet test ziyaret kaydı silinsin mi?`)) {
+                return;
+            }
+            try {
+                if (!window.supabaseClient) return;
+                const { error } = await window.supabaseClient
+                    .from('visitor_logs')
+                    .delete()
+                    .or('site_host.ilike.%127.0.0.1%,site_host.ilike.%localhost%');
+                if (error) throw error;
+                await loadVisitorLogs();
+                Swal.fire({ icon: 'success', title: 'Temizlendi', text: 'Yerel test ziyaret kayıtları silindi.', timer: 1500, showConfirmButton: false });
+            } catch (e) {
+                console.error('Yerel ziyaret kayıtları silinemedi:', e);
+                Swal.fire({ icon: 'error', title: 'Hata', text: e.message });
             }
         }
 

@@ -3129,10 +3129,12 @@
             requestAnimationFrame(syncUI);
         });
         document.addEventListener('keydown', (e) => {
-            if (!state.activeTool) return;
+            const detailsEl = document.getElementById('detailsForegroundMask');
+            const isPanelOpen = Boolean(detailsEl && detailsEl.open);
+            if (!state.activeTool && !isPanelOpen) return;
             if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)) return;
 
-            if (e.key === 'Escape') {
+            if (state.activeTool && e.key === 'Escape') {
                 e.preventDefault();
                 state.polygonPoints = [];
                 finishSelection();
@@ -3160,15 +3162,21 @@
                 state.polygonPoints.pop();
                 _renderOverlaySvg();
             } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
-                if (redoLastStroke()) e.preventDefault();
+                if (handleRedoRequest()) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
             } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-                if (undoLastStroke()) e.preventDefault();
-            } else if (e.key.toLowerCase() === 'q' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                if (handleUndoRequest()) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            } else if (state.activeTool && e.key.toLowerCase() === 'q' && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 e.preventDefault();
                 togglePreview();
-            } else if (e.key === '[') {
+            } else if (state.activeTool && e.key === '[') {
                 setParam('brushSize', state.brushSize - 5);
-            } else if (e.key === ']') {
+            } else if (state.activeTool && e.key === ']') {
                 setParam('brushSize', state.brushSize + 5);
             }
         });
@@ -3639,10 +3647,41 @@
         };
     }
 
+    function _isMaskEditingContext() {
+        const detailsEl = document.getElementById('detailsForegroundMask');
+        return state.activeTool !== null || Boolean(detailsEl && detailsEl.open);
+    }
+
+    function handleUndoRequest() {
+        if (state.activeTool === 'polygon' && state.polygonPoints.length > 0) {
+            state.polygonPoints.pop();
+            _renderOverlaySvg();
+            syncUI();
+            return true;
+        }
+        if (_isMaskEditingContext() && state.undoStack.length > 0) {
+            const ok = undoLastStroke();
+            if (ok) syncUI();
+            return ok;
+        }
+        return false;
+    }
+
+    function handleRedoRequest() {
+        if (_isMaskEditingContext() && state.redoStack.length > 0) {
+            const ok = redoLastStroke();
+            if (ok) syncUI();
+            return ok;
+        }
+        return false;
+    }
+
     window.ForegroundMask = {
         FOREGROUND_Z_INDEX,
         isActive,
         isToolActive: () => state.activeTool !== null,
+        handleUndoRequest,
+        handleRedoRequest,
         getMaskForContainer,
         getMaskScreenBounds,
         toggleImportMaskPicker,

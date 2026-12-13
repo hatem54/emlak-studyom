@@ -105,7 +105,7 @@
     <link rel="stylesheet" href="css/template-cards.css?v=20261206-3">
     <link rel="stylesheet" href="css/neon-text.css?v=20261127-1" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/text-studio-extras.css?v=20261202-2" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="css/foreground-mask.css?v=20261130-4" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="css/foreground-mask.css?v=20261213-1" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/smart-guides.css?v=20260930-1" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/portfolio-presets.css?v=20260930-1" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/carousel.css?v=20260930-1" media="print" onload="this.media='all'">
@@ -134,7 +134,8 @@
     <script src="js/error-monitor.js?v=20261126-1"></script>
     <script src="js/supabase-client.js" defer></script>
     <script src="js/subscription.js?v=20260819-1" defer></script>
-    <script src="js/presence.js?v=20261111-1" defer></script>
+    <script src="js/presence.js?v=20261213-1" defer></script>
+    <script src="js/visitor-tracker.js?v=20261213-1" defer></script>
     <script src="js/mode-manager.js?v=20261210-1" defer></script>
     <script src="js/saber-animation.js?v=20260913-39" defer></script>
 </head>
@@ -1824,47 +1825,66 @@
             </summary>
             <div style="margin-top:8px;">
                 <div id="fgMaskSelectionStatus" class="fg-mask-status-line">Seçili öge yok</div>
+
+                <div class="fg-mask-group-label">Öge Konumu</div>
                 <div class="fg-mask-btn-row">
                     <button type="button" id="btnFgSendBehind" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setSelectionDepth('behind')" title="Seçili yazı, rozet, ikon veya 3D ögeyi maskelenen alanın arkasına alır"><i class="fa-solid fa-layer-group"></i> Maske Arkası</button>
                     <button type="button" id="btnFgBringFront" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setSelectionDepth('front')" title="Seçili ögeyi maskelenen alanın önüne getirir"><i class="fa-solid fa-arrow-up-from-bracket"></i> Maske Önü</button>
                 </div>
+
                 <div class="fg-mask-divider">
+                    <div class="fg-mask-group-label">Seçim ve Boyama</div>
                     <div class="fg-mask-btn-row">
                         <button type="button" id="btnFgModeAdd" class="btn-action active" onclick="window.ForegroundMask && window.ForegroundMask.setSmartMode('add')" title="Seçilen yeni nesneleri mevcut maskeye ekler"><i class="fa-solid fa-plus"></i> Ekle</button>
                         <button type="button" id="btnFgModeSub" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setSmartMode('sub')" title="Seçilen alanı mevcut maskeden çıkarır"><i class="fa-solid fa-minus"></i> Çıkar</button>
-                        <button type="button" id="btnFgPreviewToggle" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.togglePreview()" title="Kırmızı seçim görünümünü açar veya kapatır · Kısayol: Q"><i class="fa-solid fa-eye"></i> Kırmızı Seçim</button>
                     </div>
                     <div class="fg-mask-btn-row">
+                        <button type="button" id="btnFgSmart" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.runSmartSubject()" title="Ana binayı otomatik olarak maskeler"><i class="fa-solid fa-building"></i> Akıllı Bina</button>
                         <button type="button" id="btnFgSmartObject" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('smart_object')" title="Ağaç veya nesneye tek tıklayın ya da etrafına kutu çizerek sınırlarını otomatik yakalayın"><i class="fa-solid fa-crop-simple"></i> Nesne Yakala</button>
-                        <button type="button" id="btnFgSmartBrush" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('smart_brush')" title="Sürükledikçe nesne kenarlarına otomatik yapışan hızlı seçim fırçası"><i class="fa-solid fa-wand-magic-sparkles"></i> Akıllı Fırça</button>
-                        <button type="button" id="btnFgRefineEdge" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.refineTreeEdges()" title="Ağaç yaprakları ve ince sınırların içindeki arka plan boşluklarını temizler"><i class="fa-solid fa-broom"></i> Kenar Temizle</button>
                     </div>
                     <div class="fg-mask-btn-row">
                         <button type="button" id="btnFgBrush" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('brush')" title="Önde kalacak alanı serbest fırça ile boyayın"><i class="fa-solid fa-paintbrush"></i> Fırça</button>
-                        <button type="button" id="btnFgEraser" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('eraser')" title="Fazla boyanan alanı manuel silin"><i class="fa-solid fa-eraser"></i> Silgi</button>
                         <button type="button" id="btnFgFreehand" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('freehand')" title="Kapatmaya gerek kalmadan serbest el çizimiyle maske boyar"><i class="fa-solid fa-pen"></i> Serbest Çizim</button>
                     </div>
                     <div class="fg-mask-btn-row">
-                        <button type="button" id="btnFgPolygon" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('polygon')" title="Köşelere tıklayarak bina veya çatı sınırını kesin; sürükleyerek düzeltin"><i class="fa-solid fa-draw-polygon"></i> Çokgen</button>
-                        <button type="button" id="btnFgLasso" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('lasso')" title="Serbest çizimle alanı çevreleyin"><i class="fa-solid fa-signature"></i> Kement</button>
-                        <button type="button" id="btnFgEditVertices" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('edit_vertices')" title="Çokgen veya kement köşelerini tutup kaydırın, nokta ekleyin veya silin"><i class="fa-solid fa-vector-square"></i> Köşe Düzenle</button>
+                        <button type="button" id="btnFgEraser" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('eraser')" title="Fazla boyanan alanı manuel silin"><i class="fa-solid fa-eraser"></i> Silgi</button>
+                        <button type="button" id="btnFgPreviewToggle" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.togglePreview()" title="Kırmızı seçim görünümünü açar veya kapatır · Kısayol: Q"><i class="fa-solid fa-eye"></i> Kırmızı Seçim</button>
                     </div>
-                    <div class="fg-mask-btn-row">
-                        <button type="button" id="btnFgEdgePush" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('edge_push')" title="Seçili maske kenarlarını tutup içeri veya dışarı iterek düzeltir"><i class="fa-solid fa-arrows-up-down-left-right"></i> Kenar İtme</button>
-                        <button type="button" id="btnFgFillHoles" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.fillMaskHoles()" title="Seçim içindeki kapalı küçük delikleri tek tıkla doldurur"><i class="fa-solid fa-fill-drip"></i> Boşluk Doldur</button>
-                        <button type="button" id="btnFgSmart" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.runSmartSubject()" title="Ana binayı otomatik olarak maskeler"><i class="fa-solid fa-building"></i> Akıllı Bina</button>
-                    </div>
-                    <div class="fg-mask-btn-row">
-                        <button type="button" id="btnFgInvert" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.toggleInvert()" title="Seçili ön plan maskesini tersine çevirir"><i class="fa-solid fa-circle-half-stroke"></i> Ters Çevir</button>
-                        <button type="button" id="btnFgImportMask" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.toggleImportMaskPicker()" title="Fotoğraf sekmesindeki Yerel Maskeleme katmanlarından birini veya birkaçını seçip Ön Plan Maskesine aktarır"><i class="fa-solid fa-file-import"></i> Maskeden Aktar</button>
+                    <div class="fg-mask-btn-row" style="margin-bottom:4px;">
                         <button type="button" id="btnFgDone" class="btn-action" style="display:none;" onclick="window.ForegroundMask && window.ForegroundMask.finishSelection()" title="Maske seçimini bitirip öge taşımaya döner"><i class="fa-solid fa-check"></i> Bitir</button>
                     </div>
-                    <div id="fgMaskImportPicker" class="fg-mask-import-picker" style="display:none;"></div>
-                    <div class="fg-mask-btn-row">
-                        <button type="button" id="btnFgUndo" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.undoLastStroke()" title="Son maske adımını geri alır · Ctrl+Z"><i class="fa-solid fa-rotate-left"></i> Geri Al</button>
-                        <button type="button" id="btnFgRedo" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.redoLastStroke()" title="Geri alınan adımı yineler · Ctrl+Y"><i class="fa-solid fa-rotate-right"></i> İleri Al</button>
-                    </div>
+
+                    <details id="fgMaskAdvancedTools" class="fg-mask-subdetails">
+                        <summary class="fg-mask-subsummary">
+                            <span><i class="fa-solid fa-sliders"></i> Gelişmiş Çizim ve Kenar Araçları</span>
+                            <i class="fa-solid fa-chevron-down" style="font-size:10px;"></i>
+                        </summary>
+                        <div class="fg-mask-subbody">
+                            <div class="fg-mask-btn-row">
+                                <button type="button" id="btnFgPolygon" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('polygon')" title="Köşelere tıklayarak bina veya çatı sınırını kesin; sürükleyerek düzeltin"><i class="fa-solid fa-draw-polygon"></i> Çokgen</button>
+                                <button type="button" id="btnFgLasso" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('lasso')" title="Serbest çizimle alanı çevreleyin"><i class="fa-solid fa-signature"></i> Kement</button>
+                            </div>
+                            <div class="fg-mask-btn-row">
+                                <button type="button" id="btnFgSmartBrush" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('smart_brush')" title="Sürükledikçe nesne kenarlarına otomatik yapışan hızlı seçim fırçası"><i class="fa-solid fa-wand-magic-sparkles"></i> Akıllı Fırça</button>
+                                <button type="button" id="btnFgRefineEdge" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.refineTreeEdges()" title="Ağaç yaprakları ve ince sınırların içindeki arka plan boşluklarını temizler"><i class="fa-solid fa-broom"></i> Kenar Temizle</button>
+                            </div>
+                            <div class="fg-mask-btn-row">
+                                <button type="button" id="btnFgEditVertices" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('edit_vertices')" title="Çokgen veya kement köşelerini tutup kaydırın, nokta ekleyin veya silin"><i class="fa-solid fa-vector-square"></i> Köşe Düzenle</button>
+                                <button type="button" id="btnFgEdgePush" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.setTool('edge_push')" title="Seçili maske kenarlarını tutup içeri veya dışarı iterek düzeltir"><i class="fa-solid fa-arrows-up-down-left-right"></i> Kenar İtme</button>
+                            </div>
+                            <div class="fg-mask-btn-row">
+                                <button type="button" id="btnFgFillHoles" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.fillMaskHoles()" title="Seçim içindeki kapalı küçük delikleri tek tıkla doldurur"><i class="fa-solid fa-fill-drip"></i> Boşluk Doldur</button>
+                                <button type="button" id="btnFgInvert" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.toggleInvert()" title="Seçili ön plan maskesini tersine çevirir"><i class="fa-solid fa-circle-half-stroke"></i> Ters Çevir</button>
+                            </div>
+                            <div class="fg-mask-btn-row" style="margin-bottom:2px;">
+                                <button type="button" id="btnFgImportMask" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.toggleImportMaskPicker()" title="Fotoğraf sekmesindeki Yerel Maskeleme katmanlarından birini veya birkaçını seçip Ön Plan Maskesine aktarır"><i class="fa-solid fa-file-import"></i> Maskeden Aktar</button>
+                                <button type="button" id="btnFgPreviewStyle" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.cyclePreviewStyle()" title="Önizleme rengini Kırmızı, Mavi ve Siyah Beyaz Maske arasında değiştirir"><i class="fa-solid fa-palette"></i> Kırmızı Ton</button>
+                            </div>
+                            <div id="fgMaskImportPicker" class="fg-mask-import-picker" style="display:none;"></div>
+                        </div>
+                    </details>
                 </div>
+
                 <div class="slider-group">
                     <label><span>Fırça Boyutu</span><span id="fgMaskBrushSizeVal">40px</span></label>
                     <input type="range" id="fgMaskBrushSize" min="10" max="150" step="1" value="40" oninput="window.ForegroundMask && window.ForegroundMask.setParam('brushSize', this.value)">
@@ -1890,8 +1910,7 @@
                     <input type="range" id="fgMaskOpacity" min="0" max="100" step="1" value="100" oninput="window.ForegroundMask && window.ForegroundMask.setParam('opacity', this.value)">
                 </div>
                 <div class="fg-mask-btn-row" style="margin-bottom:0;">
-                    <button type="button" id="btnFgPreviewStyle" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.cyclePreviewStyle()" title="Önizleme rengini Kırmızı, Mavi ve Siyah Beyaz Maske arasında değiştirir"><i class="fa-solid fa-palette"></i> Kırmızı Ton</button>
-                    <button type="button" id="btnFgReset" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.clearMask()" title="Oluşturulan ön plan maskesini tamamen temizler"><i class="fa-solid fa-trash-can"></i> Sıfırla</button>
+                    <button type="button" id="btnFgReset" class="btn-action" onclick="window.ForegroundMask && window.ForegroundMask.clearMask()" title="Oluşturulan ön plan maskesini tamamen temizler"><i class="fa-solid fa-trash-can"></i> Maskeyi Sıfırla</button>
                 </div>
             </div>
         </details>
@@ -4769,16 +4788,16 @@ Merkezi Konumda</textarea>
 <script src="config.js?v=20261206-3"></script>
 <script src="core/utils.js?v=20261207-1"></script>
 <script src="modules/app-bus.js?v=20261210-1"></script>
-<script src="modules/state.js?v=20261208-1"></script>
+<script src="modules/state.js?v=20261213-1"></script>
 <script src="core/drag.js?v=20261210-3"></script>
 <script src="modules/canvas-core.js?v=20261210-2"></script>
 <script src="addTextHandles.js?v=20261210-1"></script>
 <script src="modules/webgl-photo-engine.js?v=20261203-1"></script>
 <script src="modules/photo-curves.js?v=20261130-1"></script>
 <script src="modules/photo-mask-smart-tools.js?v=20261130-4"></script>
-<script src="modules/photo-masks.js?v=20261201-1"></script>
+<script src="modules/photo-masks.js?v=20261213-1"></script>
 <script src="modules/magic-eraser.js?v=20260924-102"></script>
-<script src="modules/clone-stamp.js?v=20261130-1"></script>
+<script src="modules/clone-stamp.js?v=20261213-1"></script>
 <script src="modules/photo.js?v=20261210-1"></script>
 <script src="modules/custom-presets.js?v=20261123-1"></script>
 <script src="modules/colors.js?v=20261130-1"></script>
@@ -4804,12 +4823,12 @@ Merkezi Konumda</textarea>
 <script src="modules/neon-text.js?v=20261127-5"></script>
 <script src="modules/text-fill-textures.js?v=20261130-1"></script>
 <script src="modules/text-pro-tools.js?v=20261202-1"></script>
-<script src="modules/text-shape-wrap.js?v=20261201-5"></script>
+<script src="modules/text-shape-wrap.js?v=20261213-1"></script>
 <script src="modules/text-free-corner.js?v=20261202-2"></script>
 <script src="modules/text-studio-extras.js?v=20261130-1"></script>
 <script src="modules/foreground-ai-segmenter.js?v=20261130-1"></script>
 <script src="modules/foreground-mask-editor.js?v=20261129-2"></script>
-<script src="modules/foreground-mask.js?v=20261203-1"></script>
+<script src="modules/foreground-mask.js?v=20261213-1"></script>
 
     <script src="ui/fonts.js?v=20261202-1"></script>
 <script src="ui/element.js?v=20261207-1"></script>
@@ -4872,7 +4891,7 @@ Merkezi Konumda</textarea>
                     'modules/three-d-box-handles.js?v=20261130-4',
                     'modules/three-d-badge-bridge.js?v=20261202-3',
                     'modules/three-d-badge-solid.js?v=20261209-1',
-                    'modules/three-d-engine.js?v=20261211-1',
+                    'modules/three-d-engine.js?v=20261213-1',
                     'modules/three-d-icon-picker.js?v=20261210-1',
                     'modules/three-d-context-menu.js?v=20261211-1',
                     'modules/three-d-dock-controls.js?v=20261211-1',
@@ -4881,7 +4900,7 @@ Merkezi Konumda</textarea>
                     'modules/three-d-textures.js?v=20260928-4',
                     'modules/three-d-align.js?v=20261124-1',
                     'modules/three-d-grouping.js?v=20261206-4',
-                    'modules/three-d-smart-sun.js?v=20261201-1',
+                    'modules/three-d-smart-sun.js?v=20261213-1',
                     'modules/three-d-export.js?v=20261206-3'
                 ];
                 for (const src of scripts) {

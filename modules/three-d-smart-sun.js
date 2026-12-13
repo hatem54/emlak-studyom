@@ -8,6 +8,7 @@
 
     let lastAutoAlignedPhotoKey = '';
     let userManuallyCustomizedSun = false;
+    let userCustomizedShadow = false;
     let isSmartModeActive = false;
     let pendingAlignPromise = null;
 
@@ -253,9 +254,11 @@
         }
 
         const curShadowOp = parseFloat(eng.state.shadowOpacity) || 0;
-        if (opts.forceShadow || curShadowOp <= 0.02) {
+        const shadowLockedByUser = !!(userCustomizedShadow || eng.state._shadowCustomized);
+        // Kullanıcı gölgeyi elle kapattıysa (0%) veya ayarladıysa otomatik senkronizasyon gölgeyi tekrar açmasın
+        if (opts.forceShadow || (!shadowLockedByUser && curShadowOp > 0.02)) {
             if (typeof eng.setShadowOpacity === 'function') {
-                eng.setShadowOpacity(Math.round(sunCfg.shadowOpacity * 100));
+                eng.setShadowOpacity(Math.round(sunCfg.shadowOpacity * 100), { fromSmartSun: true });
             }
         }
         if (typeof eng.setShadowSoftness === 'function') {
@@ -313,6 +316,14 @@
                 : { x: 0, y: 0, z: 1 };
 
             const sunCfg = mapSampleToSunState(sample, groundNormal);
+            // Arka plan fotoğrafı yüklenirken kullanıcı manuel güneş/gölge ayarı yaptıysa üzerine yazma
+            if (!opts.force && userManuallyCustomizedSun) {
+                return null;
+            }
+            if (opts.force) {
+                userCustomizedShadow = false;
+                if (eng.state) eng.state._shadowCustomized = false;
+            }
             applySunStateToEngine(sunCfg, {
                 forceShadow: !!opts.force,
                 forceIntensity: !!opts.force
@@ -362,6 +373,14 @@
         isSmartModeActive = false;
     }
 
+    function markShadowCustomized() {
+        userCustomizedShadow = true;
+    }
+
+    function resetShadowOverride() {
+        userCustomizedShadow = false;
+    }
+
     function resetAutoTrack() {
         lastAutoAlignedPhotoKey = '';
         userManuallyCustomizedSun = false;
@@ -373,6 +392,8 @@
         autoAlignIfNeeded,
         recalibrateDepthForPlane,
         markManualOverride,
+        markShadowCustomized,
+        resetShadowOverride,
         resetAutoTrack,
         isAutoActive: () => isSmartModeActive && !userManuallyCustomizedSun
     };

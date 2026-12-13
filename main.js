@@ -3164,7 +3164,7 @@ document.addEventListener('keydown', function(e) {
     }
 
     // 5. Geri Al (Undo) - Ctrl+Z
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+    if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (typeof window.undoGlobal === 'function') {
             window.undoGlobal();
@@ -3174,8 +3174,8 @@ document.addEventListener('keydown', function(e) {
     }
 
     // 6. İleri Al (Redo) - Ctrl+Y veya Ctrl+Shift+Z
-    if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') || 
-        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z')) {
+    if (!e.defaultPrevented && (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') || 
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z'))) {
         e.preventDefault();
         if (typeof window.redoGlobal === 'function') {
             window.redoGlobal();

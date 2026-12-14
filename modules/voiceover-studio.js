@@ -595,13 +595,15 @@
         downloadMP3: function() {
             if (this.currentAudioBlob) {
                 const a = document.createElement('a');
-                a.href = URL.createObjectURL(this.currentAudioBlob);
+                const dlUrl = URL.createObjectURL(this.currentAudioBlob);
+                a.href = dlUrl;
                 a.download = `emlak-reklam-seslendirme-${Date.now()}.mp3`;
                 document.body.appendChild(a);
                 a.click();
                 setTimeout(() => {
-                    document.body.removeChild(a);
-                }, 100);
+                    if (a.parentNode) document.body.removeChild(a);
+                    URL.revokeObjectURL(dlUrl);
+                }, 2500);
             } else if (this.currentBlobUrl) {
                 const a = document.createElement('a');
                 a.href = this.currentBlobUrl;

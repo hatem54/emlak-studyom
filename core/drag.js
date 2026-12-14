@@ -8,38 +8,16 @@
  * - core/utils.js
  */
 
-window.updatePhotoLockState = function(isLocked) {
-    window.isPhotoLocked = isLocked;
-    const lockToggle = document.getElementById('photoLockToggle');
-    if (lockToggle && lockToggle.checked !== isLocked) lockToggle.checked = isLocked;
-    if (isLocked) {
-        document.body.classList.remove('photo-unlocked');
-    } else {
-        document.body.classList.add('photo-unlocked');
-        if (typeof deselectAll === 'function') deselectAll();
-        // ⚡ Görüntü serbest bırakıldığında çizim modunu kapat ki tuvalde sürükleme yapıldığında kopya çizim oluşmasın!
-        if (typeof setDrawMode === 'function') {
-            setDrawMode('off');
-        } else if (typeof window.setDrawMode === 'function') {
-            window.setDrawMode('off');
-        } else {
-            window.drawMode = 'off';
-            const dc = document.getElementById('draw-layer');
-            if (dc) {
-                dc.style.pointerEvents = 'none';
-                dc.style.zIndex = '5';
-            }
-            document.body.classList.remove('draw-mode-active');
+if (typeof window.updatePhotoLockState !== 'function') {
+    window.updatePhotoLockState = function(isLocked) {
+        window.isPhotoLocked = !!isLocked;
+        document.body.classList.toggle('photo-unlocked', !isLocked);
+        if (!isLocked && typeof deselectAll === 'function') deselectAll();
+        if (window.ThreeDEngine && typeof window.ThreeDEngine.onPhotoLockChanged === 'function') {
+            window.ThreeDEngine.onPhotoLockChanged(!!isLocked);
         }
-    }
-    if (typeof window.updateDockLockUI === 'function') {
-        window.updateDockLockUI(isLocked);
-    }
-    // ⚡ 3D Motoru için görsel kilidi değişim hook'u (Görsel serbest olunca 3D seçimi düşer)
-    if (window.ThreeDEngine && typeof window.ThreeDEngine.onPhotoLockChanged === 'function') {
-        window.ThreeDEngine.onPhotoLockChanged(isLocked);
-    }
-};
+    };
+}
 
 function getActiveV4Element() {
     if (typeof isCanvaMode !== 'undefined' && isCanvaMode) {

@@ -170,7 +170,9 @@ async function handleRegister(event) {
         emailRedirectTo: redirectUrl,
         data: { 
           full_name: fullName,
-          subscription_plan: 'pro'
+          subscription_plan: 'pro',
+          consent_version: '2026-12-13',
+          consent_accepted_at: new Date().toISOString()
         }
       }
     });
@@ -299,8 +301,14 @@ async function handleSocialLogin(provider, mode = 'login') {
   try {
     showToast(`${providerName} ile bağlantı kuruluyor...`, 'info');
     
-    // Kullanıcının eylemini (Giriş mi yoksa Kayıt mı?) sakla
+    // Kullanıcının eylemini (Giriş mi yoksa Kayıt mı?) ve KVKK onayını sakla
     localStorage.setItem('emlak_auth_intent', mode);
+    if (mode === 'register') {
+      localStorage.setItem('emlak_pending_consent', JSON.stringify({
+        version: '2026-12-13',
+        accepted_at: new Date().toISOString()
+      }));
+    }
     localStorage.setItem('emlak_remember_me', 'true');
     sessionStorage.setItem('emlak_tab_session', 'active');
 

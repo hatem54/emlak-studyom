@@ -22,7 +22,9 @@ window.getCanvasScaleRatio = function() {
     return Math.max(0.5, canvasW / 1920);
 };
 
-window.getGlobalScale = function() { return (typeof scaleFactor !== 'undefined' ? scaleFactor : 1) * (window.pinchScale || 1); };
+if (typeof window.getGlobalScale !== 'function') {
+    window.getGlobalScale = function() { return (typeof scaleFactor !== 'undefined' ? scaleFactor : 1) * (window.pinchScale || 1); };
+}
 var currentMode='satilik_daire',activeLayout='',scaleFactor=1,selectedEl=null,allIcons=[];
 let drawMode='off',isDrawing=false,drawStartX=0,drawStartY=0,drawPaths=[],drawRedoPaths=[],currentPath=[];
 let extraFieldCounter=0,editingDrawIndex=-1,isCanvaMode=false,activeCanvaId='';

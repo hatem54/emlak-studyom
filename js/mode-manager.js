@@ -47,6 +47,26 @@ async function checkUserMode() {
     if (error) throw error;
     
     if (session && session.user) {
+      // 🛡️ KVKK ONAY SENKRONİZASYONU (Google/OAuth kayıt dönüşünde onay tarihini kaydet)
+      try {
+          const pendingConsentRaw = localStorage.getItem('emlak_pending_consent');
+          if (pendingConsentRaw) {
+              localStorage.removeItem('emlak_pending_consent');
+              const parsedConsent = JSON.parse(pendingConsentRaw);
+              if (parsedConsent && parsedConsent.version) {
+                  window.supabaseClient
+                      .from('profiles')
+                      .update({
+                          consent_accepted_at: parsedConsent.accepted_at || new Date().toISOString(),
+                          consent_version: String(parsedConsent.version).slice(0, 32)
+                      })
+                      .eq('id', session.user.id)
+                      .is('consent_accepted_at', null)
+                      .then(() => {});
+              }
+          }
+      } catch (consentErr) {}
+
       // 🛡️ KAYITSIZ KULLANICI GİRİŞ KONTROLÜ:
       // Kullanıcı sisteme kayıtlı değilken "Google ile Giriş Yap" diyerek geldiyse içeri alma!
       const authIntent = localStorage.getItem('emlak_auth_intent');

@@ -487,6 +487,9 @@ window.updatePhotoLockState = function(isLocked) {
     }
 
     window.updateDockLockUI(!!isLocked);
+    if (window.ThreeDEngine && typeof window.ThreeDEngine.onPhotoLockChanged === 'function') {
+        window.ThreeDEngine.onPhotoLockChanged(!!isLocked);
+    }
 };
 
 window.togglePhotoLockFromDock = function() {

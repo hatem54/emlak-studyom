@@ -661,3 +661,76 @@ CREATE POLICY "visitor_logs_select_admin" ON public.visitor_logs
 CREATE POLICY "visitor_logs_delete_admin" ON public.visitor_logs
     FOR DELETE TO authenticated
     USING (private.is_admin());
+
+-- ========================================================
+-- 11. 📜 KVKK KAYIT ONAYI DENETİM KAYDI (13 Aralık 2026)
+-- ========================================================
+ALTER TABLE public.profiles
+ADD COLUMN IF NOT EXISTS consent_accepted_at TIMESTAMPTZ,
+ADD COLUMN IF NOT EXISTS consent_version TEXT;
+
+CREATE OR REPLACE FUNCTION public.handle_new_user_profile()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+DECLARE
+    v_consent_at TIMESTAMPTZ;
+    v_consent_ver TEXT;
+BEGIN
+    v_consent_ver := NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'consent_version', '')), '');
+    BEGIN
+        v_consent_at := (NEW.raw_user_meta_data->>'consent_accepted_at')::TIMESTAMPTZ;
+    EXCEPTION WHEN OTHERS THEN
+        v_consent_at := NULL;
+    END;
+    IF v_consent_ver IS NOT NULL AND v_consent_at IS NULL THEN
+        v_consent_at := NOW();
+    END IF;
+
+    INSERT INTO public.profiles (id, email, full_name, role, subscription_plan, subscription_expires_at, consent_accepted_at, consent_version, created_at)
+    VALUES (
+        NEW.id,
+        NEW.email,
+        COALESCE(NEW.raw_user_meta_data->>'full_name', 'Yeni Kullanıcı'),
+        'user',
+        'pro',
+        NULL,
+        v_consent_at,
+        v_consent_ver,
+        NOW()
+    )
+    ON CONFLICT (id) DO UPDATE
+    SET email = EXCLUDED.email,
+        full_name = COALESCE(EXCLUDED.full_name, profiles.full_name),
+        subscription_plan = 'pro',
+        consent_accepted_at = COALESCE(profiles.consent_accepted_at, EXCLUDED.consent_accepted_at),
+        consent_version = COALESCE(profiles.consent_version, EXCLUDED.consent_version);
+    RETURN NEW;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.protect_profile_roles()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, private, pg_temp
+AS $prot$
+BEGIN
+    IF NOT private.is_admin() THEN
+        NEW.role := OLD.role;
+        NEW.is_banned := OLD.is_banned;
+        NEW.banned_reason := OLD.banned_reason;
+        IF OLD.consent_accepted_at IS NOT NULL THEN
+            NEW.consent_accepted_at := OLD.consent_accepted_at;
+            NEW.consent_version := OLD.consent_version;
+        END IF;
+        IF current_setting('app.redeeming_license', true) IS DISTINCT FROM 'on' THEN
+            NEW.subscription_plan := OLD.subscription_plan;
+            NEW.subscription_expires_at := OLD.subscription_expires_at;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$prot$;

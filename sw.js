@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'emlak-studiom-v549-20261214-final-polish';
+﻿const CACHE_NAME = 'emlak-studiom-v550-20261214-canonical-seo';
 const CORE_ASSETS = [
   './core/utils.js',
   './modules/app-bus.js',

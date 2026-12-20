@@ -1763,7 +1763,7 @@
     margin-bottom: 8px;
 }
 
-.tb-shapes-search-box i {
+.tb-shapes-search-box > i {
     position: absolute;
     left: 9px;
     top: 50%;

@@ -306,10 +306,17 @@ function captureFullState() {
     };
 }
 
+let _historyRestoreTimer = null;
+
 // Snapshot'ı tuvale eksiksiz ve güvenli şekilde geri yükler
 async function applySnapshot(state) {
     if (!state) return;
+    window._isApplyingHistory = true;
     window.isHistoryRestoring = true;
+    if (_historyRestoreTimer) {
+        clearTimeout(_historyRestoreTimer);
+        _historyRestoreTimer = null;
+    }
 
     try {
         if (window.CanvasEmptyState && typeof window.CanvasEmptyState.dismiss === 'function') {
@@ -424,8 +431,30 @@ async function applySnapshot(state) {
             try { window.SaberEngine.clear(); } catch(e) {}
         }
 
-        // Eski çizim SVG elemanlarını temizle ve yeniden çiz
+        // Eski çizim SVG elemanlarını temizle ve drawPaths dizisinden eksiksiz yeniden inşa et
         document.querySelectorAll('.editable-draw, .draw-svg-item').forEach(el => el.remove());
+        if (typeof drawPaths !== 'undefined' && Array.isArray(drawPaths) && typeof window.createSVGFromPath === 'function') {
+            const drawContainer = (typeof getDrawContainer === 'function')
+                ? getDrawContainer()
+                : (document.getElementById('ui-layer') || document.getElementById('canvas-container'));
+            drawPaths.forEach((p, idx) => {
+                if (!p) return;
+                const svgEl = window.createSVGFromPath(p);
+                if (!svgEl) return;
+                p.el = svgEl;
+                svgEl.dataset.pathIndex = idx;
+                if (p.id) svgEl.dataset.pathId = p.id;
+                if (drawContainer && !svgEl.parentElement) drawContainer.appendChild(svgEl);
+                if (typeof bindDrag === 'function') bindDrag(svgEl);
+                if (typeof window.updateSinglePathSvg === 'function') window.updateSinglePathSvg(p);
+                if ((p.hasSaber || p.saber) && typeof window.applySaberToPath === 'function') {
+                    window.applySaberToPath(idx, p.saberOptions || window.saberState);
+                }
+            });
+            window.lastActiveDrawPath = drawPaths.length > 0 ? drawPaths[drawPaths.length - 1] : null;
+        } else {
+            window.lastActiveDrawPath = null;
+        }
         if (typeof redrawAll === 'function') redrawAll();
         if (typeof updateDrawHistory === 'function') updateDrawHistory();
 
@@ -497,8 +526,15 @@ async function applySnapshot(state) {
             }
         }
 
-        const kolajWrap = document.getElementById('kolaj-wrapper');
+        let kolajWrap = document.getElementById('kolaj-wrapper');
         if (state.kolajState) {
+            const containerEl = document.getElementById('canvas-container');
+            if (!kolajWrap && containerEl) {
+                kolajWrap = document.createElement('div');
+                kolajWrap.id = 'kolaj-wrapper';
+                kolajWrap.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;z-index:3;box-sizing:border-box;overflow:hidden;';
+                containerEl.appendChild(kolajWrap);
+            }
             if (kolajWrap) {
                 // Güvenlik (XSS)
                 if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
@@ -507,6 +543,8 @@ async function applySnapshot(state) {
                     kolajWrap.innerHTML = state.kolajState.html;
                 }
                 kolajWrap.style.background = state.kolajState.bg;
+                kolajWrap.style.zIndex = '3';
+                window._kolajAktif = true;
                 if (typeof _kolajFormatGuncelle === 'function') _kolajFormatGuncelle();
             }
         } else if (kolajWrap) {
@@ -544,7 +582,7 @@ async function applySnapshot(state) {
                          '#canva-render-layer > .draggable, #canva-render-layer > .canvas-el';
 
         document.querySelectorAll(selector).forEach(el => {
-            if (!builtInIds.has(el.id)) {
+            if (!builtInIds.has(el.id) && !el.classList.contains('editable-draw')) {
                 if (window.SaberEngine && typeof window.SaberEngine.removeTextSaber === 'function') {
                     if (el.classList.contains('neon-text-el') || el.dataset?.saberActive === 'true') {
                         window.SaberEngine.removeTextSaber(el);
@@ -644,6 +682,9 @@ async function applySnapshot(state) {
                 window.SaberEngine.updateTextSaberPositions();
             }
         }
+        if (typeof window.syncIconRegistry === 'function') {
+            window.syncIconRegistry();
+        }
 
         // 5.5. Şablon Çerçevelerini Geri Yükle (TemplateBuilder Image Frames)
         document.querySelectorAll('.tb-image-frame').forEach(f => f.remove());
@@ -696,7 +737,9 @@ async function applySnapshot(state) {
                 const el = document.getElementById(id);
                 const data = state.standardElements[id];
                 if (el && data) {
-                    if (data.innerText !== undefined && id !== 'elDetails') el.innerText = data.innerText;
+                    if (data.innerText !== undefined && id !== 'elDetails' && id !== 'elLogo') {
+                        el.innerText = data.innerText;
+                    }
                     if (data.innerHTML !== undefined && id === 'elDetails') {
                         if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
                             el.innerHTML = window.DOMPurify.sanitize(data.innerHTML);
@@ -707,10 +750,24 @@ async function applySnapshot(state) {
                     if (data.style) el.setAttribute('style', data.style);
                     if (data.visibility) el.style.visibility = data.visibility;
                     if (data.display) el.style.display = data.display;
+                    if (data.dataset && typeof data.dataset === 'object') {
+                        Object.keys(data.dataset).forEach(k => {
+                            if (data.dataset[k] !== undefined) el.dataset[k] = data.dataset[k];
+                        });
+                    }
                     if (id === 'elLogo' && data.logoSrc !== undefined) {
-                        el.src = data.logoSrc;
-                        const img = el.querySelector('img');
-                        if (img) img.src = data.logoSrc;
+                        let img = el.querySelector('img');
+                        if (!img) {
+                            img = document.createElement('img');
+                            img.id = 'elLogoImg';
+                            img.alt = '';
+                            img.style.cssText = 'width:100%; height:auto; display:block; pointer-events:none; border-radius:inherit; object-fit:contain;';
+                            el.appendChild(img);
+                        }
+                        if (img) {
+                            if (data.logoSrc) img.src = data.logoSrc;
+                            else img.removeAttribute('src');
+                        }
                     }
                 }
             });
@@ -734,8 +791,10 @@ async function applySnapshot(state) {
     } catch (err) {
         console.error("History restore error:", err);
     } finally {
-        setTimeout(() => {
+        window._isApplyingHistory = false;
+        _historyRestoreTimer = setTimeout(() => {
             window.isHistoryRestoring = false;
+            _historyRestoreTimer = null;
         }, 120);
     }
 }
@@ -759,10 +818,10 @@ function _historySig(obj) {
 
 // Global Geçmiş Kaydetme Fonksiyonu (Debounced / Immediate & Duplicate Korumalı)
 window.recordHistory = function(desc = '', immediate = false) {
-    if (window.isHistoryRestoring) return;
+    if (window._isApplyingHistory) return;
 
     const doRecord = () => {
-        if (window.isHistoryRestoring) return;
+        if (window._isApplyingHistory) return;
         const snap = captureFullState();
         snap.desc = desc || 'Aksiyon';
         
@@ -833,7 +892,7 @@ window.undoGlobal = async function() {
         clearTimeout(historyRecordTimeout);
         historyRecordTimeout = null;
     }
-    if (window.isHistoryRestoring) return;
+    if (window._isApplyingHistory) return;
     if (window.undoStack.length <= 1) {
         return;
     }
@@ -860,7 +919,7 @@ window.redoGlobal = async function() {
         clearTimeout(historyRecordTimeout);
         historyRecordTimeout = null;
     }
-    if (window.isHistoryRestoring) return;
+    if (window._isApplyingHistory) return;
     if (window.redoStack.length === 0) {
         return;
     }

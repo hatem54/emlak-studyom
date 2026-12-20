@@ -3659,6 +3659,13 @@
             syncUI();
             return true;
         }
+        if (state.activeTool !== null) {
+            if (state.undoStack.length > 0) {
+                undoLastStroke();
+                syncUI();
+            }
+            return true;
+        }
         if (_isMaskEditingContext() && state.undoStack.length > 0) {
             const ok = undoLastStroke();
             if (ok) syncUI();
@@ -3668,6 +3675,13 @@
     }
 
     function handleRedoRequest() {
+        if (state.activeTool !== null) {
+            if (state.redoStack.length > 0) {
+                redoLastStroke();
+                syncUI();
+            }
+            return true;
+        }
         if (_isMaskEditingContext() && state.redoStack.length > 0) {
             const ok = redoLastStroke();
             if (ok) syncUI();

@@ -24,7 +24,7 @@
                     return resolve();
                 }
                 existing.addEventListener('load', () => resolve(), { once: true });
-                existing.addEventListener('error', (e) => reject(e), { once: true });
+                existing.addEventListener('error', () => reject(new Error('Script yuklenemedi: ' + src)), { once: true });
                 return;
             }
             const s = document.createElement('script');
@@ -36,7 +36,7 @@
                 if (s.dataset) s.dataset.loaded = '1';
                 resolve();
             };
-            s.onerror = (e) => reject(e);
+            s.onerror = () => reject(new Error('Script yuklenemedi: ' + src));
             document.body.appendChild(s);
         });
     }
@@ -51,7 +51,8 @@
     }
 
     // Gerekli alt modülleri asenkron hazırla (Leaflet + Satellite çekirdek + Kadastro + Ölçüm + Drone Rig)
-    window.ensureSatelliteMapLoaded = function() {
+    window.ensureSatelliteMapLoaded = function(opts) {
+        const isSilent = !!(opts && opts.silent);
         if (window.SatelliteMapModule && typeof window.SatelliteMapModule.openModal === 'function' && window.DroneRigEngine && window.L) {
             return Promise.resolve(true);
         }
@@ -71,7 +72,12 @@
                 await loadScript('modules/drone-rig.js?v=20260930-1');
                 return !!(window.SatelliteMapModule && typeof window.SatelliteMapModule.openModal === 'function');
             } catch(e) {
-                console.error('[SatelliteMap] Alt modüller yüklenirken hata oluştu:', e);
+                const detail = (e && e.message) ? e.message : String(e);
+                if (isSilent) {
+                    console.warn('[SatelliteMap] Arka plan ön yüklemesi atlandı:', detail);
+                } else {
+                    console.error('[SatelliteMap] Alt modüller yüklenirken hata oluştu:', detail);
+                }
                 window._satMapLoadPromise = null;
                 return false;
             }
@@ -87,7 +93,7 @@
             const run = function() {
                 setTimeout(function() {
                     if (typeof window.ensureSatelliteMapLoaded === 'function') {
-                        window.ensureSatelliteMapLoaded();
+                        window.ensureSatelliteMapLoaded({ silent: true });
                     }
                 }, 1600);
             };

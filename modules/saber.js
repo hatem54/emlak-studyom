@@ -1388,9 +1388,11 @@ window.SaberEngine = (function() {
             }
             return true; // Metin saber'ı ise tut
         });
-        const app = getApp();
         if (app && app.renderer && app.stage) {
             try { app.renderer.render(app.stage); } catch(e) {}
+        }
+        if (sabers.length === 0 && app && app.ticker && app.ticker.started) {
+            app.ticker.stop();
         }
     }
     

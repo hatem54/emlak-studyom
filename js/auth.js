@@ -303,6 +303,8 @@ async function handleSocialLogin(provider, mode = 'login') {
     
     // Kullanıcının eylemini (Giriş mi yoksa Kayıt mı?) ve KVKK onayını sakla
     localStorage.setItem('emlak_auth_intent', mode);
+    localStorage.setItem('emlak_auth_intent_ts', String(Date.now()));
+    sessionStorage.setItem('emlak_oauth_pending', mode);
     if (mode === 'register') {
       localStorage.setItem('emlak_pending_consent', JSON.stringify({
         version: '2026-12-13',
@@ -314,7 +316,7 @@ async function handleSocialLogin(provider, mode = 'login') {
 
     // Çift slash (//app.html) riskini önleyen temiz yönlendirme adresi
     const basePath = window.location.pathname.replace(/\/index\.html$/, '').replace(/\/+$/, '');
-    const redirectUrl = window.location.origin + (basePath ? basePath : '') + '/app.html?mode=pro';
+    const redirectUrl = window.location.origin + (basePath ? basePath : '') + '/app.html';
 
     const { data, error } = await client.auth.signInWithOAuth({
       provider: provider,
@@ -327,6 +329,8 @@ async function handleSocialLogin(provider, mode = 'login') {
 
   } catch (error) {
     localStorage.removeItem('emlak_auth_intent');
+    localStorage.removeItem('emlak_auth_intent_ts');
+    sessionStorage.removeItem('emlak_oauth_pending');
     console.error(`${providerName} ile giriş hatası:`, error);
     let msg = (error && error.message) ? error.message : '';
     if (msg.includes('provider is not enabled') || msg.includes('not configured') || msg.includes('Unsupported provider') || msg.includes('Validation failed') || msg.includes('not supported')) {
@@ -475,9 +479,28 @@ window.goToDemo = goToDemo;
 // Recovery, OAuth bağlantısı ve oturum durumu dinleyicisi
 window.addEventListener('DOMContentLoaded', async () => {
   const client = window.supabaseClient || (typeof initSupabase === 'function' ? initSupabase() : null);
-  
+  const initialHash = (typeof window.__INITIAL_AUTH_HASH__ === 'string' && window.__INITIAL_AUTH_HASH__)
+    ? window.__INITIAL_AUTH_HASH__
+    : (window.location.hash || '');
+  const initialSearch = (typeof window.__INITIAL_AUTH_SEARCH__ === 'string' && window.__INITIAL_AUTH_SEARCH__)
+    ? window.__INITIAL_AUTH_SEARCH__
+    : (window.location.search || '');
+  const urlParams = new URLSearchParams(initialSearch);
+  const hashParams = new URLSearchParams(initialHash.replace(/^#/, ''));
+  const isRecoveryFlow = initialHash.includes('type=recovery') || initialSearch.includes('type=recovery');
+
+  // 0. OAuth dönüş hatası varsa temizle ve kullanıcıyı bilgilendir
+  const oauthErr = urlParams.get('error') || hashParams.get('error');
+  const oauthErrDesc = urlParams.get('error_description') || hashParams.get('error_description');
+  if (oauthErr || oauthErrDesc) {
+    localStorage.removeItem('emlak_auth_intent');
+    localStorage.removeItem('emlak_auth_intent_ts');
+    sessionStorage.removeItem('emlak_oauth_pending');
+    showToast('Google ile giriş tamamlanamadı: ' + (oauthErrDesc || oauthErr), 'error');
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+
   // 1. Kayıt olmadan "Google ile Giriş Yap" diyenlerin yakalanması
-  const urlParams = new URLSearchParams(window.location.search);
   if (urlParams.get('auth_error') === 'not_registered') {
     window.history.replaceState({}, document.title, window.location.pathname);
     setTimeout(() => {
@@ -504,11 +527,44 @@ window.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
+  function completeOAuthRedirectIfNeeded(session) {
+    if (!session || !session.user || isRecoveryFlow) return false;
+    const hasOAuthCallback = initialHash.includes('access_token=') ||
+      initialHash.includes('id_token=') ||
+      /[?&]code=/.test(initialSearch);
+    const intentTs = parseInt(localStorage.getItem('emlak_auth_intent_ts') || '0', 10);
+    const hasFreshIntent = Boolean(sessionStorage.getItem('emlak_oauth_pending')) ||
+      (Boolean(localStorage.getItem('emlak_auth_intent')) && intentTs > 0 && (Date.now() - intentTs) < 300000);
+
+    if (!hasOAuthCallback && !hasFreshIntent) return false;
+    if (window._emlakOAuthRedirectStarted) return true;
+    window._emlakOAuthRedirectStarted = true;
+
+    sessionStorage.removeItem('emlak_oauth_pending');
+    localStorage.removeItem('emlak_auth_intent_ts');
+
+    const createdAt = new Date(session.user.created_at).getTime();
+    const isNewlyCreated = !isNaN(createdAt) && (Date.now() - createdAt) < 180000;
+    if (isNewlyCreated) {
+      localStorage.setItem('emlak_oauth_new_user', 'true');
+    }
+
+    closeModal();
+    showToast('Giriş başarılı, stüdyoya yönlendiriliyorsunuz...', 'success');
+    setTimeout(() => {
+      window.location.replace('app.html?mode=pro');
+    }, 150);
+    return true;
+  }
+
   if (client) {
-    // 2. Mevcut oturumu denetle ve Landing Page butonlarını güncelle
+    // 2. Mevcut oturumu denetle: OAuth dönüşüyse hemen app.html'e geçir, değilse Navbar'ı güncelle
     try {
       const { data: { session } } = await client.auth.getSession();
       if (session && session.user) {
+        if (completeOAuthRedirectIfNeeded(session)) {
+          return;
+        }
         // Navbar'daki Giriş Yap butonlarını "Stüdyoya Git" yap
         const loginBtns = document.querySelectorAll('button[onclick*="openModal(\'login\')"]');
         loginBtns.forEach(btn => {
@@ -522,30 +578,14 @@ window.addEventListener('DOMContentLoaded', async () => {
     client.auth.onAuthStateChange(async (event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         openModal('reset');
-      } else if (event === 'SIGNED_IN' && session && session.user) {
-        // Sadece OAuth dönüşünde hash varsa çalış (şifre sıfırlama linkini yakalama)
-        if (window.location.hash && (window.location.hash.includes('access_token') || window.location.hash.includes('id_token')) && !window.location.hash.includes('type=recovery')) {
-          const authIntent = localStorage.getItem('emlak_auth_intent');
-          localStorage.removeItem('emlak_auth_intent');
-          
-          const createdAt = new Date(session.user.created_at).getTime();
-          const isNewlyCreated = (Date.now() - createdAt) < 180000;
-          if (isNewlyCreated) {
-            localStorage.setItem('emlak_oauth_new_user', 'true');
-          }
-
-          closeModal();
-          showToast('✅ Giriş başarılı! Yönlendiriliyorsunuz...', 'success');
-          setTimeout(() => {
-            window.location.href = 'app.html?mode=pro';
-          }, 600);
-        }
+      } else if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session && session.user) {
+        completeOAuthRedirectIfNeeded(session);
       }
     });
   }
 
   // Sadece şifre sıfırlama (recovery) linkiyle gelindiyse reset modalını aç:
-  if (window.location.hash && window.location.hash.includes('type=recovery')) {
+  if (isRecoveryFlow) {
     setTimeout(() => {
       openModal('reset');
     }, 400);

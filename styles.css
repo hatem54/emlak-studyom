@@ -1388,6 +1388,15 @@ svg, .callout-svg-container svg, .is-svg-icon svg, .draw-svg-item, #drawCanvas {
     .app-header { justify-content: space-between !important; }
     .app-header .header-right { position: relative; right: 0; }
     .app-header .logo img { height: 85px !important; width: auto; object-fit: contain !important; }
+    body:not([data-theme="light"]) .app-header .logo {
+        display: inline-flex;
+        align-items: center;
+        background: rgba(248, 250, 252, 0.94);
+        padding: 4px 12px;
+        border-radius: 12px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    }
+    body:not([data-theme="light"]) .app-header .logo img { height: 68px !important; }
 }
 
 /* ===== APP.HTML MOBILE FULL RESTRUCTURE ===== */
@@ -4971,6 +4980,12 @@ body[data-theme="light"] #iconSettingsPanel summary {
     border-color: #334155 !important;
 }
 
+body[data-theme="dark"] #btnBgTransparent.active {
+    background: #1e293b !important;
+    color: #f8fafc !important;
+    border-color: #38bdf8 !important;
+}
+
 .tb-action-grid-2 .btn-action,
 .tb-action-grid-3 .btn-action {
     margin: 0 !important;
@@ -5860,8 +5875,25 @@ body[data-theme="dark"] .desc-toggle-title {
     transition: all 0.15s ease !important;
 }
 .desc-toggle-btn-outline:hover {
-    transform: translateY(-1px) !important;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+}
+body:not([data-theme="light"]) #tplFrameGlowDirection {
+    background: #1e293b !important;
+    color: #f8fafc !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
+}
+body:not([data-theme="light"]) #tplFrameGlowDirection option {
+    background: #0f172a;
+    color: #f8fafc;
+}
+body[data-theme="light"] #tplFrameGlowDirection {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+body[data-theme="light"] #tplFrameGlowDirection option {
+    background: #ffffff;
+    color: #0f172a;
 }
 body[data-theme="dark"] .desc-toggle-btn-outline {
     border-color: rgba(255, 255, 255, 0.2) !important;

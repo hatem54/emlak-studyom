@@ -104,18 +104,19 @@ function showSaberAnimModal(options = {}) {
 // Animasyon toggle olaylarını bağla
 function bindAnimToggleEvents(checkbox, id, controlToggle) {
     if (!checkbox) return;
+    const isProLocked = () => checkbox.dataset.proLocked === 'true' || window.APP_MODE === 'demo';
     if (checkbox.dataset.bound === 'true') {
-        checkbox.disabled = false;
+        if (!isProLocked()) checkbox.disabled = false;
         return;
     }
     checkbox.dataset.bound = 'true';
-    checkbox.disabled = false;
-    checkbox.checked = getSaberAnimState(id);
+    if (!isProLocked()) checkbox.disabled = false;
+    checkbox.checked = isProLocked() ? false : getSaberAnimState(id);
     if (controlToggle && id !== 'saberEnergyNodesAnim') {
-        checkbox.disabled = !controlToggle.checked;
+        if (!isProLocked()) checkbox.disabled = !controlToggle.checked;
         controlToggle.addEventListener('change', () => {
-            checkbox.disabled = !controlToggle.checked;
-            if (controlToggle.checked && checkbox.checked) {
+            if (!isProLocked()) checkbox.disabled = !controlToggle.checked;
+            if (controlToggle.checked && checkbox.checked && !isProLocked()) {
                 applySaberAnimation(id, true);
             } else {
                 applySaberAnimation(id, false);

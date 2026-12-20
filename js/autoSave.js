@@ -476,6 +476,7 @@ async function performAutoSave() {
             customItems.push({
                 kind: 'text',
                 text: text,
+                isTbLayoutText: el.classList.contains('tb-layout-text'),
                 isBox: isBox,
                 isBadge: isBadge,
                 label: el.dataset.label || (isBox ? 'Özel Kutu' : 'Serbest Yazı'),
@@ -617,6 +618,27 @@ async function performAutoSave() {
             }
         }
 
+        // E2. Şablon Düzenle Bilgi Kartı (#tb-active-info-card)
+        const activeInfoCard = document.getElementById('tb-active-info-card');
+        if (activeInfoCard && window.TemplateInfoCard) {
+            state.tbInfoCard = {
+                position: window.TemplateInfoCard.currentPosition || 'bottom',
+                theme: window.TemplateInfoCard.currentTheme || 'luxury-dark',
+                customBg: window.TemplateInfoCard.customBg || '',
+                title: activeInfoCard.querySelector('.tb-ic-title')?.textContent?.trim() || '',
+                sub: activeInfoCard.querySelector('.tb-ic-sub')?.textContent?.trim() || '',
+                price: activeInfoCard.querySelector('.tb-ic-price')?.textContent?.trim() || '',
+                agent: activeInfoCard.querySelector('.tb-ic-agent')?.textContent?.trim() || '',
+                specs: Array.from(activeInfoCard.querySelectorAll('.tb-ic-spec-pill')).map(s => s.textContent.trim()),
+                left: activeInfoCard.style.left || '',
+                top: activeInfoCard.style.top || '',
+                width: activeInfoCard.style.width || '',
+                height: activeInfoCard.style.height || ''
+            };
+        } else {
+            state.tbInfoCard = null;
+        }
+
         // 3D Stüdyo Katmanı Verileri
         if (window.ThreeDEngine && typeof window.ThreeDEngine.getDataToSave === 'function') {
             state.threeDData = window.ThreeDEngine.getDataToSave();
@@ -650,7 +672,8 @@ async function performAutoSave() {
             ch: state.canvaHtml ? state.canvaHtml.length : 0,
             td: state.threeDData,
             pc: state.photoCurves,
-            tbf: state.tbFrames ? ((typeof _historySig === 'function') ? _historySig(state.tbFrames) : JSON.stringify(state.tbFrames.map(f => [f.id, f.style, (f.imgSrc || '').length]))) : ''
+            tbf: state.tbFrames ? ((typeof _historySig === 'function') ? _historySig(state.tbFrames) : JSON.stringify(state.tbFrames.map(f => [f.id, f.style, (f.imgSrc || '').length]))) : '',
+            tbic: state.tbInfoCard || null
         });
         if (window._lastAutoSaveSignature === currentSignature) {
             return;
@@ -982,6 +1005,36 @@ async function applyRestoredState(state) {
             }
         }
 
+        // 6.4. Şablon Düzenle Bilgi Kartını Geri Yükle (#tb-active-info-card)
+        if (state.tbInfoCard && window.TemplateInfoCard) {
+            try {
+                const ic = state.tbInfoCard;
+                window.TemplateInfoCard.currentTheme = ic.theme || 'luxury-dark';
+                window.TemplateInfoCard.userManuallySelectedTheme = true;
+                window.TemplateInfoCard.customBg = ic.customBg || null;
+                window.TemplateInfoCard.savedFrameSnapshots = [];
+                window.TemplateInfoCard.addCard(ic.position || 'bottom', {
+                    title: ic.title || undefined,
+                    sub: ic.sub || undefined,
+                    price: ic.price || undefined,
+                    agent: ic.agent || undefined,
+                    specs: Array.isArray(ic.specs) && ic.specs.length > 0 ? ic.specs : undefined
+                });
+                const restoredCard = document.getElementById('tb-active-info-card');
+                if (restoredCard) {
+                    if (ic.left) restoredCard.style.left = ic.left;
+                    if (ic.top) restoredCard.style.top = ic.top;
+                    if (ic.width) restoredCard.style.width = ic.width;
+                    if (ic.height) restoredCard.style.height = ic.height;
+                }
+                const themeSel = document.getElementById('tbInfoCardTheme');
+                if (themeSel) themeSel.value = window.TemplateInfoCard.currentTheme;
+                window.TemplateInfoCard.savedFrameSnapshots = null;
+            } catch (icErr) {
+                console.warn('[AutoSave] Bilgi kartı geri yüklenemedi:', icErr);
+            }
+        }
+
         // 6.1. Global Font Ayarını Geri Yükle
         const fontToRestore = state.currentFont || localStorage.getItem('emlakstudiom_currentFont') || '';
         if (fontToRestore) {
@@ -1084,7 +1137,13 @@ async function applyRestoredState(state) {
                         el.style.transform = `rotate(${item.rotation}deg)`;
                     }
                     if (el.dataset.saberActive === 'true') el.classList.add('neon-text-el');
-                    el.style.zIndex = '9999';
+                    if (item.isTbLayoutText) el.classList.add('tb-layout-text');
+                    if (el.dataset.behindMask === 'true') {
+                        const backZ = parseInt(el.dataset.layerZIndex, 10);
+                        el.style.setProperty('z-index', (!isNaN(backZ) && backZ < 18) ? String(backZ) : '12', 'important');
+                    } else {
+                        el.style.zIndex = item.isTbLayoutText ? '300' : '9999';
+                    }
                     el.style.display = 'block';
                     el.style.boxSizing = 'border-box';
                     el.style.overflow = 'visible';

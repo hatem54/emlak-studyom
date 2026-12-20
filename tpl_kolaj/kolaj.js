@@ -372,6 +372,9 @@ function _kolajTemizle(){
         es.style.removeProperty('opacity');
         es.style.removeProperty('pointer-events');
     }
+    if (window.PhotoStagingArchive && typeof window.PhotoStagingArchive.syncCanvasCarouselBadge === 'function') {
+        window.PhotoStagingArchive.syncCanvasCarouselBadge();
+    }
 }
 window._kolajTemizle = _kolajTemizle;
 window.kolajTemizle = _kolajTemizle;
@@ -392,11 +395,13 @@ function _kolajWrapper(bg1, bg2){
     }
     var w = document.createElement('div');
     w.id = 'kolaj-wrapper';
-    w.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;z-index:15;box-sizing:border-box;overflow:hidden;'+
+    w.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;z-index:3;box-sizing:border-box;overflow:hidden;'+
         'background:linear-gradient(135deg,'+bg1+' 0%,'+bg2+' 100%);';
     if (window.TemplateFrame && typeof window.TemplateFrame.onTemplateChanged === 'function') {
         window.TemplateFrame.onTemplateChanged('kolaj', 'kolaj');
     }
+    var cb = document.getElementById('canvasCarouselBadge');
+    if (cb) cb.style.display = 'none';
     return w;
 }
 
@@ -1738,8 +1743,9 @@ function _bindCerceveEditor(cerceve, focusedBilgi){
             _kolajDurumKaydet();
         };
     }
+    var icerik = document.getElementById('cerceveEditorIcerik');
     var bilgiEls = Array.from(cerceve.querySelectorAll('[data-bilgi]'));
-    var fieldInputs = icerik.querySelectorAll('.ce-bilgi-input');
+    var fieldInputs = icerik ? icerik.querySelectorAll('.ce-bilgi-input') : [];
     if (fieldInputs.length > 0) {
         fieldInputs.forEach(function(inp){
             var idx = parseInt(inp.dataset.ceIdx, 10);
@@ -2114,8 +2120,8 @@ console.log('✏️ Çift tık düzenleme sistemi yüklendi');
 // Duplicate wrapper temizler + Sadece 3 ana sekmede müdahale
 // ============================================================
 
-// Canva'ya ait katmanlar (photo-layer HARİÇ)
-var _canvaKatmanlariV21 = ['shadow-overlay', 'highlight-overlay', 'vignette-layer', 'mask-layer', 'canva-render-layer', 'ui-layer'];
+// Canva'ya ait katmanlar (photo-layer ve ui-layer HARİÇ - kullanıcı 2D yazı/çizim/ikon/rozetleri görünür kalmalı)
+var _canvaKatmanlariV21 = ['shadow-overlay', 'highlight-overlay', 'vignette-layer', 'mask-layer', 'canva-render-layer'];
 
 // TÜM duplicate kolaj-wrapper'ları sil (sadece 1 tane kalsın)
 function _duplicateKolajTemizle(){
@@ -2163,7 +2169,11 @@ function _sekmeGecisYonet(tab){
         // (normal Canva şablonları çalışsın, kolaj üstüne çıkmasın)
     }
     
-    // 3) PHOTO-LAYER'ı GARANTİLE (asla gizlenmesin)
+    // 3) UI-LAYER & PHOTO-LAYER'ı GARANTİLE (asla gizlenmesin)
+    var ul = document.getElementById('ui-layer');
+    if(ul && ul.style.display === 'none'){
+        ul.style.removeProperty('display');
+    }
     var pl = document.getElementById('photo-layer');
     if(pl && pl.style.display === 'none'){
         pl.style.removeProperty('display');

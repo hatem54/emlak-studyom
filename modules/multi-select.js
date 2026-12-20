@@ -107,8 +107,8 @@
                 <div style="display:flex; gap:4px; margin-bottom:12px; flex-wrap:wrap;">
                     <button class="btn-action" id="msBtnGroup" style="height:30px; margin:0 !important; padding:4px 8px; flex:1;" onclick="if(window.groupSelected) window.groupSelected(); if(window.ThreeDGrouping && typeof window.ThreeDGrouping.groupSelectedElements === 'function') window.ThreeDGrouping.groupSelectedElements();" title="Grup Yap"><i class="fa-solid fa-object-group"></i></button>
                     <button class="btn-action" id="msBtnUngroup" style="height:30px; margin:0 !important; padding:4px 8px; flex:1;" onclick="if(window.ungroupSelected) window.ungroupSelected(); if(window.ThreeDGrouping && typeof window.ThreeDGrouping.ungroupSelectedElements === 'function') window.ThreeDGrouping.ungroupSelectedElements();" title="Grubu Boz"><i class="fa-solid fa-object-ungroup"></i></button>
-                    <button class="btn-action" style="height:30px; margin:0 !important; padding:4px 8px; flex:1;" onclick="multiSelectBringToFront()" title="En Öne Getir"><i class="fa-solid fa-arrow-up-from-bracket"></i></button>
-                    <button class="btn-action" style="height:30px; margin:0 !important; padding:4px 8px; flex:1;" onclick="multiSelectSendToBack()" title="En Arkaya Gönder"><i class="fa-solid fa-arrow-down-to-bracket"></i></button>
+                    <button class="btn-action" style="height:30px; margin:0 !important; padding:4px 8px; flex:1;" onclick="multiSelectBringToFront()" title="En Öne Getir"><i class="fa-solid fa-angles-up"></i></button>
+                    <button class="btn-action" style="height:30px; margin:0 !important; padding:4px 8px; flex:1;" onclick="multiSelectSendToBack()" title="En Arkaya Gönder"><i class="fa-solid fa-angles-down"></i></button>
                     <button class="btn-action" style="height:30px; margin:0 !important; padding:4px 8px; flex:1;" onclick="multiSelectDuplicate()" title="Çoğalt"><i class="fa-solid fa-clone"></i></button>
                     <button class="btn-action" style="height:30px; margin:0 !important; padding:4px 8px; flex:1; color:#ef4444; border-color:rgba(239, 68, 68, 0.3);" onclick="multiSelectDelete()" title="Toplu Sil"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
@@ -935,6 +935,8 @@
             
             if (typeof makeDraggable === 'function') {
                 makeDraggable(clone);
+            } else if (typeof bindDrag === 'function') {
+                bindDrag(clone);
             }
             if (typeof enableInlineEdit === 'function') {
                 enableInlineEdit(clone);
@@ -967,6 +969,7 @@
         }
         
         if (typeof updateMultiSelectUI === 'function') updateMultiSelectUI();
+        if (typeof window.syncIconRegistry === 'function') window.syncIconRegistry();
         if (typeof window.renderLayers === 'function') window.renderLayers();
         if (typeof window.recordHistory === 'function') window.recordHistory('Öğe Çoğaltıldı');
     };
@@ -1034,6 +1037,7 @@
         
         if (typeof redrawAll === 'function') redrawAll();
         if (typeof updateDrawHistory === 'function') updateDrawHistory();
+        if (typeof window.syncIconRegistry === 'function') window.syncIconRegistry();
         if (typeof window.recordHistory === 'function') window.recordHistory('Toplu Silme');
         if (typeof window.renderLayers === 'function') window.renderLayers();
         window.updateMultiSelectUI();

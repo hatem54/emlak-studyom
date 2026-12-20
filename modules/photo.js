@@ -1228,9 +1228,10 @@ window.PhotoLayerManager = {
     
     addLayer: function() {
         this.saveActiveState();
+        const layerId = this.nextId++;
         this.layers.push({
-            id: this.nextId++,
-            name: 'Katman ' + this.nextId,
+            id: layerId,
+            name: 'Katman ' + layerId,
             state: {}
         });
         this.activeIndex = this.layers.length - 1;

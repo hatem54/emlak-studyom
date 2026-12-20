@@ -870,10 +870,17 @@ setTimeout(bindPixelSliders, 2000);
     window.pickHslColorFromPhoto = async function() {
         const btn = document.getElementById('hslEyedropperBtn');
 
+        if (typeof window._hslCanvasEyedropperCleanup === 'function') {
+            window._hslCanvasEyedropperCleanup();
+            return;
+        }
+
         // 1. Modern Chromium EyeDropper API (Piksel büyüteçli doğal damlalık)
         if (window.EyeDropper) {
+            const startedAt = performance.now();
             try {
                 if (btn) {
+                    btn.classList.add('active');
                     btn.style.borderColor = '#3b82f6';
                     btn.style.color = '#3b82f6';
                 }
@@ -882,22 +889,29 @@ setTimeout(bindPixelSliders, 2000);
                 if (result && result.sRGBHex) {
                     window.applyPickedColorToHsl(result.sRGBHex);
                 }
+                return;
             } catch (err) {
-                // Kullanıcı ESC ile iptal ettiğinde
+                const elapsedMs = performance.now() - startedAt;
+                const userCancelledDialog = err && err.name === 'AbortError' && elapsedMs >= 120;
+                if (userCancelledDialog) {
+                    return;
+                }
+                // Webview / headless ortamda EyeDropper anında reddedilirse tuval piksel yakalamaya düş
             } finally {
                 if (btn) {
+                    btn.classList.remove('active');
                     btn.style.borderColor = '';
                     btn.style.color = '';
                 }
             }
-            return;
         }
 
-        // 2. Fallback: EyeDropper desteklenmiyorsa tuval üzerinden piksel yakalama
+        // 2. Fallback: EyeDropper desteklenmiyorsa veya engellendiyse tuval üzerinden piksel yakalama
         const canvasContainer = document.getElementById('canvas-container');
         if (!canvasContainer) return;
 
         if (btn) {
+            btn.classList.add('active');
             btn.style.borderColor = '#3b82f6';
             btn.style.color = '#3b82f6';
         }
@@ -911,27 +925,38 @@ setTimeout(bindPixelSliders, 2000);
         const cleanup = () => {
             canvasContainer.style.cursor = oldCursor;
             if (btn) {
+                btn.classList.remove('active');
                 btn.style.borderColor = '';
                 btn.style.color = '';
             }
             canvasContainer.removeEventListener('click', onCanvasClick, true);
             window.removeEventListener('keydown', onCancelKey);
+            window._hslCanvasEyedropperCleanup = null;
         };
+        window._hslCanvasEyedropperCleanup = cleanup;
 
         const onCanvasClick = (e) => {
             e.preventDefault();
             e.stopPropagation();
 
             try {
+                const activePhotoCanvas = document.querySelector('#photo-layer canvas.photo-render-canvas');
+                if (activePhotoCanvas && activePhotoCanvas.width > 0 && activePhotoCanvas.height > 0) {
+                    const pRect = activePhotoCanvas.getBoundingClientRect();
+                    if (pRect.width > 0 && pRect.height > 0) {
+                        const px = Math.max(0, Math.min(activePhotoCanvas.width - 1, Math.round(((e.clientX - pRect.left) / pRect.width) * activePhotoCanvas.width)));
+                        const py = Math.max(0, Math.min(activePhotoCanvas.height - 1, Math.round(((e.clientY - pRect.top) / pRect.height) * activePhotoCanvas.height)));
+                        const pCtx = activePhotoCanvas.getContext('2d');
+                        const pixel = pCtx.getImageData(px, py, 1, 1).data;
+                        const hex = '#' + ((1 << 24) + (pixel[0] << 16) + (pixel[1] << 8) + pixel[2]).toString(16).slice(1);
+                        window.applyPickedColorToHsl(hex);
+                        return;
+                    }
+                }
+
                 const rect = canvasContainer.getBoundingClientRect();
                 const clickX = e.clientX - rect.left;
                 const clickY = e.clientY - rect.top;
-
-                const scaleX = (canvasContainer.offsetWidth > 0) ? (1920 / canvasContainer.offsetWidth) : 1;
-                const scaleY = (canvasContainer.offsetHeight > 0) ? (1080 / canvasContainer.offsetHeight) : 1;
-
-                const targetX = Math.max(0, Math.min(1919, Math.round(clickX * scaleX)));
-                const targetY = Math.max(0, Math.min(1079, Math.round(clickY * scaleY)));
 
                 const masterImg = window.masterImageBase64 || window.uploadedImgUrl;
                 if (masterImg) {
@@ -944,8 +969,8 @@ setTimeout(bindPixelSliders, 2000);
                             const offCtx = offCanvas.getContext('2d');
                             const natW = tempImg.naturalWidth || 1920;
                             const natH = tempImg.naturalHeight || 1080;
-                            const imgX = (targetX / 1920) * natW;
-                            const imgY = (targetY / 1080) * natH;
+                            const imgX = Math.max(0, Math.min(natW - 1, (clickX / Math.max(1, rect.width)) * natW));
+                            const imgY = Math.max(0, Math.min(natH - 1, (clickY / Math.max(1, rect.height)) * natH));
                             offCtx.drawImage(tempImg, imgX, imgY, 1, 1, 0, 0, 1, 1);
                             const pixel = offCtx.getImageData(0, 0, 1, 1).data;
                             const hex = '#' + ((1 << 24) + (pixel[0] << 16) + (pixel[1] << 8) + pixel[2]).toString(16).slice(1);

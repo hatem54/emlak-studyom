@@ -290,7 +290,7 @@
         }
 
         const animCheckbox = document.getElementById('saberEnergyNodesAnim');
-        if (animCheckbox) {
+        if (animCheckbox && !animCheckbox.dataset.proLocked && window.APP_MODE !== 'demo') {
             animCheckbox.disabled = false;
         }
         
@@ -363,6 +363,8 @@
                 drawPaths.forEach(p => {
                     p.hasSaber = false;
                     p.saber = false;
+                    delete p.saberRef;
+                    delete p.saberOptions;
                     if (typeof window.updateSinglePathSvg === 'function') {
                         window.updateSinglePathSvg(p);
                     }
@@ -379,6 +381,7 @@
             if (applyAllBtn) applyAllBtn.classList.remove('active');
             if (typeof redrawAll === 'function') redrawAll();
             if (typeof updateDrawHistory === 'function') updateDrawHistory();
+            if (typeof window.recordHistory === 'function') window.recordHistory('Neonlar Temizlendi');
             console.log('🗑️ Neon efektleri temizlendi');
         });
     }
@@ -456,7 +459,9 @@
             }
             const animCb = document.getElementById('saberEnergyNodesAnim');
             if (animCb) {
-                animCb.disabled = false;
+                if (!animCb.dataset.proLocked && window.APP_MODE !== 'demo') {
+                    animCb.disabled = false;
+                }
                 animCb.checked = (typeof window.isSaberAnimationActive === 'function') ? window.isSaberAnimationActive() : document.body.classList.contains('saber-animation-active');
             }
             

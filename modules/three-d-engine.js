@@ -8618,7 +8618,7 @@
         }, { passive: false });
 
         cvs.addEventListener('pointerdown', (e) => {
-            if (!state.active || state.cornerPinActive) return;
+            if (!state.active || state.cornerPinActive || isHandingOffTo2D) return;
             if (window.ForegroundMask && typeof window.ForegroundMask.isToolActive === 'function' && window.ForegroundMask.isToolActive()) return;
 
             // 🎯 Sağ tık (e.button === 2) contextmenu olayını tetiklesin, pointer yakalama veya preventDefault yapma!
@@ -8959,7 +8959,7 @@
         }, { passive: false });
 
         cvs.addEventListener('dblclick', (e) => {
-            if (e.button !== 0) return;
+            if (e.button !== 0 || isHandingOffTo2D) return;
             const hitEl = check3DHit(e.clientX, e.clientY);
             if (hitEl) {
                 setActiveElement(hitEl);
@@ -8975,15 +8975,20 @@
                 if (gridHelper) gridHelper.visible = false;
                 requestRender();
                 try {
-                    const realTarget = document.elementFromPoint(e.clientX, e.clientY) || under2D;
+                    const realTarget = elementFromPointUnder3D(e.clientX, e.clientY) || under2D;
                     if (realTarget && realTarget !== cvs && typeof realTarget.dispatchEvent === 'function') {
-                        realTarget.dispatchEvent(new MouseEvent('dblclick', {
-                            bubbles: true,
-                            cancelable: true,
-                            clientX: e.clientX,
-                            clientY: e.clientY,
-                            button: 0
-                        }));
+                        isHandingOffTo2D = true;
+                        try {
+                            realTarget.dispatchEvent(new MouseEvent('dblclick', {
+                                bubbles: true,
+                                cancelable: true,
+                                clientX: e.clientX,
+                                clientY: e.clientY,
+                                button: 0
+                            }));
+                        } finally {
+                            isHandingOffTo2D = false;
+                        }
                     }
                 } catch (err) {}
                 e.stopPropagation();
@@ -9022,13 +9027,17 @@
             return bestEl;
         }
 
+        const TEMPLATE_2D_SELECTOR = '.photo-panel, .kolaj-foto, .kolaj-bilgi-item, .kolaj-yazi, .editable-text, [contenteditable="true"], #canva-render-layer button, #kolaj-wrapper button';
+        const FULL_2D_SELECTOR = '.callout-wrap, .callout-item, .co-neon-block, .neon-text-el, .canvas-icon, .draggable, .added-icon, .svg-icon, .icon-wrapper, .cvi-item, .editable-draw, .canvas-el, .cvi-badge-box, .tb-image-frame, [data-layer-uid], ' + TEMPLATE_2D_SELECTOR;
+        let isHandingOffTo2D = false;
+
         function findVisible2DAtPoint(clientX, clientY) {
             try {
                 const elementsAtPoint = document.elementsFromPoint(clientX, clientY);
                 if (!elementsAtPoint) return null;
                 for (const node of elementsAtPoint) {
                     if (!node || node === cvs || (node.closest && node.closest('#three-d-layer, #threeDCanvas'))) continue;
-                    const c = node.closest && node.closest('.callout-wrap, .callout-item, .co-neon-block, .neon-text-el, .canvas-icon, .draggable, .added-icon, .svg-icon, .icon-wrapper, .cvi-item, .editable-draw, .canvas-el, .cvi-badge-box, .tb-image-frame, [data-layer-uid]');
+                    const c = node.closest && node.closest(FULL_2D_SELECTOR);
                     if (c) {
                         const style = window.getComputedStyle(c);
                         if (style && style.display !== 'none' && style.visibility !== 'hidden') {
@@ -9038,6 +9047,18 @@
                 }
             } catch (ex) {}
             return null;
+        }
+
+        function elementFromPointUnder3D(clientX, clientY) {
+            const prevPe = cvs.style.pointerEvents;
+            cvs.style.pointerEvents = 'none';
+            let el = null;
+            try {
+                el = document.elementFromPoint(clientX, clientY);
+            } finally {
+                cvs.style.pointerEvents = prevPe;
+            }
+            return el;
         }
 
         function is2DElementAlreadySelected(el2d) {
@@ -9072,7 +9093,7 @@
         }
 
         function handoffPointerTo2D(e, target2D) {
-            if (!target2D) return;
+            if (!target2D || isHandingOffTo2D) return;
             if (state.selected) {
                 setSelected(false, { silent: true });
                 if (gridHelper) gridHelper.visible = false;
@@ -9081,6 +9102,69 @@
             if (!e.ctrlKey && !e.shiftKey && window.ThreeDGrouping && typeof window.ThreeDGrouping.clearSelection === 'function') {
                 window.ThreeDGrouping.clearSelection();
             }
+            const realTarget = elementFromPointUnder3D(e.clientX, e.clientY) || target2D;
+            const isTemplateInteractive = !!(
+                (target2D.matches && target2D.matches(TEMPLATE_2D_SELECTOR)) ||
+                (realTarget && realTarget.closest && realTarget.closest(TEMPLATE_2D_SELECTOR))
+            );
+
+            if (isTemplateInteractive) {
+                if (typeof deselectAll === 'function') deselectAll();
+                const prevPe = cvs.style.pointerEvents;
+                cvs.style.pointerEvents = 'none';
+                let restored = false;
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const restorePe = (upEvt) => {
+                    if (restored) return;
+                    restored = true;
+                    window.removeEventListener('pointerup', onUp, true);
+                    window.removeEventListener('pointercancel', restorePe, true);
+                    setTimeout(() => { cvs.style.pointerEvents = prevPe; }, 40);
+                    if (upEvt && upEvt.type === 'pointerup' && realTarget && realTarget !== cvs) {
+                        const dist = Math.hypot((upEvt.clientX || startX) - startX, (upEvt.clientY || startY) - startY);
+                        const clickTarget = realTarget.closest ? realTarget.closest('button, .kolaj-foto, .photo-panel, .slot-photo-change-btn') : null;
+                        if (dist < 8 && clickTarget && typeof clickTarget.click === 'function') {
+                            setTimeout(() => {
+                                if (!clickTarget._handoffClickedRecently) {
+                                    clickTarget._handoffClickedRecently = true;
+                                    try { clickTarget.click(); } catch (_) {}
+                                    setTimeout(() => { delete clickTarget._handoffClickedRecently; }, 120);
+                                }
+                            }, 0);
+                        }
+                    }
+                };
+                const onUp = (upEvt) => restorePe(upEvt);
+                window.addEventListener('pointerup', onUp, { once: true, capture: true });
+                window.addEventListener('pointercancel', restorePe, { once: true, capture: true });
+                setTimeout(() => restorePe(null), 450);
+
+                isHandingOffTo2D = true;
+                try {
+                    if (realTarget && realTarget !== cvs && typeof realTarget.dispatchEvent === 'function') {
+                        if (typeof PointerEvent !== 'undefined') {
+                            realTarget.dispatchEvent(new PointerEvent('pointerdown', {
+                                bubbles: true, cancelable: true,
+                                clientX: e.clientX, clientY: e.clientY,
+                                button: e.button || 0, buttons: 1,
+                                pointerId: e.pointerId || 1, pointerType: e.pointerType || 'mouse',
+                                ctrlKey: !!e.ctrlKey, shiftKey: !!e.shiftKey, altKey: !!e.altKey
+                            }));
+                        }
+                        realTarget.dispatchEvent(new MouseEvent('mousedown', {
+                            bubbles: true, cancelable: true,
+                            clientX: e.clientX, clientY: e.clientY,
+                            button: e.button || 0, buttons: 1,
+                            ctrlKey: !!e.ctrlKey, shiftKey: !!e.shiftKey, altKey: !!e.altKey
+                        }));
+                    }
+                } catch (err) {} finally {
+                    isHandingOffTo2D = false;
+                }
+                return;
+            }
+
             if (typeof selectElement === 'function') {
                 selectElement(target2D, !!(e.ctrlKey || e.shiftKey));
             }
@@ -9089,8 +9173,8 @@
             }
             e.stopPropagation();
             e.preventDefault();
+            isHandingOffTo2D = true;
             try {
-                const realTarget = document.elementFromPoint(e.clientX, e.clientY) || target2D;
                 if (realTarget && realTarget !== cvs && typeof realTarget.dispatchEvent === 'function') {
                     realTarget.dispatchEvent(new MouseEvent('mousedown', {
                         bubbles: true,
@@ -9104,7 +9188,9 @@
                         altKey: !!e.altKey
                     }));
                 }
-            } catch (err) {}
+            } catch (err) {} finally {
+                isHandingOffTo2D = false;
+            }
         }
 
         // 🎯 Tuval Konteyneri Dinleyicileri (Seçim kapalıyken tıklamayla doğrudan seçme & Hover cursor)
@@ -9176,7 +9262,7 @@
             // Capture phase: 3D öge seçili değilken tıklanırsa seç ve hemen taşımaya başla;
             // 3D öge seçiliyken de boş alana tıklanırsa seçimi ve ızgarayı (grid) hemen kapat!
             container.addEventListener('pointerdown', (e) => {
-                if (!state.active) return;
+                if (!state.active || isHandingOffTo2D) return;
                 if (e.button !== 0) return; // Yalnızca sol tık
                 if (window.spaceBarPressed) return;
 
@@ -9186,7 +9272,7 @@
                 }
 
                 // 2D öğeye doğrudan tıklandıysa (ör. #three-d-layer üstündeki 2D katman)
-                const is2DTarget = e.target && e.target.closest && e.target.closest('.callout-wrap, .callout-item, .co-neon-block, .neon-text-el, .canvas-icon, .draggable, .added-icon, .svg-icon, .icon-wrapper, .cvi-item, .editable-draw, .canvas-el, .cvi-badge-box, .tb-image-frame, [data-layer-uid]');
+                const is2DTarget = e.target && e.target.closest && e.target.closest(FULL_2D_SELECTOR);
                 if (is2DTarget) {
                     const has3D = state.selected || (window.ThreeDGrouping && typeof window.ThreeDGrouping.getSelected3DElements === 'function' && window.ThreeDGrouping.getSelected3DElements().length > 0);
                     const isMultiKey = e.ctrlKey || e.shiftKey;
@@ -9311,9 +9397,10 @@
                 }, true);
             }
 
-            // 🎯 Tuval konteynerinde 3D ögeye çift tıklandığında paneli aç
+            // 🎯 Tuval konteynerinde 3D ögeye çift tıklandığında paneli aç;
+            // 3D öge yoksa alttaki şablon/2D metin düzenlemesine çift tık devret
             container.addEventListener('dblclick', (e) => {
-                if (e.button !== 0) return;
+                if (e.button !== 0 || isHandingOffTo2D) return;
                 const hitEl = check3DHit(e.clientX, e.clientY);
                 if (hitEl) {
                     setActiveElement(hitEl);
@@ -9321,6 +9408,24 @@
                     showStudioPanel();
                     e.stopPropagation();
                     e.preventDefault();
+                    return;
+                }
+                if (e.target === cvs || (e.target.closest && e.target.closest('#three-d-layer'))) {
+                    const realTarget = elementFromPointUnder3D(e.clientX, e.clientY);
+                    if (realTarget && realTarget !== cvs && typeof realTarget.dispatchEvent === 'function') {
+                        isHandingOffTo2D = true;
+                        try {
+                            realTarget.dispatchEvent(new MouseEvent('dblclick', {
+                                bubbles: true,
+                                cancelable: true,
+                                clientX: e.clientX,
+                                clientY: e.clientY,
+                                button: 0
+                            }));
+                        } finally {
+                            isHandingOffTo2D = false;
+                        }
+                    }
                 }
             });
 
@@ -13870,10 +13975,25 @@
         handle.addEventListener('pointercancel', onUp);
     }
 
+    function deactivate2DDrawModeIfActive() {
+        try {
+            if (typeof window.isPolygonDrawingActive === 'function' && window.isPolygonDrawingActive() && typeof window.finishPolygonPath === 'function') {
+                window.finishPolygonPath(true);
+            }
+            if (typeof window.setDrawMode === 'function') {
+                const curMode = (typeof drawMode !== 'undefined') ? drawMode : window.drawMode;
+                if (curMode && curMode !== 'off') {
+                    window.setDrawMode('off', true);
+                }
+            }
+        } catch (e) {}
+    }
+
     /**
      * 15. Modalı Aç / Kapat
      */
     async function openStudio(skipAutoConvert = false, createDefaultIfEmpty = true, showPanel = true) {
+        deactivate2DDrawModeIfActive();
         if (window.CanvasEmptyState && typeof window.CanvasEmptyState.dismiss === 'function') {
             window.CanvasEmptyState.dismiss();
         }
@@ -13933,6 +14053,7 @@
     }
 
     function showStudioPanel() {
+        deactivate2DDrawModeIfActive();
         const panel = ensureStudioPanel();
         if (panel) {
             panel.style.display = 'flex';
@@ -16277,6 +16398,7 @@
      * 15.0 Tuvale Yeni 3D Metin Ekleme
      */
     async function add3DText(text = '3D METİN', options = {}) {
+        deactivate2DDrawModeIfActive();
         const count = elements.length + 1;
         const textVal = (text && text !== '3D METİN') ? text : (elements.length > 0 ? ('3D METİN ' + count) : '3D METİN');
         const nameVal = options.name || ('3D Metin ' + count);

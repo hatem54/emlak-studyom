@@ -485,16 +485,33 @@ function addIcon(ch){
 }
 
 function _getTargetIcons() {
-    const filter = el => el && el.classList && (el.classList.contains('added-icon') || el.classList.contains('is-svg-icon') || el.classList.contains('canvas-icon'));
-    const fallback = window.selectedEl || (typeof selectedEl !== 'undefined' ? selectedEl : null) || document.querySelector('.added-icon.el-selected, .is-svg-icon.el-selected');
+    const filter = el => el && el.classList && !el.classList.contains('editable-draw') && (el.classList.contains('added-icon') || el.classList.contains('is-svg-icon') || el.classList.contains('canvas-icon'));
+    const dockSel = (typeof DockContextManager !== 'undefined' && DockContextManager && DockContextManager.selectedElement) ? DockContextManager.selectedElement : null;
+    const fallback = window.selectedEl || (typeof selectedEl !== 'undefined' ? selectedEl : null) || dockSel || document.querySelector('.added-icon.el-selected, .is-svg-icon.el-selected');
     if (typeof window.getMultiSelectTargets === 'function') {
-        const res = window.getMultiSelectTargets(filter, fallback);
+        const res = window.getMultiSelectTargets(filter, fallback).filter(filter);
         if (res.length > 0) return res;
     }
     const list = (Array.isArray(window.selectedElements) && window.selectedElements.length > 0) ? window.selectedElements.filter(filter) : [];
     if (list.length > 0) return list;
-    return fallback ? [fallback] : [];
+    return (fallback && filter(fallback)) ? [fallback] : [];
 }
+
+window.syncIconRegistry = function() {
+    const liveIcons = Array.from(document.querySelectorAll('#ui-layer .added-icon, #canvas-container .added-icon, #canva-render-layer .added-icon'))
+        .filter(el => el && el.isConnected && !el.classList.contains('editable-draw'));
+    if (typeof allIcons !== 'undefined' && Array.isArray(allIcons)) {
+        allIcons.length = 0;
+        liveIcons.forEach(el => allIcons.push(el));
+    }
+    if (typeof window.allIcons !== 'undefined' && Array.isArray(window.allIcons) && window.allIcons !== allIcons) {
+        window.allIcons.length = 0;
+        liveIcons.forEach(el => window.allIcons.push(el));
+    }
+    const countEl = document.getElementById('iconCount');
+    if (countEl) countEl.textContent = liveIcons.length;
+    return liveIcons.length;
+};
 
 window._iconsDeleteSelected = function(){
     const targets = _getTargetIcons();
@@ -516,21 +533,35 @@ window._iconsDeleteSelected = function(){
         }
     });
     document.querySelectorAll('.text-handle').forEach(h => h.remove());
-    const countEl = document.getElementById('iconCount');
-    if (countEl) countEl.textContent = allIcons.length;
+    window.syncIconRegistry();
+    if (typeof window.renderLayers === 'function') window.renderLayers();
     if (typeof window.recordHistory === 'function') window.recordHistory('İkon silindi');
     if (typeof requestAutoSave === 'function') requestAutoSave();
-    deselectAll();
+    if (typeof deselectAll === 'function') deselectAll();
 };
 
 window.deleteAllIcons = function(){
-    allIcons.forEach(i=>i.remove());
-    allIcons=[];
-    const countEl = document.getElementById('iconCount');
-    if (countEl) countEl.textContent=0;
+    if (Array.isArray(allIcons)) {
+        allIcons.forEach(i => {
+            if (window.SaberEngine && typeof window.SaberEngine.removeTextSaber === 'function') {
+                window.SaberEngine.removeTextSaber(i);
+            }
+            if (i && typeof i.remove === 'function') i.remove();
+        });
+        allIcons.length = 0;
+    }
+    document.querySelectorAll('#ui-layer .added-icon, #canvas-container .added-icon, #canva-render-layer .added-icon').forEach(el => {
+        if (el.classList.contains('editable-draw')) return;
+        if (window.SaberEngine && typeof window.SaberEngine.removeTextSaber === 'function') {
+            window.SaberEngine.removeTextSaber(el);
+        }
+        el.remove();
+    });
+    window.syncIconRegistry();
+    if (typeof window.renderLayers === 'function') window.renderLayers();
     if (typeof window.recordHistory === 'function') window.recordHistory('Tüm ikonlar silindi');
     if (typeof requestAutoSave === 'function') requestAutoSave();
-    deselectAll();
+    if (typeof deselectAll === 'function') deselectAll();
 };
 
 // ==================== İKON AYARLARI PANELİ & NEON YÖNETİMİ ====================

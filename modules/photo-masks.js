@@ -1719,6 +1719,43 @@
             window.PhotoMaskSmartTools.importFromForegroundMask(this);
         }
 
+        sendToForegroundMask() {
+            const fm = window.ForegroundMask;
+            if (!fm || typeof fm.importFromPhotoMasks !== 'function') {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Ön Plan Maskesi modülü henüz hazır değil.', 'warning');
+                }
+                return false;
+            }
+
+            let target = this.getSelectedMask();
+            if (!target && Array.isArray(this.masks) && this.masks.length > 0) {
+                target = this.masks.find(m => m && m.active !== false) || this.masks[this.masks.length - 1];
+            }
+            if (!target) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Önce Gökyüzü, Ana Öge, Radyal veya Fırça ile bir maske seçin.', 'warning');
+                }
+                return false;
+            }
+
+            this.deactivateTool();
+            const ok = fm.importFromPhotoMasks([target.id]);
+            if (!ok) return false;
+
+            if (typeof window.switchTab === 'function') {
+                window.switchTab('font');
+            }
+            const details = document.getElementById('detailsForegroundMask');
+            if (details) {
+                details.open = true;
+                setTimeout(() => {
+                    try { details.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+                }, 80);
+            }
+            return true;
+        }
+
         // ====================================================================
         // 1. GERÇEK GÖKYÜZÜ SEGMENTASYONU (Kenar Korumalı Tohum Genişletme)
         // ====================================================================

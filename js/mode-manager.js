@@ -411,6 +411,11 @@ function applyModeRestrictions() {
 
       const saberInputs = findSaberInputs();
       saberInputs.forEach(el => {
+          if (el && el.dataset.proLocked === 'true') {
+              el.disabled = true;
+              el.checked = false;
+              return;
+          }
           if (el && !el.dataset.proLocked) {
               el.disabled = true;
               el.checked = false;

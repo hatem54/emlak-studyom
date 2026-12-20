@@ -3056,7 +3056,7 @@
         onShapeSearch: function(query) {
             this.shapeSearchQuery = (query || '').trim().toLowerCase();
             const clearBtn = document.getElementById('tbShapeSearchClear');
-            if (clearBtn) clearBtn.style.display = this.shapeSearchQuery ? 'block' : 'none';
+            if (clearBtn) clearBtn.style.display = this.shapeSearchQuery ? 'inline-flex' : 'none';
             this.renderShapeSelector();
         },
 
@@ -4122,6 +4122,35 @@
             });
 
             const rawBgImg = cContainer.style.backgroundImage || '';
+            const textFramesData = [];
+            document.querySelectorAll('.tb-layout-text').forEach(el => {
+                textFramesData.push({
+                    html: el.innerHTML,
+                    cssText: el.getAttribute('style') || '',
+                    label: el.dataset.label || 'Yazı',
+                    dataset: Object.assign({}, el.dataset)
+                });
+            });
+
+            let infoCardData = null;
+            const activeCard = document.getElementById('tb-active-info-card');
+            if (activeCard && window.TemplateInfoCard) {
+                infoCardData = {
+                    position: window.TemplateInfoCard.currentPosition || 'bottom',
+                    theme: window.TemplateInfoCard.currentTheme || 'luxury-dark',
+                    customBg: window.TemplateInfoCard.customBg || '',
+                    title: activeCard.querySelector('.tb-ic-title')?.textContent?.trim() || '',
+                    sub: activeCard.querySelector('.tb-ic-sub')?.textContent?.trim() || '',
+                    price: activeCard.querySelector('.tb-ic-price')?.textContent?.trim() || '',
+                    agent: activeCard.querySelector('.tb-ic-agent')?.textContent?.trim() || '',
+                    specs: Array.from(activeCard.querySelectorAll('.tb-ic-spec-pill')).map(s => s.textContent.trim()),
+                    left: activeCard.style.left || '',
+                    top: activeCard.style.top || '',
+                    width: activeCard.style.width || '',
+                    height: activeCard.style.height || ''
+                };
+            }
+
             const templateObj = {
                 id: 'tpl_' + Date.now(),
                 name: templateName.trim(),
@@ -4131,7 +4160,9 @@
                 height: cH,
                 bgColor: cContainer.style.backgroundColor || '',
                 bgImage: (rawBgImg && rawBgImg !== 'none') ? rawBgImg : '',
-                frames: framesData
+                frames: framesData,
+                textFrames: textFramesData,
+                infoCard: infoCardData
             };
 
             this.customTemplates.unshift(templateObj);
@@ -4199,14 +4230,19 @@
                 return;
             }
 
+            const escapeHtml = (str) => String(str || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
             listEl.innerHTML = '';
             this.customTemplates.forEach((tpl, idx) => {
                 const item = document.createElement('div');
                 item.className = 'tb-saved-item';
+                const safeName = escapeHtml(tpl.name);
+                const safeRatio = escapeHtml(tpl.ratio);
+                const safeDate = escapeHtml(tpl.createdAt);
+                const frameCount = Array.isArray(tpl.frames) ? tpl.frames.length : 0;
                 item.innerHTML = `
                     <div style="display:flex; flex-direction:column; gap:2px;">
-                        <span style="color:var(--text);">${tpl.name}</span>
-                        <small style="font-size:9.5px; color:var(--text-muted);">${tpl.ratio} • ${tpl.frames.length} Çerçeve • ${tpl.createdAt}</small>
+                        <span style="color:var(--text);">${safeName}</span>
+                        <small style="font-size:9.5px; color:var(--text-muted);">${safeRatio} • ${frameCount} Çerçeve • ${safeDate}</small>
                     </div>
                     <div class="tb-saved-item-actions">
                         <button type="button" class="btn-action" style="padding:3px 8px; font-size:10.5px;" title="Şablonu Tuvale Uygula" onclick="TemplateBuilder.applyCustomTemplate(${idx})"><i class="fa-solid fa-play"></i></button>
@@ -4228,9 +4264,14 @@
                 this.setCanvasBackground('color', tpl.bgColor);
             }
 
-            document.querySelectorAll('.tb-image-frame').forEach(f => f.remove());
+            document.querySelectorAll('.tb-image-frame, .tb-layout-text').forEach(f => f.remove());
+            const existingInfoCard = document.getElementById('tb-active-info-card');
+            if (existingInfoCard) existingInfoCard.remove();
+            if (window.TemplateInfoCard) {
+                window.TemplateInfoCard.savedFrameSnapshots = null;
+            }
 
-            tpl.frames.forEach(f => {
+            (tpl.frames || []).forEach(f => {
                 this.createImageFrame({
                     width: f.width,
                     height: f.height,
@@ -4266,13 +4307,67 @@
                 });
             });
 
+            // Yazı & Rozet çerçevelerini geri yükle
+            if (Array.isArray(tpl.textFrames) && tpl.textFrames.length > 0) {
+                const cContainer = document.getElementById('canvas-container');
+                const uiLayer = document.getElementById('ui-layer') || cContainer;
+                if (uiLayer) {
+                    tpl.textFrames.forEach(tf => {
+                        const el = document.createElement('div');
+                        el.className = 'draggable canvas-el tb-layout-text';
+                        el.dataset.label = tf.label || 'Yazı';
+                        if (tf.dataset && typeof tf.dataset === 'object') {
+                            Object.keys(tf.dataset).forEach(k => { el.dataset[k] = tf.dataset[k]; });
+                        }
+                        if (tf.cssText) el.setAttribute('style', tf.cssText);
+                        el.innerHTML = (window.SecurityGuard && typeof window.SecurityGuard.sanitizeHtml === 'function')
+                            ? window.SecurityGuard.sanitizeHtml(tf.html || '')
+                            : (tf.html || '');
+                        uiLayer.appendChild(el);
+                        if (typeof window.bindDrag === 'function') window.bindDrag(el);
+                        if (typeof window.enableInlineEdit === 'function') window.enableInlineEdit(el);
+                    });
+                }
+            }
+
+            // Bilgi Kartını geri yükle (çerçeveleri yeniden kaydırmadan doğrudan kayıtlı konuma yerleştir)
+            if (tpl.infoCard && window.TemplateInfoCard) {
+                const ic = tpl.infoCard;
+                window.TemplateInfoCard.currentTheme = ic.theme || 'luxury-dark';
+                window.TemplateInfoCard.userManuallySelectedTheme = true;
+                window.TemplateInfoCard.customBg = ic.customBg || null;
+                // Çerçeve snapshot'ını boş tut ki addCard kayıtlı çerçeve koordinatlarını kaydırmasın
+                window.TemplateInfoCard.savedFrameSnapshots = [];
+                window.TemplateInfoCard.addCard(ic.position || 'bottom', {
+                    title: ic.title || undefined,
+                    sub: ic.sub || undefined,
+                    price: ic.price || undefined,
+                    agent: ic.agent || undefined,
+                    specs: Array.isArray(ic.specs) && ic.specs.length > 0 ? ic.specs : undefined
+                });
+                const restoredCard = document.getElementById('tb-active-info-card');
+                if (restoredCard) {
+                    if (ic.left) restoredCard.style.left = ic.left;
+                    if (ic.top) restoredCard.style.top = ic.top;
+                    if (ic.width) restoredCard.style.width = ic.width;
+                    if (ic.height) restoredCard.style.height = ic.height;
+                }
+                const themeSel = document.getElementById('tbInfoCardTheme');
+                if (themeSel) themeSel.value = window.TemplateInfoCard.currentTheme;
+                window.TemplateInfoCard.savedFrameSnapshots = null;
+            }
+
             this.deselectFrame();
+            if (typeof window.renderLayers === 'function') {
+                window.renderLayers();
+            }
             if (typeof window.recordHistory === 'function') {
                 window.recordHistory('Özel Şablon Uygulandı');
             }
         },
 
         deleteCustomTemplate: function(idx) {
+            if (!Number.isInteger(idx) || idx < 0 || idx >= this.customTemplates.length) return;
             this.customTemplates.splice(idx, 1);
             const saveResult = this.persistCustomTemplates();
             this.renderSavedTemplatesList();

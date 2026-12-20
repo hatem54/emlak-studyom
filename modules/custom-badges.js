@@ -124,6 +124,62 @@
         },
 
         /**
+         * SVG Güvenlik Temizleyici: XSS (<script>, <foreignObject>, on*, javascript:) ve bozuk XML yapılarını engeller
+         */
+        sanitizeSvgString: function(svgText) {
+            const raw = String(svgText || '').trim();
+            if (!raw || !/<svg\b/i.test(raw)) return { valid: false, text: '', error: 'Geçerli bir SVG dosyası değil.' };
+            if (/<!DOCTYPE\b|<!ENTITY\b/i.test(raw)) {
+                return { valid: false, text: '', error: 'Güvenlik nedeniyle DTD/Entity içeren SVG engellendi.' };
+            }
+            try {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(raw, 'image/svg+xml');
+                if (doc.querySelector('parsererror')) {
+                    return { valid: false, text: '', error: 'Bozuk veya eksik kapatılmış SVG dosyası.' };
+                }
+                const svgEl = doc.documentElement;
+                if (!svgEl || svgEl.tagName.toLowerCase() !== 'svg') {
+                    return { valid: false, text: '', error: 'Geçerli bir SVG kök etiketi bulunamadı.' };
+                }
+
+                // Tehlikeli etiketleri tamamen kaldır
+                svgEl.querySelectorAll('script, foreignObject, iframe, object, embed, link, meta, base, portal').forEach(n => n.remove());
+
+                // Tüm elemanlardaki tehlikeli öznitelikleri (on*, javascript:, data:text/html) temizle
+                const allEls = [svgEl, ...Array.from(svgEl.querySelectorAll('*'))];
+                allEls.forEach(el => {
+                    Array.from(el.attributes).forEach(attr => {
+                        const name = attr.name.toLowerCase();
+                        const val = String(attr.value || '').trim();
+                        if (name.startsWith('on')) {
+                            el.removeAttribute(attr.name);
+                        } else if ((name === 'href' || name === 'xlink:href' || name === 'src') && /^\s*(javascript:|vbscript:|data\s*:\s*text\/html)/i.test(val)) {
+                            el.removeAttribute(attr.name);
+                        } else if (name === 'style' && /expression\s*\(|javascript\s*:/i.test(val)) {
+                            el.removeAttribute(attr.name);
+                        }
+                    });
+                });
+
+                let clean = new XMLSerializer().serializeToString(svgEl);
+                if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
+                    clean = window.DOMPurify.sanitize(clean, {
+                        USE_PROFILES: { svg: true, svgFilters: true },
+                        FORBID_TAGS: ['script', 'foreignObject', 'iframe', 'object', 'embed'],
+                        FORBID_ATTR: ['onload', 'onerror', 'onclick', 'onmouseover', 'onfocus', 'onanimationstart']
+                    });
+                }
+                if (!clean || !/<svg\b/i.test(clean)) {
+                    return { valid: false, text: '', error: 'SVG temizleme sonrası geçersiz hale geldi.' };
+                }
+                return { valid: true, text: clean };
+            } catch (err) {
+                return { valid: false, text: '', error: 'SVG doğrulama hatası.' };
+            }
+        },
+
+        /**
          * SVG Metnini Normalize Et: Eksik viewBox, xmlns veya Orantı Hatalarını Otomatik Düzelt
          */
         normalizeSvgString: function(svgText) {
@@ -222,7 +278,16 @@
 
                 if (isSvg && typeof file.text === 'function') {
                     file.text().then(svgText => {
-                        const norm = this.normalizeSvgString(svgText);
+                        const sec = this.sanitizeSvgString(svgText);
+                        if (!sec.valid) {
+                            console.warn('[CustomBadges] SVG reddedildi:', sec.error);
+                            if (typeof window.showAppToast === 'function') {
+                                window.showAppToast(sec.error || 'Geçersiz SVG dosyası.', 'error');
+                            }
+                            resolve();
+                            return;
+                        }
+                        const norm = this.normalizeSvgString(sec.text);
                         const dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(norm.text);
 
                         const badgeData = {

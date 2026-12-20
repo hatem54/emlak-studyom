@@ -191,6 +191,7 @@
                 }
 
                 html += '</div>';
+                if (!this.cardEl) return;
                 this.cardEl.innerHTML = html;
 
                 this.updatePositions();

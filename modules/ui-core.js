@@ -478,29 +478,47 @@ window.syncDescToggles = function() {
             iconHtml = `<i class="fas ${faIcon}" style="color:#0284c7; font-size:13px; flex-shrink:0;"></i>`;
         }
         
-        const escapedLine = line.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-        
-        row.innerHTML = `
-            <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0;">
-                ${iconHtml}
-                <span class="desc-item-text" style="font-size:12px; color:${textColor}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:${isChecked ? '700' : '500'};">${displayText}</span>
-            </div>
-            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-                <span style="font-size:10px; font-weight:700; color:${isChecked ? '#0284c7' : '#94a3b8'};">${isChecked ? 'EKLENDİ' : 'KAPALI'}</span>
-                <input type="checkbox" ${isChecked ? 'checked' : ''} style="cursor:pointer; width:16px; height:16px; accent-color:#0284c7;" onclick="event.stopPropagation(); window.setDescToggle('${escapedLine}', this.checked)">
-            </div>
-        `;
-        
-        row.onclick = function() {
+        const leftWrap = document.createElement('div');
+        leftWrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex:1; min-width:0;';
+        leftWrap.innerHTML = iconHtml;
+        const textSpan = document.createElement('span');
+        textSpan.className = 'desc-item-text';
+        textSpan.style.cssText = `font-size:12px; color:${textColor}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:${isChecked ? '700' : '500'};`;
+        textSpan.textContent = displayText;
+        leftWrap.appendChild(textSpan);
+
+        const rightWrap = document.createElement('div');
+        rightWrap.style.cssText = 'display:flex; align-items:center; gap:6px; flex-shrink:0;';
+        const statusSpan = document.createElement('span');
+        statusSpan.style.cssText = `font-size:10px; font-weight:700; color:${isChecked ? '#0284c7' : '#94a3b8'};`;
+        statusSpan.textContent = isChecked ? 'EKLENDİ' : 'KAPALI';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = isChecked;
+        cb.style.cssText = 'cursor:pointer; width:16px; height:16px; accent-color:#0284c7;';
+        cb.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+        });
+        cb.addEventListener('change', (ev) => {
+            window.setDescToggle(line, ev.target.checked);
+        });
+
+        rightWrap.appendChild(statusSpan);
+        rightWrap.appendChild(cb);
+        row.appendChild(leftWrap);
+        row.appendChild(rightWrap);
+
+        row.addEventListener('click', function() {
             window.setDescToggle(line, !window.descTogglesState[line]);
-        };
+        });
         
         toggleList.appendChild(row);
     });
 };
 
 window.setDescToggle = function(line, state) {
-    window.descTogglesState[line] = state;
+    window.descTogglesState[line] = Boolean(state);
     window.syncDescToggles();
     renderData();
 };
@@ -519,16 +537,15 @@ window.toggleDescListCollapse = function() {
 window.setAllDescToggles = function(state) {
     const descEl = document.getElementById('descInput');
     if (!descEl) return;
+    const boolState = Boolean(state);
     const lines = descEl.value.split('\n').map(l => l.trim()).filter(l => l.length > 0);
     lines.forEach(l => {
-        window.descTogglesState[l] = state;
+        window.descTogglesState[l] = boolState;
     });
-    if (state === true) {
-        const wrapper = document.getElementById('descToggleListWrapper');
-        const chevron = document.getElementById('descToggleChevron');
-        if (wrapper) wrapper.style.display = 'block';
-        if (chevron) chevron.style.transform = 'rotate(180deg)';
-    }
+    const wrapper = document.getElementById('descToggleListWrapper');
+    const chevron = document.getElementById('descToggleChevron');
+    if (wrapper) wrapper.style.display = 'block';
+    if (chevron) chevron.style.transform = 'rotate(180deg)';
     window.syncDescToggles();
     renderData();
 };

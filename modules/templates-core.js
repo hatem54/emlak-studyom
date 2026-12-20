@@ -1685,9 +1685,14 @@ window.addNeonCallout = function() {
  * Giriş Sekmesi Örnek Veri Doldurucu
  */
 window.fillSampleData = function() {
+    const sampleText = "📍 İzmir / Urla / İskele Mah.\n📐 450 m² İmarlı Arsa\n🏗️ %40 - 2 Kat Konut İmarlı\n🛣️ Yola 22m Cepheli\n⚡ Elektrik, Su ve Doğalgaz Hazır\n🏖️ Denize 600m Mesafede\n💰 Fiyat: 2.850.000 TL";
+    const aiText = document.getElementById('aiText');
+    if (aiText) {
+        aiText.value = sampleText;
+    }
     const desc = document.getElementById('descInput');
     if (desc) {
-        desc.value = "📍 İzmir / Urla / İskele Mah.\n📐 450 m² İmarlı Arsa\n🏗️ %40 - 2 Kat Konut İmarlı\n🛣️ Yola 22m Cepheli\n⚡ Elektrik, Su ve Doğalgaz Hazır\n🏖️ Denize 600m Mesafede\n💰 Fiyat: 2.850.000 TL";
+        desc.value = sampleText;
         if (typeof window.onDescInputChanged === 'function') window.onDescInputChanged();
         if (typeof smartParse === 'function') smartParse();
         if (typeof showToast === 'function') showToast('Örnek ilan yüklendi ve süzüldü.', 'success');
@@ -1707,6 +1712,8 @@ window.resetAllPhotoAdjustments = function() {
  * Pano Metnini Ayarlama ve Süzme
  */
 window.setRawText = function(text) {
+    const aiText = document.getElementById('aiText');
+    if (aiText) aiText.value = text || '';
     const desc = document.getElementById('descInput');
     if (desc) {
         desc.value = text || '';

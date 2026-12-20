@@ -777,9 +777,7 @@ window.toggleCanvasFullscreen = function(forceState) {
         if (typeof resizeCanvas === 'function') resizeCanvas();
         if (typeof applyPhotoPos === 'function') applyPhotoPos();
         if (typeof redrawAll === 'function') redrawAll();
-        if (window.ThreeDEngine && typeof window.ThreeDEngine.resize === 'function') {
-            const pa = document.querySelector('.preview-area');
-            if (pa) window.ThreeDEngine.resize(pa.clientWidth, pa.clientHeight);
+        if (window.ThreeDEngine && typeof window.ThreeDEngine.requestRender === 'function') {
             window.ThreeDEngine.requestRender();
         }
     };

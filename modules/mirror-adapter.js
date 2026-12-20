@@ -265,7 +265,10 @@
             if (!clone) {
                 clone = el.cloneNode(true);
                 if (clone.id) clone.id = 'clone_' + Math.random().toString(36).substr(2, 9);
+                delete clone.dataset.dragBound;
+                delete clone.dataset.bound;
                 el.parentNode.appendChild(clone);
+                if (typeof global.bindDrag === 'function') global.bindDrag(clone);
             }
 
             let newX = ox;
@@ -362,6 +365,7 @@
                 global.ThreeDGrouping.setSelected3DElements(created3D, { keep2DSelection: createdFrames.length + created2D.length > 0 });
             }
 
+            if (typeof global.syncIconRegistry === 'function') global.syncIconRegistry();
             if (typeof global.renderLayers === 'function') global.renderLayers();
             if (createdFrames.length + created2D.length + created3D.length > 0 && typeof global.recordHistory === 'function') {
                 global.recordHistory('Karşıya Aynalandı', created3D.length > 0);

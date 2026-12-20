@@ -3828,6 +3828,10 @@
         syncCanvasCarouselBadge: function() {
             const badge = document.getElementById('canvasCarouselBadge');
             if (!badge) return;
+            if (document.getElementById('kolaj-wrapper')) {
+                badge.style.display = 'none';
+                return;
+            }
             const list = this.getFilteredItems();
             if (!list || list.length <= 1) {
                 badge.style.display = 'none';

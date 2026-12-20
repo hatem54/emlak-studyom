@@ -2353,9 +2353,12 @@
             if (!eng) return;
 
             const active2D = _getActive2DTextEl();
-            const is3DActive = typeof eng.isActive === 'function' && eng.isActive() && eng.getActiveElement && eng.getActiveElement();
+            const is3DSelected = typeof eng.isSelected === 'function' && eng.isSelected() && typeof eng.getActiveElement === 'function' && !!eng.getActiveElement();
 
-            if (active2D && !is3DActive) {
+            if (active2D && !is3DSelected) {
+                Array.from(active2D.classList).forEach(cls => {
+                    if (cls.startsWith('typo-')) active2D.classList.remove(cls);
+                });
                 await eng.convert2DBadgeTo3D(active2D, Object.assign({
                     flat3D: false,
                     forceGizmo: true,
@@ -2364,7 +2367,7 @@
                 return;
             }
 
-            if (is3DActive) {
+            if (is3DSelected) {
                 const el3d = eng.getActiveElement();
                 el3d.customFill = null;
                 Object.assign(el3d, preset);

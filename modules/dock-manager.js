@@ -783,6 +783,7 @@
             if (typeof editingDrawIndex !== 'undefined') editingDrawIndex = -1;
             if (typeof originalDrawState !== 'undefined') originalDrawState = null;
             if (typeof window.redrawAll === 'function') window.redrawAll();
+            if (typeof window.syncIconRegistry === 'function') window.syncIconRegistry();
             if (typeof window.renderLayers === 'function') window.renderLayers();
 
             const hasRemaining3D = !!(

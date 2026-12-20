@@ -654,24 +654,69 @@
         return true;
     }
 
-    function scaleDrawPathsProportionally(s, dx, dy) {
+    function scaleDrawPathsProportionally(s, dx, dy, oldW, oldH, newW, newH) {
         if (typeof drawPaths === 'undefined' || !Array.isArray(drawPaths) || drawPaths.length === 0) return;
         drawPaths.forEach(p => {
-            if (Array.isArray(p.points)) {
-                p.points.forEach(pt => {
-                    pt.x = pt.x * s + dx;
-                    pt.y = pt.y * s + dy;
-                    if (pt.cpIn) { pt.cpIn.x = pt.cpIn.x * s + dx; pt.cpIn.y = pt.cpIn.y * s + dy; }
-                    if (pt.cpOut) { pt.cpOut.x = pt.cpOut.x * s + dx; pt.cpOut.y = pt.cpOut.y * s + dy; }
+            if (!p) return;
+            // İlk format değişiminde kayıpsız orijinal koordinat referansını sakla
+            if (!p._formatBaseline) {
+                p._formatBaseline = {
+                    canvasW: oldW,
+                    canvasH: oldH,
+                    points: Array.isArray(p.points) ? p.points.map(pt => {
+                        const c = Object.assign({}, pt);
+                        if (pt.cpIn) c.cpIn = Object.assign({}, pt.cpIn);
+                        if (pt.cpOut) c.cpOut = Object.assign({}, pt.cpOut);
+                        return c;
+                    }) : null,
+                    x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2,
+                    width: p.width
+                };
+            }
+            const base = p._formatBaseline;
+            const bW = Math.max(1, base.canvasW || oldW);
+            const bH = Math.max(1, base.canvasH || oldH);
+            const sBase = Math.min(newW / bW, newH / bH);
+            const dxBase = (newW - bW * sBase) / 2;
+            const dyBase = (newH - bH * sBase) / 2;
+
+            if (Array.isArray(base.points) && Array.isArray(p.points)) {
+                p.points = base.points.map(pt => {
+                    const c = Object.assign({}, pt, {
+                        x: pt.x * sBase + dxBase,
+                        y: pt.y * sBase + dyBase
+                    });
+                    if (pt.cpIn) c.cpIn = Object.assign({}, pt.cpIn, { x: pt.cpIn.x * sBase + dxBase, y: pt.cpIn.y * sBase + dyBase });
+                    if (pt.cpOut) c.cpOut = Object.assign({}, pt.cpOut, { x: pt.cpOut.x * sBase + dxBase, y: pt.cpOut.y * sBase + dyBase });
+                    return c;
                 });
             }
-            if (typeof p.x1 !== 'undefined') {
-                p.x1 = p.x1 * s + dx;
-                p.y1 = p.y1 * s + dy;
-                p.x2 = p.x2 * s + dx;
-                p.y2 = p.y2 * s + dy;
+            if (typeof base.x1 !== 'undefined') {
+                p.x1 = base.x1 * sBase + dxBase;
+                p.y1 = base.y1 * sBase + dyBase;
+                p.x2 = base.x2 * sBase + dxBase;
+                p.y2 = base.y2 * sBase + dyBase;
             }
-            if (p.width) p.width = Math.max(1, Math.round(p.width * s));
+            if (base.width) p.width = Math.max(1, Math.round(base.width * sBase));
+
+            // Canlı SVG çizimini drawPaths ile birebir senkronize tut
+            if (p.el && typeof window.updateSinglePathSvg === 'function') {
+                try { window.updateSinglePathSvg(p); } catch (_) {}
+            } else if (typeof window.createSVGFromPath === 'function' && p.el && p.el.parentElement) {
+                try {
+                    const parent = p.el.parentElement;
+                    const idx = drawPaths.indexOf(p);
+                    const nextSvg = window.createSVGFromPath(p);
+                    if (nextSvg) {
+                        p.el.remove();
+                        p.el = nextSvg;
+                        nextSvg.dataset.pathIndex = idx;
+                        if (p.id) nextSvg.dataset.pathId = p.id;
+                        parent.appendChild(nextSvg);
+                        if (typeof window.bindDrag === 'function') window.bindDrag(nextSvg);
+                    }
+                } catch (_) {}
+            }
         });
     }
 
@@ -787,7 +832,7 @@
             markElementApplied(el);
         });
 
-        scaleDrawPathsProportionally(sFrame, dxFrame, dyFrame);
+        scaleDrawPathsProportionally(sFrame, dxFrame, dyFrame, oldW, oldH, newW, newH);
         if (typeof window.hideVertexHandles === 'function') window.hideVertexHandles();
     }
 

@@ -820,14 +820,15 @@
             if (!cContainer) return;
 
             const cw = cContainer.offsetWidth || 1920;
-            let sf = (typeof window.scaleFactor === 'number' && window.scaleFactor > 0) ? window.scaleFactor : null;
+            let sf = (typeof window.scaleFactor === 'number' && Number.isFinite(window.scaleFactor) && window.scaleFactor > 0) ? window.scaleFactor : null;
             if (!sf) {
                 const previewArea = document.getElementById('preview-area');
-                const availW = previewArea ? (previewArea.offsetWidth - 40) : 1200;
+                const availW = previewArea ? Math.max(100, previewArea.offsetWidth - 40) : 1200;
                 sf = cw > 0 ? (availW / cw) : 0.62;
             }
+            if (!Number.isFinite(sf) || sf <= 0.01) sf = 0.62;
             const referenceSf = 0.62;
-            const zoomComp = Math.max(1.0, referenceSf / sf);
+            const zoomComp = Math.max(1.0, Math.min(8.0, referenceSf / sf));
             this.gizmoEl.style.setProperty('--gizmo-scale', zoomComp.toFixed(3));
 
             const frameLeft = parseFloat(frame.style.left) || frame.offsetLeft || 0;

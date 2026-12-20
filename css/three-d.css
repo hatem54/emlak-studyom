@@ -2599,7 +2599,7 @@ body[data-theme="dark"] .three-d-header-title-input:focus {
 .three-d-modal-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 100000;
+    z-index: 100600;
     background: rgba(0, 0, 0, 0.75);
     backdrop-filter: blur(8px);
     display: flex;

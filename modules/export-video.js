@@ -224,7 +224,7 @@ async function exportAnimatedVideo(options = {}) {
             color: '#fff'
         });
     }
-    const chosenMime = getBestSupportedVideoMime();
+    const chosenMime = (options && options.forceMime) ? options.forceMime : getBestSupportedVideoMime();
     const durationSeconds = (options && options.duration) ? options.duration : 3;
     const durationMs = durationSeconds * 1000;
 
@@ -249,6 +249,7 @@ async function exportAnimatedVideo(options = {}) {
     let recCtx = null;
     let drawVideoFrameComposite = null;
     let stream = null;
+    let _vTrack = null;
     let recorder = null;
     const chunks = [];
 
@@ -717,6 +718,11 @@ async function exportAnimatedVideo(options = {}) {
 
     // 6. ANİMASYON DÖNGÜSÜ VE KAYIT
     recorder.start(100);
+    drawVideoFrameComposite(recCtx);
+    _vTrack = stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    if (_vTrack && typeof _vTrack.requestFrame === 'function') {
+        try { _vTrack.requestFrame(); } catch (_) {}
+    }
     } catch (prepareErr) {
         console.error("Video hazırlama hatası:", prepareErr);
         restoreVideoExportResources();
@@ -764,6 +770,11 @@ async function exportAnimatedVideo(options = {}) {
                 console.log(`🎬 Video kaydı tamamlandı! Boyut: ${(blob.size / 1024).toFixed(1)} KB, MIME: ${actualMime}, Parça: ${chunks.length}`);
 
                 if (!blob || blob.size === 0) {
+                    if (!options._retriedWebm && (!chosenMime || chosenMime !== 'video/webm;codecs=vp8')) {
+                        console.warn('[VideoExport] İlk video akışı boş döndü, WebM (VP8) formatı ile yeniden deneniyor...');
+                        resolve(exportAnimatedVideo(Object.assign({}, options, { forceMime: 'video/webm;codecs=vp8', _retriedWebm: true })));
+                        return;
+                    }
                     console.error("Video blob boyutu 0!");
                     finishVideoToastError("Video verisi oluşturulamadı. Lütfen tekrar deneyin.");
                     resolve();
@@ -798,18 +809,44 @@ async function exportAnimatedVideo(options = {}) {
             resolve();
         };
 
+        let frameTick = 0;
+        let stopping = false;
+        const minFramesForValidVideo = Math.max(8, Math.round(Math.min(20, (durationMs / 1000) * 6)));
         function renderFrame(now) {
             const elapsed = now - startTs;
-            if (elapsed >= durationMs) {
-                if (recorder.state === 'recording') {
+            if (elapsed >= durationMs && frameTick >= minFramesForValidVideo) {
+                if (!stopping && recorder.state === 'recording') {
+                    stopping = true;
                     try { recorder.requestData(); } catch(e) {}
-                    recorder.stop();
+                    setTimeout(() => {
+                        try {
+                            if (recorder && recorder.state === 'recording') recorder.stop();
+                        } catch (_) {}
+                    }, 180);
+                }
+                return;
+            }
+            if (elapsed >= durationMs + 6000) {
+                if (!stopping && recorder.state === 'recording') {
+                    stopping = true;
+                    try { recorder.requestData(); } catch(e) {}
+                    setTimeout(() => {
+                        try {
+                            if (recorder && recorder.state === 'recording') recorder.stop();
+                        } catch (_) {}
+                    }, 180);
                 }
                 return;
             }
 
             // 1. Z-index uyumlu statik ve canlı Saber kompozitini çiz
             drawVideoFrameComposite(recCtx);
+            // Statik sahnelerde Chromium captureStream kare düşürmesin diye görünmez 1x1 alt-alfa piksel darbesi
+            recCtx.fillStyle = (frameTick++ % 2 === 0) ? 'rgba(0,0,0,0.02)' : 'rgba(255,255,255,0.02)';
+            recCtx.fillRect(0, 0, 1, 1);
+            if (_vTrack && typeof _vTrack.requestFrame === 'function') {
+                try { _vTrack.requestFrame(); } catch (_) {}
+            }
 
             // 3. Yüzen toast ilerleme durumunu güncelle
             const pct = Math.min(99, Math.round((elapsed / durationMs) * 100));

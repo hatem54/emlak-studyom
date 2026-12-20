@@ -291,6 +291,18 @@ body[data-theme="light"] .dock-contextual-slot .dock-btn.btn-red:hover {
     }
 }
 
+@media (max-width: 1480px) and (min-width: 769px) {
+    #canvasBottomDock,
+    .canvas-bottom-dock {
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+        row-gap: 3px !important;
+        overflow-x: visible !important;
+        white-space: normal !important;
+        max-width: 100% !important;
+    }
+}
+
 /* 7. Mobilde Tuval Altı Dock ve Butonlarını Tamamen Gizle */
 @media (max-width: 768px), (max-height: 500px), (pointer: coarse) and (max-width: 1024px) {
     #canvasBottomDockShell,

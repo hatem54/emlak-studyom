@@ -409,6 +409,7 @@ function drawSinglePath(p, options = {}){
             }
         }
     } else if(p.type === 'rect'){
+        let rectPts = [];
         if (p.points && p.points.length >= 4) {
             drawCtx.moveTo(p.points[0].x, p.points[0].y);
             for(let i=1; i<p.points.length; i++) drawCtx.lineTo(p.points[i].x, p.points[i].y);
@@ -417,6 +418,7 @@ function drawSinglePath(p, options = {}){
             if(shouldDraw2DStroke){
                 applyGlowAndStroke(drawCtx, p);
             }
+            rectPts = p.points;
         } else if(typeof p.x1 !== 'undefined' && typeof p.x2 !== 'undefined') {
             const rx = Math.min(p.x1, p.x2);
             const ry = Math.min(p.y1, p.y2);
@@ -427,6 +429,24 @@ function drawSinglePath(p, options = {}){
             if(shouldDraw2DStroke){
                 applyGlowAndStroke(drawCtx, p);
             }
+            rectPts = [
+                { x: rx, y: ry },
+                { x: rx + rw, y: ry },
+                { x: rx + rw, y: ry + rh },
+                { x: rx, y: ry + rh }
+            ];
+        }
+        if (shouldDraw2DStroke && p.showVertices && rectPts.length > 0) {
+            drawCtx.save();
+            drawCtx.globalAlpha = 1;
+            drawCtx.fillStyle = p.color;
+            drawCtx.setLineDash([]);
+            rectPts.forEach(pt => {
+                drawCtx.beginPath();
+                drawCtx.arc(pt.x, pt.y, p.width + 2, 0, Math.PI * 2);
+                drawCtx.fill();
+            });
+            drawCtx.restore();
         }
     } else if(p.type === 'circle'){
         if(typeof p.x1 !== 'undefined' && typeof p.x2 !== 'undefined') {
@@ -553,6 +573,7 @@ function setDrawMode(mode, preserveSelection = false){
             if (typeof window.hideVertexHandles === 'function') window.hideVertexHandles();
         }
     } else {
+        window.lastActiveDrawPath = null;
         document.querySelectorAll('.editable-draw').forEach(el => {
             el.style.pointerEvents = 'none';
             const children = el.querySelectorAll('*');
@@ -941,10 +962,6 @@ function dEnd(e){
             if (typeof bindDrag === 'function') {
                 bindDrag(el);
             }
-            if (typeof allIcons !== 'undefined') {
-                if (!allIcons.includes(el)) allIcons.push(el);
-                if (document.getElementById('iconCount')) document.getElementById('iconCount').textContent = allIcons.length;
-            }
             if (typeof drawPaths !== 'undefined') {
                 const hasEl = drawPaths.some(p => p.el === el);
                 if (!hasEl) {
@@ -990,6 +1007,10 @@ function dEnd(e){
 
     redrawAll();
     updateDrawHistory();
+    if (typeof window.renderLayers === 'function') window.renderLayers();
+    if (typeof drawPaths !== 'undefined' && drawPaths.length > 0 && typeof window.recordHistory === 'function') {
+        window.recordHistory('Çizim Eklendi', true);
+    }
     const keepContinuousMode = (pObj && (pObj.type === 'line' || pObj.type === 'arrow'));
     if (!keepContinuousMode && pObj && typeof setDrawMode === 'function') {
         setDrawMode('off', true);
@@ -1095,10 +1116,6 @@ function finishPolygonPath(isClosed = true){
         if (typeof bindDrag === 'function') {
             bindDrag(el);
         }
-        if (typeof allIcons !== 'undefined') {
-            if (!allIcons.includes(el)) allIcons.push(el);
-            if (document.getElementById('iconCount')) document.getElementById('iconCount').textContent = allIcons.length;
-        }
         if (typeof drawPaths !== 'undefined') {
             const hasEl = drawPaths.some(p => p.el === el);
             if (!hasEl) {
@@ -1141,6 +1158,10 @@ function finishPolygonPath(isClosed = true){
     polygonBuilding=false;
     redrawAll();
     updateDrawHistory();
+    if (typeof window.renderLayers === 'function') window.renderLayers();
+    if (newPathObj && typeof window.recordHistory === 'function') {
+        window.recordHistory('Çokgen Çizildi', true);
+    }
     if (typeof setDrawMode === 'function') {
         setDrawMode('off', true);
     }
@@ -1304,6 +1325,7 @@ function redoLastDraw() {
 }
 
 function clearAllDrawings(){
+    const hadDrawings = (typeof drawPaths !== 'undefined' && drawPaths.length > 0) || Boolean(document.querySelector('.editable-draw'));
     removeTempPolygonSaber();
     if (window.SaberEngine && typeof window.SaberEngine.clear === 'function') {
         try { window.SaberEngine.clear(); } catch(e) {}
@@ -1325,10 +1347,6 @@ function clearAllDrawings(){
             }
             if (path.el) {
                 try { path.el.remove(); } catch(e){}
-                if (typeof allIcons !== 'undefined') {
-                    const idx = allIcons.indexOf(path.el);
-                    if(idx > -1) allIcons.splice(idx, 1);
-                }
             }
         });
     }
@@ -1345,12 +1363,19 @@ function clearAllDrawings(){
     }
     
     drawPaths=[];
-    if (typeof window !== 'undefined') window.drawPaths = drawPaths;
+    if (typeof window !== 'undefined') {
+        window.drawPaths = drawPaths;
+        window.lastActiveDrawPath = null;
+    }
     polygonPoints=[];
     polygonBuilding=false;
     if (typeof redrawAll === 'function') redrawAll();
     if (typeof updateDrawHistory === 'function') updateDrawHistory();
     if (typeof cancelDrawEdit === 'function') cancelDrawEdit();
+    if (typeof window.renderLayers === 'function') window.renderLayers();
+    if (hadDrawings && !window.isHistoryRestoring && typeof window.recordHistory === 'function') {
+        window.recordHistory('Çizimler Temizlendi', true);
+    }
 }
 window.clearAllDrawings = clearAllDrawings;
 
@@ -1471,10 +1496,6 @@ function deleteDrawItem(i){
         }
         if (path.el) {
             path.el.remove();
-            if (typeof allIcons !== 'undefined') {
-                const idx = allIcons.indexOf(path.el);
-                if(idx > -1) allIcons.splice(idx, 1);
-            }
         }
     }
     drawPaths.splice(i, 1);
@@ -1546,9 +1567,6 @@ function duplicateDrawPath(drawEl, offset = 30) {
     if (container) container.appendChild(newEl);
 
     if (typeof bindDrag === 'function') bindDrag(newEl);
-    if (typeof allIcons !== 'undefined' && !allIcons.includes(newEl)) {
-        allIcons.push(newEl);
-    }
 
     clonedPath.el = newEl;
     drawPaths.push(clonedPath);
@@ -1595,11 +1613,6 @@ function refreshDrawElement(p) {
 
     p.el = newEl;
     if (typeof bindDrag === 'function') bindDrag(newEl);
-    if (typeof allIcons !== 'undefined' && oldEl) {
-        const aIdx = allIcons.indexOf(oldEl);
-        if (aIdx >= 0) allIcons[aIdx] = newEl;
-        else allIcons.push(newEl);
-    }
 
     if (isSelected) {
         newEl.classList.add('el-selected');
@@ -2180,7 +2193,7 @@ function updateSinglePathSvg(p) {
     const elW = parseFloat(p.el.style.width) || p.el.offsetWidth;
     const internalScale = (vbW > 0 && elW > 0) ? (elW / vbW) : 1;
     const effectiveSvgWidth = Math.max(1, p.width / internalScale);
-    const dotRadius = Math.max(2.5, Math.round((p.width * 0.75) / internalScale));
+    const dotRadius = Math.max(3, Math.round(effectiveSvgWidth + 2));
 
     const sOpts = p.saberOptions || {};
     let glowColor = '#00CEC9';
@@ -2292,7 +2305,8 @@ function updateSinglePathSvg(p) {
             mainShape.setAttribute('stroke-opacity', strokeOpacity);
             mainShape.removeAttribute('filter');
 
-            const isFillable = isClosedPoly && (mainShape.tagName.toLowerCase() === 'polygon' || mainShape.tagName.toLowerCase() === 'ellipse' || mainShape.tagName.toLowerCase() === 'circle' || mainShape.tagName.toLowerCase() === 'rect' || (mainShape.tagName.toLowerCase() === 'path' && p.fillOpacity > 0));
+            const tag = mainShape.tagName.toLowerCase();
+            const isFillable = isClosedPoly && (tag === 'polygon' || tag === 'ellipse' || tag === 'circle' || tag === 'rect' || (tag === 'path' && (p.type === 'polygon' || p.type === 'rect' || mainShape.classList.contains('main-polygon') || p.fillOpacity > 0)));
             if (isFillable) {
                 mainShape.removeAttribute('filter');
                 mainShape.style.mixBlendMode = 'normal';
@@ -2321,15 +2335,19 @@ function updateSinglePathSvg(p) {
         // Enerji Pinleri / Köşe Noktaları temizle (SaberEngine WebGL üzerinden çizer)
         svg.querySelectorAll('.neon-node-halo, .neon-node-core').forEach(n => n.remove());
 
-        const circles = svg.querySelectorAll('.poly-vertex-dot, circle');
-        circles.forEach(c => {
-            c.setAttribute('fill', p.color);
-            c.setAttribute('r', dotRadius);
-            c.style.display = (!isNeon && p.showVertices) ? 'block' : 'none';
-        });
+        _syncSvgVertexDots(svg, p, p.color, dotRadius, isNeon);
     }
 
     if (p.el) {
+        p.el.dataset.drawWidth = p.width !== undefined ? p.width : effectiveSvgWidth;
+        p.el.dataset.drawRawWidth = p.rawWidth || (p.width ? Math.max(1, Math.round(p.width / getDrawScaleRatio())) : 6);
+        p.el.dataset.drawOpacity = (p.opacity !== undefined ? p.opacity : 1);
+        p.el.dataset.fillColor = p.fillColor || '#00e5ff';
+        p.el.dataset.fillOpacity = (p.fillOpacity !== undefined ? p.fillOpacity : 0);
+        p.el.dataset.dashStyle = p.dashStyle || 'solid';
+        if (p.type === 'polygon' || p.type === 'rect') {
+            p.el.dataset.showVertices = (p.showVertices !== false) ? 'true' : 'false';
+        }
         if (isNeon) {
             p.el.classList.add('neon-active');
             p.el.dataset.drawColor = 'transparent';
@@ -2376,6 +2394,95 @@ window.redrawAllToContext = function(targetCtx, scaleMultiplier, options = {}) {
     }
 };
 
+
+function _getPolygonLocalPointsForSvg(p, svg) {
+    const el = p && p.el;
+    if (el && el.dataset && el.dataset.polygonPoints) {
+        try {
+            const parsed = JSON.parse(el.dataset.polygonPoints);
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        } catch (e) {}
+    }
+    if (p && p.type === 'polygon' && Array.isArray(p.points) && p.points.length > 0) {
+        const baseLeft = (el && el.dataset && el.dataset.baseLeft !== undefined)
+            ? parseFloat(el.dataset.baseLeft)
+            : Math.min(...p.points.map(pt => pt.x));
+        const baseTop = (el && el.dataset && el.dataset.baseTop !== undefined)
+            ? parseFloat(el.dataset.baseTop)
+            : Math.min(...p.points.map(pt => pt.y));
+        return p.points.map(pt => ({ x: pt.x - baseLeft, y: pt.y - baseTop }));
+    }
+    if (p && p.type === 'rect') {
+        if (Array.isArray(p.points) && p.points.length >= 4) {
+            const baseLeft = (el && el.dataset && el.dataset.baseLeft !== undefined)
+                ? parseFloat(el.dataset.baseLeft)
+                : Math.min(...p.points.map(pt => pt.x));
+            const baseTop = (el && el.dataset && el.dataset.baseTop !== undefined)
+                ? parseFloat(el.dataset.baseTop)
+                : Math.min(...p.points.map(pt => pt.y));
+            return p.points.map(pt => ({ x: pt.x - baseLeft, y: pt.y - baseTop }));
+        }
+        const vb = svg && svg.getAttribute('viewBox');
+        if (vb) {
+            const parts = vb.trim().split(/[\s,]+/).map(Number);
+            if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+                return [
+                    { x: parts[0], y: parts[1] },
+                    { x: parts[0] + parts[2], y: parts[1] },
+                    { x: parts[0] + parts[2], y: parts[1] + parts[3] },
+                    { x: parts[0], y: parts[1] + parts[3] }
+                ];
+            }
+        }
+    }
+    return [];
+}
+
+function _buildVertexDotsMarkup(localPts, strokeColor, dotRadius, shouldShow) {
+    if (!Array.isArray(localPts) || localPts.length === 0) return '';
+    const disp = shouldShow ? 'block' : 'none';
+    return localPts.map(pt => {
+        if (!pt || typeof pt.x !== 'number' || typeof pt.y !== 'number') return '';
+        return `<circle class="poly-vertex-dot" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${dotRadius}" fill="${strokeColor}" style="pointer-events:none;display:${disp};" />`;
+    }).join('');
+}
+
+function _syncSvgVertexDots(svg, p, strokeColor, dotRadius, isNeon) {
+    if (!svg || !p || (p.type !== 'polygon' && p.type !== 'rect')) return;
+    const safeDotR = (typeof dotRadius === 'number' && Number.isFinite(dotRadius) && dotRadius > 0) ? dotRadius : 4;
+    const shouldShow = (!isNeon && p.showVertices !== false);
+    const localPts = _getPolygonLocalPointsForSvg(p, svg);
+    let dots = svg.querySelectorAll('.poly-vertex-dot');
+
+    if (localPts.length > 0 && dots.length !== localPts.length) {
+        dots.forEach(d => d.remove());
+        const ns = 'http://www.w3.org/2000/svg';
+        localPts.forEach(pt => {
+            if (!pt || typeof pt.x !== 'number' || typeof pt.y !== 'number') return;
+            const c = document.createElementNS(ns, 'circle');
+            c.setAttribute('class', 'poly-vertex-dot');
+            c.setAttribute('cx', pt.x.toFixed(1));
+            c.setAttribute('cy', pt.y.toFixed(1));
+            c.setAttribute('r', safeDotR);
+            c.setAttribute('fill', strokeColor);
+            c.style.pointerEvents = 'none';
+            c.style.display = shouldShow ? 'block' : 'none';
+            svg.appendChild(c);
+        });
+        return;
+    }
+
+    dots.forEach((c, idx) => {
+        if (localPts[idx] && typeof localPts[idx].x === 'number' && typeof localPts[idx].y === 'number') {
+            c.setAttribute('cx', localPts[idx].x.toFixed(1));
+            c.setAttribute('cy', localPts[idx].y.toFixed(1));
+        }
+        c.setAttribute('fill', strokeColor);
+        c.setAttribute('r', safeDotR);
+        c.style.pointerEvents = 'none';
+        c.style.display = shouldShow ? 'block' : 'none';
+    });
+}
 
 function createSVGFromPath(p) {
     if (!p.id) p.id = 'draw-path-' + Date.now() + '-' + Math.floor(Math.random()*10000);
@@ -2445,7 +2552,8 @@ function createSVGFromPath(p) {
     const dashStr = dashArr.length > 0 ? ` stroke-dasharray="${dashArr.join(',')}"` : '';
     const styleStr = `stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="${effFillOp > 0 ? (p.fillColor || '#00e5ff') : 'transparent'}" fill-opacity="${effFillOp}" stroke-opacity="${isNeon ? 0 : p.opacity}"${dashStr}`;
     const fillStr = `fill="${p.color}" fill-opacity="${p.opacity}"`;
-    const dotRadius = Math.max(2.5, Math.round(p.width * 0.75));
+    const dotRadius = Math.max(3, Math.round(p.width + 2));
+    const showPolyDots = (!isNeon && p.showVertices !== false);
     
     let body = '';
     
@@ -2463,10 +2571,14 @@ function createSVGFromPath(p) {
                 ? `<polygon class="main-polygon" points="${ptStr}" ${styleStr} />`
                 : `<polyline class="main-polygon" points="${ptStr}" ${styleStr} />`;
         }
+        const localPolyPts = pts.map(pt => ({ x: pt.x - minX, y: pt.y - minY }));
+        body += _buildVertexDotsMarkup(localPolyPts, p.color, dotRadius, showPolyDots);
     } else if(p.type === 'rect') {
+        let localRectPts = [];
         if (p.points && p.points.length >= 4) {
             let ptStr = p.points.map(pt => `${(pt.x - minX).toFixed(1)},${(pt.y - minY).toFixed(1)}`).join(' ');
             body = `<polygon class="main-polygon" points="${ptStr}" ${styleStr} />`;
+            localRectPts = p.points.map(pt => ({ x: pt.x - minX, y: pt.y - minY }));
         } else {
             const rX = Math.min(p.x1, p.x2) - minX;
             const rY = Math.min(p.y1, p.y2) - minY;
@@ -2474,7 +2586,14 @@ function createSVGFromPath(p) {
             const rH = Math.abs(p.y2 - p.y1);
             const ptStr = `${rX},${rY} ${rX+rW},${rY} ${rX+rW},${rY+rH} ${rX},${rY+rH}`;
             body = `<polygon class="main-polygon" points="${ptStr}" ${styleStr} />`;
+            localRectPts = [
+                { x: rX, y: rY },
+                { x: rX + rW, y: rY },
+                { x: rX + rW, y: rY + rH },
+                { x: rX, y: rY + rH }
+            ];
         }
+        body += _buildVertexDotsMarkup(localRectPts, p.color, dotRadius, showPolyDots);
     } else if(p.type === 'circle') {
         const cx = (p.x1 + p.x2)/2 - minX;
         const cy = (p.y1 + p.y2)/2 - minY;
@@ -2650,35 +2769,98 @@ window.loadDrawSettings = function(el) {
         document.getElementById('drawOpacity').value = opVal;
         if (document.getElementById('drawOpacityVal')) document.getElementById('drawOpacityVal').textContent = opVal + '%';
     }
+
+    // FILL COLOR & OPACITY
+    const fillColorEl = document.getElementById('fillColor');
+    const fillOpEl = document.getElementById('fillOpacity');
+    const fillOpValEl = document.getElementById('fillOpacityVal');
+    const firstFillShape = svg.querySelector('polygon.main-polygon, path.main-polygon, ellipse, circle:not(.poly-vertex-dot), rect, path, polygon');
+    let fColor = (p && p.fillColor && p.fillColor !== 'transparent') ? p.fillColor : (drawEl.dataset.fillColor || null);
+    if (!fColor && firstFillShape) {
+        const attrFill = firstFillShape.getAttribute('fill');
+        if (attrFill && attrFill !== 'none' && attrFill !== 'transparent') fColor = attrFill;
+    }
+    if (fColor && fillColorEl) {
+        fillColorEl.value = fColor;
+    }
+    let fOp = null;
+    if (p && p.fillOpacity !== undefined) {
+        fOp = Math.round(p.fillOpacity * 100);
+    } else if (drawEl.dataset.fillOpacity !== undefined) {
+        fOp = Math.round(parseFloat(drawEl.dataset.fillOpacity) * 100);
+    } else if (firstFillShape && firstFillShape.getAttribute('fill-opacity') !== null) {
+        fOp = Math.round(parseFloat(firstFillShape.getAttribute('fill-opacity')) * 100);
+    }
+    if (fOp !== null && !isNaN(fOp) && fillOpEl) {
+        fillOpEl.value = fOp;
+        if (fillOpValEl) fillOpValEl.textContent = fOp + '%';
+    }
+
+    // DASH STYLE
+    const dashEl = document.getElementById('drawDash');
+    if (dashEl) {
+        dashEl.value = (p && p.dashStyle) || drawEl.dataset.dashStyle || 'solid';
+    }
+
+    // VERTEX CORNER DOTS
+    const polyShowEl = document.getElementById('polyShowVertices');
+    if (polyShowEl) {
+        if (p && p.showVertices !== undefined) {
+            polyShowEl.checked = p.showVertices !== false;
+        } else if (drawEl.dataset.showVertices !== undefined) {
+            polyShowEl.checked = drawEl.dataset.showVertices !== 'false';
+        }
+    }
 };
 
-window.updateSelectedDraw = function() {
-    const targets = (window.selectedElements && window.selectedElements.length > 0) 
+function _resolveDrawStyleTargets() {
+    const selectedTargets = (window.selectedElements && window.selectedElements.length > 0)
         ? window.selectedElements.filter(e => e && e.classList && e.classList.contains('editable-draw'))
         : (window.selectedEl && window.selectedEl.classList && window.selectedEl.classList.contains('editable-draw') ? [window.selectedEl] : []);
-    
+    if (selectedTargets.length > 0) return selectedTargets;
+
+    const lastPath = window.lastActiveDrawPath;
+    if (lastPath && lastPath.el && document.body.contains(lastPath.el) && typeof drawPaths !== 'undefined' && drawPaths.includes(lastPath)) {
+        return [lastPath.el];
+    }
+    return [];
+}
+
+function _findDrawPathForElement(el) {
+    if (!el || typeof drawPaths === 'undefined') return null;
+    let p = drawPaths.find(item => item.el === el || (item.el && (item.el === el || item.el.contains(el) || el.contains(item.el))));
+    if (!p && el.dataset.pathIndex !== undefined) {
+        const idx = parseInt(el.dataset.pathIndex, 10);
+        if (!isNaN(idx) && idx >= 0 && drawPaths[idx]) p = drawPaths[idx];
+    }
+    return p;
+}
+
+window.updateSelectedDraw = function() {
+    const targets = _resolveDrawStyleTargets();
     if (targets.length === 0) return;
-    
+
     const colorInput = document.getElementById('drawColor');
     const color = colorInput ? colorInput.value : null;
+    const fillColorInput = document.getElementById('fillColor');
+    const fillColor = fillColorInput ? fillColorInput.value : null;
     const wInput = document.getElementById('drawWidth');
     const rawW = wInput ? parseFloat(wInput.value) : null;
     const opInput = document.getElementById('drawOpacity');
     const op = opInput ? parseFloat(opInput.value) / 100 : null;
-    
+    const fillOpInput = document.getElementById('fillOpacity');
+    const fillOp = fillOpInput ? parseFloat(fillOpInput.value) / 100 : null;
+    const dashInput = document.getElementById('drawDash');
+    const dashStyle = dashInput ? dashInput.value : null;
+    const polyShowInput = document.getElementById('polyShowVertices');
+    const showVertices = polyShowInput ? polyShowInput.checked : null;
+
     const scaleRatio = getDrawScaleRatio();
     const effW = (rawW !== null && !isNaN(rawW)) ? Math.max(1, Math.round(rawW * scaleRatio)) : null;
+    let updatedAny = false;
 
     targets.forEach(el => {
-        let p = null;
-        if (typeof drawPaths !== 'undefined') {
-            p = drawPaths.find(item => item.el === el || (item.el && (item.el === el || item.el.contains(el) || el.contains(item.el))));
-            if (!p && el.dataset.pathIndex !== undefined) {
-                const idx = parseInt(el.dataset.pathIndex);
-                if (!isNaN(idx) && idx >= 0 && drawPaths[idx]) p = drawPaths[idx];
-            }
-        }
-
+        const p = _findDrawPathForElement(el);
         const isNeon = !!(p && (p.hasSaber || p.saber)) || el.classList.contains('neon-active');
 
         if (p) {
@@ -2686,36 +2868,50 @@ window.updateSelectedDraw = function() {
                 p.rawWidth = rawW;
                 p.width = effW;
             }
-            if (op !== null && !isNaN(op)) {
-                p.opacity = op;
+            if (op !== null && !isNaN(op)) p.opacity = op;
+            if (!isNeon && color) p.color = color;
+            if (fillColor) p.fillColor = fillColor;
+            if (fillOp !== null && !isNaN(fillOp)) p.fillOpacity = fillOp;
+            if (dashStyle) p.dashStyle = dashStyle;
+            if (showVertices !== null && (p.type === 'polygon' || p.type === 'rect')) {
+                p.showVertices = showVertices;
             }
-            if (!isNeon && color) {
-                p.color = color;
-            }
-            if (isNeon && typeof window.updateSinglePathSvg === 'function') {
+
+            if (typeof window.updateSinglePathSvg === 'function') {
                 window.updateSinglePathSvg(p);
-                if (p.hasSaber && p.saberRef && window.applySaberToPath) {
-                    const pIdx = drawPaths.indexOf(p);
-                    if (pIdx >= 0) window.applySaberToPath(pIdx, p.saberOptions || window.saberState);
-                }
-                return;
             }
+            if (isNeon && p.hasSaber && p.saberRef && window.applySaberToPath) {
+                const pIdx = drawPaths.indexOf(p);
+                if (pIdx >= 0) window.applySaberToPath(pIdx, p.saberOptions || window.saberState);
+            }
+            updatedAny = true;
+            return;
         }
 
         const svg = el.querySelector('svg');
-        if(!svg) return;
-        const shapes = svg.querySelectorAll('path, polygon, rect, ellipse, line, circle, polyline');
+        if (!svg) return;
+        const shapes = svg.querySelectorAll('.main-shape, .main-line, .main-polygon, polygon, polyline, ellipse, circle:not(.poly-vertex-dot), rect, path, line');
         if (isNeon) {
             shapes.forEach(shape => {
                 shape.setAttribute('stroke', 'transparent');
                 shape.setAttribute('stroke-opacity', '0');
+                const tag = shape.tagName.toLowerCase();
+                if (tag === 'polygon' || tag === 'ellipse' || tag === 'circle' || tag === 'rect' || shape.classList.contains('main-polygon')) {
+                    if (fillOp !== null && !isNaN(fillOp)) {
+                        shape.setAttribute('fill', fillOp > 0 ? (fillColor || '#00e5ff') : 'transparent');
+                        shape.setAttribute('fill-opacity', fillOp);
+                    }
+                }
             });
             el.classList.add('neon-active');
             el.dataset.drawColor = 'transparent';
+            updatedAny = true;
             return;
         }
+
+        const dashArr = (dashStyle && typeof getDash === 'function') ? getDash(dashStyle, effW || 4) : [];
         shapes.forEach(shape => {
-            if(color !== null && shape.hasAttribute('stroke') && shape.getAttribute('stroke') !== 'none') {
+            if (color !== null && shape.hasAttribute('stroke') && shape.getAttribute('stroke') !== 'none') {
                 shape.setAttribute('stroke', color);
             }
             if (effW !== null && !isNaN(effW) && shape.hasAttribute('stroke')) {
@@ -2724,16 +2920,31 @@ window.updateSelectedDraw = function() {
             if (op !== null && !isNaN(op) && shape.hasAttribute('stroke')) {
                 shape.setAttribute('stroke-opacity', op);
             }
-            if(color !== null && shape.hasAttribute('fill') && shape.getAttribute('fill') !== 'none') {
-                shape.setAttribute('fill', color);
-                if (op !== null && !isNaN(op)) shape.setAttribute('fill-opacity', op);
+            const tag = shape.tagName.toLowerCase();
+            if (tag === 'polygon' || tag === 'ellipse' || tag === 'circle' || tag === 'rect' || shape.classList.contains('main-polygon')) {
+                if (fillOp !== null && !isNaN(fillOp)) {
+                    shape.setAttribute('fill', fillOp > 0 ? (fillColor || '#00e5ff') : 'transparent');
+                    shape.setAttribute('fill-opacity', fillOp);
+                }
             }
+            if (dashArr.length > 0) shape.setAttribute('stroke-dasharray', dashArr.join(','));
+            else shape.removeAttribute('stroke-dasharray');
         });
         if (color) el.dataset.drawColor = color;
         if (rawW) el.dataset.drawRawWidth = rawW;
         if (effW) el.dataset.drawWidth = effW;
-        if (op) el.dataset.drawOpacity = op;
+        if (op !== null && !isNaN(op)) el.dataset.drawOpacity = op;
+        if (fillColor) el.dataset.fillColor = fillColor;
+        if (fillOp !== null && !isNaN(fillOp)) el.dataset.fillOpacity = fillOp;
+        if (dashStyle) el.dataset.dashStyle = dashStyle;
+        updatedAny = true;
     });
+
+    if (updatedAny) {
+        if (typeof redrawAll === 'function') redrawAll();
+        if (typeof window.recordHistory === 'function') window.recordHistory('Çizim Ayarı Güncellendi');
+        if (typeof requestAutoSave === 'function') requestAutoSave();
+    }
 };
 
 window.showVertexHandles = function(el) {
@@ -4015,8 +4226,15 @@ window.showVertexHandles = function(el) {
     else document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style));
 
     if(document.getElementById('drawColor')) document.getElementById('drawColor').addEventListener('input', updateSelectedDraw);
+    if(document.getElementById('fillColor')) document.getElementById('fillColor').addEventListener('input', updateSelectedDraw);
     if(document.getElementById('drawWidth')) document.getElementById('drawWidth').addEventListener('input', updateSelectedDraw);
     if(document.getElementById('drawOpacity')) document.getElementById('drawOpacity').addEventListener('input', updateSelectedDraw);
+    if(document.getElementById('fillOpacity')) document.getElementById('fillOpacity').addEventListener('input', function() {
+        const valEl = document.getElementById('fillOpacityVal');
+        if (valEl) valEl.textContent = this.value + '%';
+        updateSelectedDraw();
+    });
+    if(document.getElementById('drawDash')) document.getElementById('drawDash').addEventListener('change', updateSelectedDraw);
     
     const polyShowCheck = document.getElementById('polyShowVertices');
     if (polyShowCheck) {
@@ -4025,18 +4243,24 @@ window.showVertexHandles = function(el) {
             if (document.getElementById('dePolyShowVertices')) {
                 document.getElementById('dePolyShowVertices').checked = isChecked;
             }
-            if (typeof drawPaths !== 'undefined' && drawPaths.length > 0) {
-                drawPaths.forEach(p => {
+            const explicitSelected = (window.selectedElements && window.selectedElements.length > 0)
+                ? window.selectedElements.filter(e => e && e.classList && e.classList.contains('editable-draw'))
+                : (window.selectedEl && window.selectedEl.classList && window.selectedEl.classList.contains('editable-draw') ? [window.selectedEl] : []);
+            const targetsToUpdate = explicitSelected.length > 0
+                ? explicitSelected.map(el => _findDrawPathForElement(el)).filter(Boolean)
+                : ((typeof drawPaths !== 'undefined' && drawPaths.length > 0) ? drawPaths : []);
+
+            if (targetsToUpdate.length > 0) {
+                targetsToUpdate.forEach(p => {
                     if (p.type === 'rect' || p.type === 'polygon') {
                         p.showVertices = isChecked;
-                        if (p.el) {
-                            p.el.querySelectorAll('circle').forEach(c => {
-                                c.style.display = isChecked ? 'block' : 'none';
-                            });
+                        if (typeof window.updateSinglePathSvg === 'function') {
+                            window.updateSinglePathSvg(p);
                         }
                     }
                 });
                 if (typeof redrawAll === 'function') redrawAll();
+                if (typeof requestAutoSave === 'function') requestAutoSave();
             }
         });
     }

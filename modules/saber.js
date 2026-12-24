@@ -153,25 +153,45 @@ window.SaberEngine = (function() {
         'beyaz':    { core: 0xFFFFFF, glow: 0xFFFFFF }
     };
     
+    // Tarayıcıda WebGL / WebGL2 desteği var mı güvenli şekilde kontrol et
+    function _hasWebGLSupport() {
+        try {
+            const testCanvas = document.createElement('canvas');
+            return !!(testCanvas.getContext('webgl2') || testCanvas.getContext('webgl') || testCanvas.getContext('experimental-webgl'));
+        } catch (_) {
+            return false;
+        }
+    }
+
     // 🚀 MOTORU BAŞLAT
     function init(canvasContainer) {
         if (app) return; // Zaten başlatılmış
         if (typeof PIXI === 'undefined' || !canvasContainer) return false;
+        if (!_hasWebGLSupport()) {
+            console.warn('[SaberEngine] WebGL desteklenmediği için PixiJS neon motoru başlatılmadı.');
+            return false;
+        }
         
         const dc = document.getElementById('draw-layer') || document.getElementById('drawCanvas');
         const w = (dc && dc.width) ? dc.width : (canvasContainer.offsetWidth || 1920);
         const h = (dc && dc.height) ? dc.height : (canvasContainer.offsetHeight || 1080);
         
-        app = new PIXI.Application({
-            width: w,
-            height: h,
-            backgroundAlpha: 0,
-            antialias: true,
-            resolution: 1,
-            autoDensity: true,
-            preserveDrawingBuffer: true,
-            autoStart: false // 🌟 GPU ve pil tasarrufu: Otomatik 60 FPS döngüsünü engelle
-        });
+        try {
+            app = new PIXI.Application({
+                width: w,
+                height: h,
+                backgroundAlpha: 0,
+                antialias: true,
+                resolution: 1,
+                autoDensity: true,
+                preserveDrawingBuffer: true,
+                autoStart: false // 🌟 GPU ve pil tasarrufu: Otomatik 60 FPS döngüsünü engelle
+            });
+        } catch (err) {
+            app = null;
+            console.warn('[SaberEngine] PixiJS renderer başlatılamadı:', err && err.message ? err.message : err);
+            return false;
+        }
         
         app.view.style.position = 'absolute';
         app.view.style.top = '0';

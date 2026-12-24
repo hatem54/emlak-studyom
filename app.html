@@ -83,19 +83,19 @@
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Big+Shoulders:wght@500;700;800;900&family=Barlow+Condensed:wght@500;600;700;800&family=Teko:wght@400;600;700&family=Unbounded:wght@400;600;700;800;900&family=Bricolage+Grotesque:wght@400;600;700;800&family=Gloock&family=Alfa+Slab+One&family=Fjalla+One&family=Bebas+Neue&family=Oswald:wght@400;600;700&family=Archivo+Black&family=Shrikhand&family=Montserrat:wght@400;500;600;700;800;900&family=Poppins:wght@400;500;600;700;800&family=Raleway:wght@400;600;700;800&family=Nunito:wght@400;600;700;800&family=Roboto:wght@400;500;700;900&family=Josefin+Sans:wght@400;600;700&family=Outfit:wght@400;500;600;700;800&family=Urbanist:wght@400;500;600;700;800&family=Sora:wght@400;500;600;700;800&family=Figtree:wght@400;500;600;700;800&family=Jost:wght@400;500;600;700;800&family=Tenor+Sans&family=Rubik:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@500;700&family=Great+Vibes&family=Pacifico&family=Satisfy&family=Allura&family=Sacramento&family=Yellowtail&family=Kaushan+Script&family=Alex+Brush&family=Parisienne&family=Marck+Script&family=Cookie&family=Tangerine:wght@400;700&family=Berkshire+Swash&family=Yesteryear&family=Caveat:wght@500;700&family=Pinyon+Script&family=Corinthia:wght@400;700&family=Beau+Rivage&family=Imperial+Script&family=Italianno&family=WindSong:wght@400;500&family=Ms+Madi&family=Bad+Script&family=Amatic+SC:wght@400;700&family=Poiret+One&family=Limelight&family=Righteous&family=Chakra+Petch:wght@400;600;700&family=Black+Ops+One&family=Big+Shoulders+Stencil:wght@500;700;800;900&family=Bungee&family=Monoton&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
-    <link rel="stylesheet" href="styles.css?v=20261220-3">
+    <link rel="stylesheet" href="styles.css?v=20261224-2">
     <link rel="stylesheet" href="css/ai-assistant-modal.css?v=20261211-1" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/voiceover-studio.css?v=20261211-1" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/other-callouts.css?v=20261211-1" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/callouts.css?v=20261202-4">
-    <link rel="stylesheet" href="css/dynamic-callout.css?v=20261201-1" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="css/dynamic-callout.css?v=20261224-2" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/pro-callouts.css?v=20261126-2" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/satellite-map.css?v=20260928-3" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/three-d.css?v=20261218-1" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/three-d-box-handles.css?v=20261130-3" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/three-d-textures.css?v=20260928-2" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/ai-enhancer.css?v=20260923-1" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="css/photo-masks.css?v=20261130-2" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="css/photo-masks.css?v=20261221-1" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/magic-eraser.css?v=20260923-100" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/clone-stamp.css?v=20261130-1" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="css/dock-contextual.css?v=20261218-1">
@@ -2059,7 +2059,7 @@
                 <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; margin-bottom:10px;">
                     <div class="color-row text-color-tile" style="flex-direction:column; align-items:center; gap:4px; padding:6px 2px;">
                         <label style="font-size:10px; font-weight:700; margin:0; text-align:center;">Yazı</label>
-                        <input type="color" id="globalTextColor" value="#ffffff" oninput="if(typeof applyGlobalColors === 'function') applyGlobalColors()" style="width:34px; height:26px; border-radius:4px; border:1px solid var(--border, #cbd5e1); cursor:pointer;" title="Yazı Rengi">
+                        <input type="color" id="globalTextColor" value="#ffffff" oninput="if(typeof applyGlobalColors === 'function') applyGlobalColors('color')" style="width:34px; height:26px; border-radius:4px; border:1px solid var(--border, #cbd5e1); cursor:pointer;" title="Yazı Rengi">
                     </div>
                     <div class="color-row text-color-tile" style="flex-direction:column; align-items:center; gap:4px; padding:6px 2px;">
                         <label style="font-size:10px; font-weight:700; margin:0; text-align:center;">Arka Plan</label>
@@ -2067,20 +2067,20 @@
                     </div>
                     <div class="color-row text-color-tile" style="flex-direction:column; align-items:center; gap:4px; padding:6px 2px;">
                         <label style="font-size:10px; font-weight:700; margin:0; text-align:center;">Şeffaf</label>
-                        <input type="checkbox" id="globalBgTransparent" checked style="display:none;" onchange="if(typeof syncTextBgTransparentUI === 'function') syncTextBgTransparentUI(); if(typeof applyGlobalColors === 'function') applyGlobalColors();">
+                        <input type="checkbox" id="globalBgTransparent" checked style="display:none;" onchange="if(typeof syncTextBgTransparentUI === 'function') syncTextBgTransparentUI(); if(typeof applyGlobalColors === 'function') applyGlobalColors('bg');">
                         <button type="button" id="btnBgTransparent" class="btn-action active" onclick="if(typeof toggleTextBgTransparent === 'function') toggleTextBgTransparent();" style="width:34px; height:26px; margin:0; padding:0; border-radius:4px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:12px; transition:all 0.2s;" title="Arka planı şeffaf yapar">
                             <i class="fa-solid fa-border-none"></i>
                         </button>
                     </div>
                     <div class="color-row text-color-tile" style="flex-direction:column; align-items:center; gap:4px; padding:6px 2px;">
                         <label style="font-size:10px; font-weight:700; margin:0; text-align:center;">Kontur</label>
-                        <input type="color" id="globalTextStrokeColor" value="#000000" oninput="if(typeof applyGlobalColors === 'function') applyGlobalColors()" style="width:34px; height:26px; border-radius:4px; border:1px solid var(--border, #cbd5e1); cursor:pointer;" title="Dış Kontur Rengi">
+                        <input type="color" id="globalTextStrokeColor" value="#000000" oninput="if(typeof applyGlobalColors === 'function') applyGlobalColors('stroke')" style="width:34px; height:26px; border-radius:4px; border:1px solid var(--border, #cbd5e1); cursor:pointer;" title="Dış Kontur Rengi">
                     </div>
                 </div>
 
                 <div class="slider-group" style="margin-bottom:12px;">
                     <label><span>Dış Kontur Kalınlığı</span><span id="globalTextStrokeWidthVal">0px</span></label>
-                    <input type="range" id="globalTextStrokeWidth" min="0" max="10" step="0.1" value="0" oninput="if(typeof applyGlobalColors === 'function') applyGlobalColors()">
+                    <input type="range" id="globalTextStrokeWidth" min="0" max="10" step="0.1" value="0" oninput="if(typeof applyGlobalColors === 'function') applyGlobalColors('stroke')">
                 </div>
 
                 <div class="section-title"><i class="fa-solid fa-sliders" style="margin-right:6px;"></i>Metin Biçimlendirme</div>
@@ -2133,11 +2133,11 @@
                     <label style="display:flex; align-items:center; justify-content:space-between;">
                         <span style="display:flex; align-items:center; gap:6px;">
                             <span>Metin Gölgesi</span>
-                            <input type="color" id="textShadowColor" value="#000000" oninput="if(typeof applyFontSettings === 'function') applyFontSettings()" style="width:20px; height:18px; border-radius:3px; border:1px solid #cbd5e1; cursor:pointer; padding:0; background:transparent;" title="Gölge Rengi">
+                            <input type="color" id="textShadowColor" value="#000000" oninput="if(typeof applyFontSettings === 'function') applyFontSettings('shadow')" style="width:20px; height:18px; border-radius:3px; border:1px solid #cbd5e1; cursor:pointer; padding:0; background:transparent;" title="Gölge Rengi">
                         </span>
                         <span id="textShadowVal">0</span>
                     </label>
-                    <input type="range" id="textShadow" min="0" max="40" value="0" oninput="if(typeof applyFontSettings === 'function') applyFontSettings()">
+                    <input type="range" id="textShadow" min="0" max="40" value="0" oninput="if(typeof applyFontSettings === 'function') applyFontSettings('shadow')">
                 </div>
             </div>
         </details>
@@ -4807,8 +4807,8 @@ Merkezi Konumda</textarea>
 <script src="addTextHandles.js?v=20261210-1"></script>
 <script src="modules/webgl-photo-engine.js?v=20261203-1"></script>
 <script src="modules/photo-curves.js?v=20261130-1"></script>
-<script src="modules/photo-mask-smart-tools.js?v=20261130-4"></script>
-<script src="modules/photo-masks.js?v=20261214-1"></script>
+<script src="modules/photo-mask-smart-tools.js?v=20261221-1"></script>
+<script src="modules/photo-masks.js?v=20261221-1"></script>
 <script src="modules/magic-eraser.js?v=20260924-102"></script>
 <script src="modules/clone-stamp.js?v=20261213-1"></script>
 <script src="modules/photo.js?v=20261218-1"></script>
@@ -4820,22 +4820,22 @@ Merkezi Konumda</textarea>
     <script src="ui/icons.js?v=20261218-1"></script>
     <script src="modules/callout-quick-tools.js?v=20261201-1"></script>
     <script src="modules/mixkit-callouts-data.js?v=20261201-1"></script>
-    <script src="modules/dynamic-callout.js?v=20261203-2"></script>
-    <script src="modules/callout_v2.js?v=20261206-3"></script>
+    <script src="modules/dynamic-callout.js?v=20261224-2"></script>
+    <script src="modules/callout_v2.js?v=20261224-2"></script>
     <script src="modules/callout-panel-ui.js?v=20261202-1"></script>
     <script src="modules/callout-line-styles.js?v=20261203-1"></script>
     <script src="modules/scroll-top-helper.js?v=20261201-1"></script>
     <script src="modules/other-callouts.js?v=20261203-2"></script>
-    <script src="modules/custom-badges.js?v=20261220-2"></script>
+    <script src="modules/custom-badges.js?v=20261220-6"></script>
 <script src="modules/bezier-curves.js?v=20261002-1"></script>
 <script src="modules/draw-arrows.js?v=20261211-1"></script>
 <script src="modules/draw.js?v=20261219-2"></script>
 <script src="modules/layers.js?v=20261206-3"></script>
-<script src="modules/saber.js?v=20261218-1"></script>
+<script src="modules/saber.js?v=20261222-1"></script>
 <script src="ui/saber-ui.js?v=20261218-1"></script>
 <script src="modules/neon-text.js?v=20261127-5"></script>
 <script src="modules/text-fill-textures.js?v=20261130-1"></script>
-<script src="modules/text-pro-tools.js?v=20261218-1"></script>
+<script src="modules/text-pro-tools.js?v=20261222-1"></script>
 <script src="modules/text-shape-wrap.js?v=20261213-1"></script>
 <script src="modules/text-free-corner.js?v=20261202-2"></script>
 <script src="modules/text-studio-extras.js?v=20261130-1"></script>
@@ -4843,12 +4843,12 @@ Merkezi Konumda</textarea>
 <script src="modules/foreground-mask-editor.js?v=20261129-2"></script>
 <script src="modules/foreground-mask.js?v=20261218-1"></script>
 
-    <script src="ui/fonts.js?v=20261202-1"></script>
-<script src="ui/element.js?v=20261207-1"></script>
+    <script src="ui/fonts.js?v=20261222-2"></script>
+<script src="ui/element.js?v=20261222-1"></script>
 <script src="modules/format-layout-adapter.js?v=20261219-1"></script>
 <script src="modules/export-visual-compat.js?v=20261207-1"></script>
 <script src="modules/export.js?v=20261220-1"></script>
-<script src="modules/export-video.js?v=20261219-1"></script>
+<script src="modules/export-video.js?v=20261220-5"></script>
 <script src="js/formConfig.js"></script>
 <script src="modules/parser-core.js?v=20261206-6"></script>
 <script src="modules/smart-suggestions.js?v=20260908-1"></script>
@@ -4881,7 +4881,7 @@ Merkezi Konumda</textarea>
     <script src="tpl_portfoy/portfoy.js?v=20261210-3"></script>
     <script src="tpl_kalip/kalip.js?v=20261210-6"></script>
     <script src="tpl_ozel/ozel.js?v=20261210-1"></script>
-    <script src="js/brandManager.js?v=20260822-4"></script><script src="js/autoSave.js?v=20261220-1"></script>
+    <script src="js/brandManager.js?v=20260822-4"></script><script src="js/autoSave.js?v=20261220-6"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU" crossorigin="anonymous"></script>
     <script src="js/modules/qrManager.js?v=1785302098411"></script>
     <script src="main.js?v=20261211-1"></script>

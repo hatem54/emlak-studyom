@@ -641,8 +641,8 @@
         };
 
         ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-        ctx.shadowBlur = 8;
-        ctx.shadowOffsetY = 2;
+        ctx.shadowBlur = 8 * hiDpi;
+        ctx.shadowOffsetY = 2 * hiDpi;
         ctx.fillStyle = baseColor;
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
         ctx.lineWidth = Math.max(1.5, fontSize * 0.055);
@@ -688,7 +688,7 @@
 
         ctx.save();
         ctx.shadowColor = 'rgba(0,0,0,0.45)';
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = 10 * hiDpi;
         ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
         ctx.beginPath();
         ctx.arc(cx, cy, radius + fontSize * 1.15, 0, Math.PI * 2);
@@ -803,8 +803,8 @@
             lines.forEach((l, i) => ctx.strokeText(l, outW / 2, pad + (i + 0.5) * lineH));
             ctx.globalCompositeOperation = 'destination-over';
             ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-            ctx.shadowBlur = 16;
-            ctx.shadowOffsetY = 6;
+            ctx.shadowBlur = 16 * hiDpi;
+            ctx.shadowOffsetY = 6 * hiDpi;
             ctx.fillStyle = '#0f172a';
             lines.forEach((l, i) => ctx.fillText(l, outW / 2, pad + (i + 0.5) * lineH));
             ctx.restore();
@@ -1157,9 +1157,9 @@
                     sCtx.save();
                     if (sh.blur > 0) {
                         sCtx.shadowColor = sh.color;
-                        sCtx.shadowBlur = sh.blur;
-                        sCtx.shadowOffsetX = sh.ox;
-                        sCtx.shadowOffsetY = sh.oy;
+                        sCtx.shadowBlur = sh.blur * hiDpi;
+                        sCtx.shadowOffsetX = sh.ox * hiDpi;
+                        sCtx.shadowOffsetY = sh.oy * hiDpi;
                         sCtx.fillStyle = sh.color;
                         sCtx.fillText(line, srcW / 2, y);
                     } else {
@@ -1185,8 +1185,8 @@
                     sCtx.save();
                     if (!parsedShadows.length && styleDef && styleDef.filterDrop) {
                         sCtx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-                        sCtx.shadowBlur = Math.max(4, Math.round(fontSize * 0.1));
-                        sCtx.shadowOffsetY = Math.max(2, Math.round(fontSize * 0.05));
+                        sCtx.shadowBlur = Math.max(4, Math.round(fontSize * 0.1)) * hiDpi;
+                        sCtx.shadowOffsetY = Math.max(2, Math.round(fontSize * 0.05)) * hiDpi;
                     }
                     sCtx.fillStyle = fillStyle;
                     sCtx.fillText(line, srcW / 2, y);
@@ -1390,9 +1390,9 @@
                 oCtx.scale(g.scale, g.scale);
                 if (sh.blur > 0) {
                     oCtx.shadowColor = sh.color;
-                    oCtx.shadowBlur = sh.blur;
-                    oCtx.shadowOffsetX = sh.ox;
-                    oCtx.shadowOffsetY = sh.oy;
+                    oCtx.shadowBlur = sh.blur * hiDpi;
+                    oCtx.shadowOffsetX = sh.ox * hiDpi;
+                    oCtx.shadowOffsetY = sh.oy * hiDpi;
                     oCtx.fillStyle = sh.color;
                     oCtx.fillText(g.ch, 0, 0);
                 } else {
@@ -1452,8 +1452,8 @@
             oCtx.save();
             if (!parsedShadows.length && styleDef && styleDef.filterDrop) {
                 oCtx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-                oCtx.shadowBlur = Math.max(4, Math.round(fontSize * 0.1));
-                oCtx.shadowOffsetY = Math.max(2, Math.round(fontSize * 0.05));
+                oCtx.shadowBlur = Math.max(4, Math.round(fontSize * 0.1)) * hiDpi;
+                oCtx.shadowOffsetY = Math.max(2, Math.round(fontSize * 0.05)) * hiDpi;
             }
             oCtx.drawImage(fillMaskCvs, 0, 0, outW, outH);
             oCtx.restore();
@@ -2051,9 +2051,24 @@
 
             const el2d = _getActive2DTextEl();
             if (el2d) {
+                // Önceki hazır stilin gölge ve dış çizgi efektlerini silmeden devral
+                const prevStyleKey = el2d.dataset.typographyStyle;
+                const prevDef = (window.TYPO_STYLE_DEFS && prevStyleKey) ? window.TYPO_STYLE_DEFS[prevStyleKey] : null;
+                if (prevDef) {
+                    if (!el2d.dataset.preWarpTextShadow && prevDef.textShadow) {
+                        el2d.dataset.preWarpTextShadow = prevDef.textShadow;
+                    }
+                    if (!el2d.dataset.preWarpStroke) {
+                        if (prevDef.webkitTextStroke) el2d.dataset.preWarpStroke = prevDef.webkitTextStroke;
+                        else if (prevDef.strokeWidth > 0 && prevDef.strokeColor) el2d.dataset.preWarpStroke = `${prevDef.strokeWidth}px ${prevDef.strokeColor}`;
+                    }
+                }
+                const keptShadow = el2d.dataset.preWarpTextShadow || (el2d.style.textShadow && el2d.style.textShadow !== 'none' ? el2d.style.textShadow : '');
+                if (keptShadow && !el2d.dataset.preWarpTextShadow) el2d.dataset.preWarpTextShadow = keptShadow;
+                const keptFilter = el2d.dataset.preWarpFilter || (el2d.style.filter && el2d.style.filter !== 'none' ? el2d.style.filter : '');
+                if (keptFilter && !el2d.dataset.preWarpFilter) el2d.dataset.preWarpFilter = keptFilter;
+
                 delete el2d.dataset.typographyStyle;
-                delete el2d.dataset.preWarpTextShadow;
-                delete el2d.dataset.preWarpFilter;
                 // Önceki 2D hazır stil sınıflarını (.typo-gold vb.) ve varsa Saber neonunu temizle
                 Array.from(el2d.classList).forEach(cls => {
                     if (cls.startsWith('typo-')) el2d.classList.remove(cls);
@@ -2075,14 +2090,25 @@
                 el2d.dataset.customStrokeColor = strokeC;
                 el2d.dataset.customStrokeWidth = String(strokeW);
                 el2d.dataset.preWarpColor = c1;
-                el2d.dataset.preWarpStroke = strokeW > 0 ? `${strokeW}px ${strokeC}` : '';
+                if (strokeW > 0 || !el2d.dataset.preWarpStroke) {
+                    el2d.dataset.preWarpStroke = strokeW > 0 ? `${strokeW}px ${strokeC}` : '';
+                }
 
                 if (el2d.dataset.textWarpActive === 'true') {
                     _rerenderByMode(el2d);
                 } else {
-                    el2d.style.setProperty('text-shadow', 'none', 'important');
-                    el2d.style.setProperty('filter', 'none', 'important');
-                    el2d.style.setProperty('-webkit-text-stroke', strokeW > 0 ? `${strokeW}px ${strokeC}` : '0px transparent', 'important');
+                    if (keptShadow) {
+                        el2d.style.setProperty('text-shadow', keptShadow, 'important');
+                    } else {
+                        el2d.style.setProperty('text-shadow', 'none', 'important');
+                    }
+                    if (keptFilter) {
+                        el2d.style.setProperty('filter', keptFilter, 'important');
+                    } else {
+                        el2d.style.setProperty('filter', 'none', 'important');
+                    }
+                    const effStrokeCss = strokeW > 0 ? `${strokeW}px ${strokeC}` : (el2d.dataset.preWarpStroke || '0px transparent');
+                    el2d.style.setProperty('-webkit-text-stroke', effStrokeCss, 'important');
                     if (mode === 'solid') {
                         delete el2d.dataset.typoFill;
                         el2d.style.removeProperty('background-image');

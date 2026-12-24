@@ -356,15 +356,22 @@
         const ad = _getAnalysisData();
         if (!ad) return false;
         manager.ensureMaskCanvases(mask);
+        const raw = mask.rawMaskCanvas;
+        if (!raw || !raw.width || !raw.height) return false;
+        const rawW = raw.width;
+        const rawH = raw.height;
+        const screenW = Math.max(1, rw || rawW);
+        // Ekran (CSS) pikselindeki fırça yarıçapını rawMaskCanvas piksel çapına birebir dönüştür
+        const rawBrushDiameter = Math.max(10, Math.round(((mask.brushSize || 40) / screenW) * rawW * 2));
         const isErase = mask.brushMode === 'erase';
         const changed = window.ForegroundAiSegmenter.paintSmartBrushStep(
             ad,
-            mask.rawMaskCanvas,
+            raw,
             nx,
             ny,
-            mask.brushSize || 40,
-            rw,
-            rh,
+            rawBrushDiameter,
+            rawW,
+            rawH,
             28,
             isErase,
             strokePalette

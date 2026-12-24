@@ -17,13 +17,14 @@
     z-index: 1;
 }
 
+.callout-wrap .callout-item.dco-card,
 .dco-card {
     position: relative;
     z-index: 2;
     width: 100%;
     height: 100%;
     box-sizing: border-box;
-    display: flex;
+    display: flex !important;
     flex-direction: row;
     align-items: center;
     gap: 10px;
@@ -105,7 +106,7 @@
 
 .dco-card[data-shape="pill-capsule"] {
     border-radius: 999px !important;
-    padding: 6px 16px 6px 8px !important;
+    padding: 6px 16px 6px 8px;
 }
 .dco-card[data-shape="pill-capsule"] .dco-icon-slot {
     border-radius: 50%;
@@ -113,8 +114,9 @@
     height: 34px;
 }
 
+.callout-wrap .callout-item.dco-card[data-shape="split-badge"],
 .dco-card[data-shape="split-badge"] {
-    padding: 0 12px 0 0 !important;
+    padding: 0 12px 0 0;
     overflow: hidden;
 }
 .dco-card[data-shape="split-badge"] .dco-icon-slot {

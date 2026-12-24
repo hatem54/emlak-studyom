@@ -271,10 +271,11 @@ window.setTextBgColor = function(colorVal) {
     const cb = document.getElementById('globalBgTransparent');
     if (cb) cb.checked = false;
     window.syncTextBgTransparentUI();
-    if (typeof window.applyGlobalColors === 'function') window.applyGlobalColors();
+    if (typeof window.applyGlobalColors === 'function') window.applyGlobalColors('bg');
 };
 
-window.applyGlobalColors = function(){
+window.applyGlobalColors = function(changedProp){
+    const prop = (typeof changedProp === 'string') ? changedProp : null;
     const tcEl = $('globalTextColor');
     const tbEl = $('globalTextBg');
     const tbTrans = $('globalBgTransparent');
@@ -296,11 +297,41 @@ window.applyGlobalColors = function(){
         const isCallout = el.classList.contains('callout-wrap') || el.classList.contains('svg-callout') || el.classList.contains('co-neon-block');
         const isCerCeva = el.classList.contains('cerceve');
         const isNeonText = el.dataset.saberActive === 'true' || el.classList.contains('neon-text-el');
+        const isWarpedText = el.dataset.textWarpActive === 'true';
         
         if (!isTemplateElement && !isCallout && !isCerCeva && !isNeonText) {
-            el.style.color = textColor;
-            el.style.backgroundColor = textBgColor;
-            el.style.webkitTextStroke = textStrokeWidth > 0 ? `${textStrokeWidth}px ${textStrokeColor}` : '';
+            if (isWarpedText) {
+                if (!prop || prop === 'color') {
+                    el.dataset.preWarpColor = textColor;
+                    el.dataset.storedTextColor = textColor;
+                    el.style.color = 'transparent';
+                }
+                if (!prop || prop === 'stroke') {
+                    el.dataset.storedTextStrokeColor = textStrokeColor;
+                    el.dataset.storedTextStrokeWidth = textStrokeWidth;
+                    if (+textStrokeWidth > 0 || prop === 'stroke') {
+                        el.dataset.preWarpStroke = +textStrokeWidth > 0 ? `${textStrokeWidth}px ${textStrokeColor}` : '';
+                    }
+                }
+                if (!prop || prop === 'bg') {
+                    el.style.backgroundColor = textBgColor;
+                }
+                if ((!prop || prop === 'color' || prop === 'stroke') && window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
+                    window.TextProTools.rerenderTextWarp(el);
+                }
+            } else {
+                if (!prop || prop === 'color') {
+                    el.style.color = textColor;
+                }
+                if (!prop || prop === 'bg') {
+                    el.style.backgroundColor = textBgColor;
+                }
+                if (prop === 'stroke' || (!prop && (+textStrokeWidth > 0 || el.dataset.storedTextStrokeWidth !== undefined))) {
+                    el.dataset.storedTextStrokeColor = textStrokeColor;
+                    el.dataset.storedTextStrokeWidth = textStrokeWidth;
+                    el.style.webkitTextStroke = +textStrokeWidth > 0 ? `${textStrokeWidth}px ${textStrokeColor}` : '';
+                }
+            }
         } else if (isNeonText) {
             el.style.color = 'transparent';
             el.style.textShadow = 'none';
@@ -318,7 +349,9 @@ window.updateFontWeightFromSlider = function(val) {
     if (typeof window.requestAutoSave === 'function') window.requestAutoSave();
 };
 
-function applyFontSettings(){
+function applyFontSettings(changedProp){
+    const isShadowChange = (changedProp === 'shadow') ||
+        (changedProp && changedProp.target && (changedProp.target.id === 'textShadow' || changedProp.target.id === 'textShadowColor'));
     const weightEl = $('fontWeight');
     const sliderEl = $('fontWeightSlider');
     const weight = sliderEl ? sliderEl.value : (weightEl ? weightEl.value : '700');
@@ -367,7 +400,7 @@ function applyFontSettings(){
                 el.style.color = 'transparent';
                 el.style.textShadow = 'none';
                 el.style.webkitTextStroke = 'none';
-            } else if (shadow) {
+            } else if (shadow !== 'none' || isShadowChange) {
                 el.style.textShadow = shadow;
             }
             if (tt) el.style.textTransform = tt;
@@ -389,14 +422,14 @@ function applyFontSettings(){
             el.style.textShadow = 'none';
             el.style.webkitTextStroke = 'none';
         } else if (el.dataset.textWarpActive === 'true') {
-            if (shadow && shadow !== 'none') {
-                el.dataset.preWarpTextShadow = shadow;
+            if (shadow !== 'none' || isShadowChange) {
+                el.dataset.preWarpTextShadow = (shadow !== 'none') ? shadow : '';
             }
             if (window.TextProTools && typeof window.TextProTools.rerenderTextWarp === 'function') {
                 window.TextProTools.rerenderTextWarp(el);
             }
-        } else {
-            el.style.textShadow=shadow;
+        } else if (shadow !== 'none' || isShadowChange) {
+            el.style.textShadow = shadow;
         }
         el.style.textTransform=tt;
     });
@@ -531,8 +564,8 @@ function applyElWeight(){
                 el.style.color = 'transparent';
                 el.style.textShadow = 'none';
                 el.style.webkitTextStroke = 'none';
-            } else {
-                const tsw = parseInt(el.dataset.storedTextStrokeWidth) || 0;
+            } else if (el.dataset.storedTextStrokeWidth !== undefined) {
+                const tsw = parseFloat(el.dataset.storedTextStrokeWidth) || 0;
                 const tsc = el.dataset.storedTextStrokeColor || '#000000';
                 el.style.webkitTextStroke = tsw > 0 ? tsw + 'px ' + tsc : '';
             }

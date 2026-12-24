@@ -66,9 +66,9 @@
                         crossorigin: 'anonymous'
                     });
                 }
-                await loadScript('modules/satellite-core.js?v=20261129-1');
+                await loadScript('modules/satellite-core.js?v=20261222-1');
                 await loadScript('modules/satellite-cadastre.js?v=20261129-1');
-                await loadScript('modules/satellite-measure.js?v=20260928-3');
+                await loadScript('modules/satellite-measure.js?v=20261224-2');
                 await loadScript('modules/drone-rig.js?v=20260930-1');
                 return !!(window.SatelliteMapModule && typeof window.SatelliteMapModule.openModal === 'function');
             } catch(e) {

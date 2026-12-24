@@ -639,7 +639,7 @@ function addSVGCalloutToCanvas(item) {
     const cContainer = document.getElementById('canvas-container');
     const cW = (cContainer && parseFloat(cContainer.style.width)) || (typeof uploadedImgW !== 'undefined' && uploadedImgW > 0 ? uploadedImgW : 1920);
     const cH = (cContainer && parseFloat(cContainer.style.height)) || (typeof uploadedImgH !== 'undefined' && uploadedImgH > 0 ? uploadedImgH : 1080);
-    const formatRatio = Math.max(1, cW / 1920);
+    const formatRatio = Math.max(0.38, Math.min(3.0, cW / 1920));
 
     const targetW = Math.round(defaultW * 1.5 * formatRatio);
     const targetH = Math.round(defaultH * 1.5 * formatRatio);
@@ -1334,7 +1334,7 @@ window.addParcelBadgeToCanvas = function(parcelData, options = {}) {
             const cW = (cContainer && parseFloat(cContainer.style.width)) || 1920;
             const cH = (cContainer && parseFloat(cContainer.style.height)) || 1080;
 
-            const formatRatio = Math.max(1, cW / 1920);
+            const formatRatio = Math.max(0.38, Math.min(3.0, cW / 1920));
             const targetW = Math.round(badgeW * 1.5 * formatRatio);
             const targetH = Math.round(badgeH * 1.5 * formatRatio);
 
@@ -1553,7 +1553,7 @@ window.addMeasureRibbonToCanvas = function(measureData, options = {}) {
             const cW = (cContainer && parseFloat(cContainer.style.width)) || 1920;
             const cH = (cContainer && parseFloat(cContainer.style.height)) || 1080;
 
-            const formatRatio = Math.max(1, cW / 1920);
+            const formatRatio = Math.max(0.38, Math.min(3.0, cW / 1920));
             const targetW = Math.round(badgeW * 1.35 * formatRatio);
             const targetH = Math.round(badgeH * 1.35 * formatRatio);
 
@@ -1699,7 +1699,7 @@ window.updateParcelBadgeFont = function(targetBadgeOrAll, fontOpts = {}) {
 
                 const cContainer = document.getElementById('canvas-container');
                 const cW = (cContainer && parseFloat(cContainer.style.width)) || 1920;
-                const formatRatio = Math.max(1, cW / 1920);
+                const formatRatio = Math.max(0.38, Math.min(3.0, cW / 1920));
                 const targetW = Math.round(newBadgeW * 1.5 * formatRatio);
                 wrap.style.width = targetW + 'px';
                 const el = wrap.querySelector('.callout-item');
@@ -2775,7 +2775,7 @@ function addNeonToCanvas(n) {
     const cContainer = document.getElementById('canvas-container');
     const cW = (cContainer && parseFloat(cContainer.style.width)) || (typeof uploadedImgW !== 'undefined' && uploadedImgW > 0 ? uploadedImgW : 1920);
     const cH = (cContainer && parseFloat(cContainer.style.height)) || (typeof uploadedImgH !== 'undefined' && uploadedImgH > 0 ? uploadedImgH : 1080);
-    const formatRatio = Math.max(1, cW / 1920);
+    const formatRatio = Math.max(0.38, Math.min(3.0, cW / 1920));
 
     const iconColor = '#93c5fd';
     const textColor = '#ffffff';
@@ -3614,10 +3614,17 @@ function applyCalloutSettings(triggerProp) {
         // Genişlik ve Uzunluk Güncellemesi
         if (!isNaN(coW) && coW > 0 && !isNaN(coH) && coH > 0) {
             if (wrap) {
+                const oldW = wrap.offsetWidth || parseFloat(wrap.style.width) || coW;
+                const oldH = wrap.offsetHeight || parseFloat(wrap.style.height) || coH;
                 wrap.style.width = coW + 'px';
                 wrap.style.height = coH + 'px';
                 wrap.dataset.customW = coW;
                 wrap.dataset.customH = coH;
+                if ((wrap.classList.contains('dynamic-callout-wrap') || wrap.classList.contains('dco-upgraded-wrap')) &&
+                    window.DynamicCallout && typeof window.DynamicCallout.scaleTipForResize === 'function' &&
+                    (Math.abs(coW - oldW) >= 1 || Math.abs(coH - oldH) >= 1)) {
+                    window.DynamicCallout.scaleTipForResize(wrap, oldW, oldH, coW, coH, 'both');
+                }
                 const innerItem = wrap.querySelector('.callout-item');
                 if (innerItem) {
                     innerItem.style.width = '100%';

@@ -4719,6 +4719,23 @@
             const reticle = document.getElementById('satReticleOverlay');
             if (!container) return;
 
+            // Google Photorealistic 3D (<gmp-map-3d>) WebGL2 gerektirir; desteklenmiyorsa HD uyduya düş
+            let hasWebGL2 = false;
+            try {
+                const probe = document.createElement('canvas');
+                hasWebGL2 = !!probe.getContext('webgl2');
+            } catch (_) {
+                hasWebGL2 = false;
+            }
+            if (!hasWebGL2) {
+                console.warn('Google Maps 3D: Bu tarayıcıda WebGL2 kullanılamıyor, Google HD Uydu moduna geçildi.');
+                if (typeof this.exitGoogle3DMode === 'function') this.exitGoogle3DMode();
+                if (typeof window.showAppToast === 'function') {
+                    window.showAppToast('Bu tarayıcıda 3B harita (WebGL2) desteklenmiyor. Standart Google HD Uydu haritası açıldı.', 'info', 4500);
+                }
+                return;
+            }
+
             // 3D Haritayı tüm alanı kaplayacak şekilde aç, nişangah kılavuzunu gizle
             container.style.display = 'block';
             if (reticle) reticle.style.display = 'none';

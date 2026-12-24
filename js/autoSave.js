@@ -1266,9 +1266,9 @@ async function applyRestoredState(state) {
                         id: item.dataset?.id || ('cbg_' + Date.now()),
                         name: item.label || 'Özel Rozet',
                         dataUrl: item.badgeDataUrl,
-                        naturalW: item.naturalW,
-                        naturalH: item.naturalH,
-                        aspect: item.aspectRatio
+                        naturalW: parseFloat(item.naturalW) || 200,
+                        naturalH: parseFloat(item.naturalH) || 200,
+                        aspect: parseFloat(item.aspectRatio) || undefined
                     }, {
                         left: typeof item.left !== 'undefined' ? item.left : Math.round(item.xPercent * targetCanvasW),
                         top: typeof item.top !== 'undefined' ? item.top : Math.round(item.yPercent * targetCanvasH),

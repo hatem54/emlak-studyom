@@ -817,7 +817,12 @@
             if (!this.svgEl) return;
             const mask = this.getSelectedMask();
             const isCloneActive = !!(window.CloneStamp && window.CloneStamp.isActive);
-            this.svgEl.style.pointerEvents = (this.isGuidesVisible || isCloneActive) ? 'auto' : 'none';
+            const isEditing = !!(this.isGuidesVisible || isCloneActive);
+            this.svgEl.style.pointerEvents = isEditing ? 'auto' : 'none';
+            this.svgEl.classList.toggle('is-editing', isEditing);
+            if (typeof document !== 'undefined' && document.body) {
+                document.body.classList.toggle('photo-mask-editing', isEditing);
+            }
             const subTool = (mask && mask.brushSubTool) || this.brushSubTool || 'brush';
             if (isCloneActive) {
                 const cloneMode = window.CloneStamp ? window.CloneStamp.mode : 'brush';

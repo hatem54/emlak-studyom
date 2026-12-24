@@ -1116,3 +1116,21 @@ body:not([data-theme="light"]) #photoMasksAccordion .btn-mask-done {
     border-bottom: none !important;
     border-radius: 0 !important;
 }
+
+/* Aktif yerel maskeleme/klonlama sırasında SVG katmanı tüm ön plan kesiti, metin ve 3D katmanların üzerinde kalır */
+#maskInteractiveSvg.is-editing {
+    pointer-events: auto !important;
+    z-index: 100450 !important;
+}
+
+body.photo-mask-editing #three-d-layer,
+body.photo-mask-editing #threeDGizmoOverlay,
+body.photo-mask-editing #threeDBoxHandlesOverlay,
+body.photo-mask-editing #canvas-container .canvas-el,
+body.photo-mask-editing #canvas-container .editable-draw,
+body.photo-mask-editing #canvas-container .cvi-item,
+body.photo-mask-editing #canvas-container .callout-wrap,
+body.photo-mask-editing #canvas-container .added-icon,
+body.photo-mask-editing #canvas-container .text-handle {
+    pointer-events: none !important;
+}

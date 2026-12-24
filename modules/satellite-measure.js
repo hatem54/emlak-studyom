@@ -4415,7 +4415,7 @@
             const cContainer = document.getElementById('canvas-container');
             const cW = (cContainer && (parseFloat(cContainer.style.width) || cContainer.offsetWidth)) || targetW || 1920;
             const cH = (cContainer && (parseFloat(cContainer.style.height) || cContainer.offsetHeight)) || targetH || 1080;
-            const formatRatio = Math.max(1, cW / 1920);
+            const formatRatio = Math.max(0.38, Math.min(3.0, cW / 1920));
             const scaleX = (targetW && cW) ? (cW / targetW) : 1;
             const scaleY = (targetH && cH) ? (cH / targetH) : 1;
 

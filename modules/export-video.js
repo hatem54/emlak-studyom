@@ -698,7 +698,15 @@ async function exportAnimatedVideo(options = {}) {
     const totalPixels = targetW * targetH;
     const videoBitrate = Math.round(Math.min(40000000, Math.max(14000000, totalPixels * 4.5)));
 
-    stream = recCanvas.captureStream(30);
+    // captureStream(0): Manuel kare itme modu (W3C standardı) — requestFrame() ile birleştiğinde
+    // Chromium/Edge ve düşük GPU'lu cihazlarda 0-byte video sorununu önler.
+    stream = recCanvas.captureStream(0);
+    _vTrack = stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    if (!_vTrack || typeof _vTrack.requestFrame !== 'function') {
+        try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+        stream = recCanvas.captureStream(30);
+        _vTrack = stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    }
     try {
         const recOpts = chosenMime ? { mimeType: chosenMime, videoBitsPerSecond: videoBitrate } : { videoBitsPerSecond: videoBitrate };
         recorder = new MediaRecorder(stream, recOpts);
@@ -717,9 +725,8 @@ async function exportAnimatedVideo(options = {}) {
     };
 
     // 6. ANİMASYON DÖNGÜSÜ VE KAYIT
-    recorder.start(100);
+    recorder.start();
     drawVideoFrameComposite(recCtx);
-    _vTrack = stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
     if (_vTrack && typeof _vTrack.requestFrame === 'function') {
         try { _vTrack.requestFrame(); } catch (_) {}
     }
@@ -769,13 +776,13 @@ async function exportAnimatedVideo(options = {}) {
                 const blob = new Blob(chunks, { type: actualMime });
                 console.log(`🎬 Video kaydı tamamlandı! Boyut: ${(blob.size / 1024).toFixed(1)} KB, MIME: ${actualMime}, Parça: ${chunks.length}`);
 
-                if (!blob || blob.size === 0) {
+                if (!blob || blob.size < 1024) {
                     if (!options._retriedWebm && (!chosenMime || chosenMime !== 'video/webm;codecs=vp8')) {
-                        console.warn('[VideoExport] İlk video akışı boş döndü, WebM (VP8) formatı ile yeniden deneniyor...');
+                        console.warn('[VideoExport] İlk video akışı boş/geçersiz döndü (' + (blob ? blob.size : 0) + ' B), WebM (VP8) formatı ile yeniden deneniyor...');
                         resolve(exportAnimatedVideo(Object.assign({}, options, { forceMime: 'video/webm;codecs=vp8', _retriedWebm: true })));
                         return;
                     }
-                    console.error("Video blob boyutu 0!");
+                    console.error("Video blob boyutu 0! (" + (blob ? blob.size : 0) + " B)");
                     finishVideoToastError("Video verisi oluşturulamadı. Lütfen tekrar deneyin.");
                     resolve();
                     return;
@@ -817,33 +824,36 @@ async function exportAnimatedVideo(options = {}) {
             if (elapsed >= durationMs && frameTick >= minFramesForValidVideo) {
                 if (!stopping && recorder.state === 'recording') {
                     stopping = true;
-                    try { recorder.requestData(); } catch(e) {}
+                    // Son kareyi it ve requestData() çağırmadan doğrudan stop() ile tamponu temiz kapat
+                    // (Chromium captureStream(0) üzerinde requestData() çağrısı 5-byte boş başlık üretebiliyor)
+                    if (_vTrack && typeof _vTrack.requestFrame === 'function') {
+                        try { _vTrack.requestFrame(); } catch (_) {}
+                    }
                     setTimeout(() => {
                         try {
                             if (recorder && recorder.state === 'recording') recorder.stop();
                         } catch (_) {}
-                    }, 180);
+                    }, 120);
                 }
                 return;
             }
             if (elapsed >= durationMs + 6000) {
                 if (!stopping && recorder.state === 'recording') {
                     stopping = true;
-                    try { recorder.requestData(); } catch(e) {}
                     setTimeout(() => {
                         try {
                             if (recorder && recorder.state === 'recording') recorder.stop();
                         } catch (_) {}
-                    }, 180);
+                    }, 120);
                 }
                 return;
             }
 
             // 1. Z-index uyumlu statik ve canlı Saber kompozitini çiz
             drawVideoFrameComposite(recCtx);
-            // Statik sahnelerde Chromium captureStream kare düşürmesin diye görünmez 1x1 alt-alfa piksel darbesi
-            recCtx.fillStyle = (frameTick++ % 2 === 0) ? 'rgba(0,0,0,0.02)' : 'rgba(255,255,255,0.02)';
-            recCtx.fillRect(0, 0, 1, 1);
+            // Statik sahnelerde Chromium encoder'ı canlı tutmak için görünmez köşe mikro piksel güncellemesi
+            recCtx.fillStyle = (frameTick++ % 2 === 0) ? 'rgba(0,0,0,0.03)' : 'rgba(255,255,255,0.03)';
+            recCtx.fillRect(0, 0, 2, 2);
             if (_vTrack && typeof _vTrack.requestFrame === 'function') {
                 try { _vTrack.requestFrame(); } catch (_) {}
             }

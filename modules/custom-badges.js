@@ -331,11 +331,14 @@
             const cW = container.offsetWidth || 1920;
             const cH = container.offsetHeight || 1080;
 
-            // Boyutlandırma: Görselin en-boy oranını koru
-            const natW = badgeData.naturalW || 200;
-            const natH = badgeData.naturalH || 200;
-            let aspect = badgeData.aspect || (natW / natH);
-            if (!aspect || isNaN(aspect) || aspect <= 0) aspect = 1.0;
+            // Boyutlandırma: Görselin en-boy oranını koru (dataset/JSON kaynaklı string değerleri sayıya çevir)
+            const natW = parseFloat(badgeData.naturalW) || 200;
+            const natH = parseFloat(badgeData.naturalH) || 200;
+            let aspect = parseFloat(badgeData.aspect);
+            if (!Number.isFinite(aspect) || aspect <= 0) {
+                aspect = (natH > 0) ? (natW / natH) : 1.0;
+            }
+            if (!Number.isFinite(aspect) || aspect <= 0) aspect = 1.0;
 
             const isOverlayPng = !!(opts.overlayMode || badgeData.isOverlayPng || natW >= 400);
             let targetW = opts.width || (isOverlayPng ? Math.max(220, Math.min(natW, Math.round(cW * 0.42))) : 180);

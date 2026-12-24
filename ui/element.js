@@ -218,11 +218,18 @@ function loadElSettings(el){
     $('elBorderWidth').value=brwVal;
     $('elBorderWidthVal').textContent=brwVal;
     
-    $('elTextStrokeColor').value=el.dataset.storedTextStrokeColor||'#000000';
-    const tswVal = parseFloat(el.dataset.storedTextStrokeWidth)||0;
+    let strokeColorVal = el.dataset.storedTextStrokeColor || '#000000';
+    let tswVal = parseFloat(el.dataset.storedTextStrokeWidth) || 0;
+    if (isWarpedText && tswVal === 0 && el.dataset.preWarpStroke) {
+        const wM = String(el.dataset.preWarpStroke).match(/(\d*\.?\d+)\s*px/i);
+        const cM = String(el.dataset.preWarpStroke).match(/(rgba?\([^)]+\)|hsla?\([^)]+\)|#[0-9a-fA-F]{3,8}|[a-zA-Z]+)$/i);
+        if (wM) tswVal = parseFloat(wM[1]) || 0;
+        if (cM && !el.dataset.storedTextStrokeColor) strokeColorVal = cM[1];
+    }
+    $('elTextStrokeColor').value = strokeColorVal;
     if (el.dataset.defaultTextStrokeWidth === undefined) el.dataset.defaultTextStrokeWidth = tswVal;
-    $('elTextStrokeWidth').value=tswVal;
-    $('elTextStrokeWidthVal').textContent=tswVal+'px';
+    $('elTextStrokeWidth').value = tswVal;
+    $('elTextStrokeWidthVal').textContent = tswVal + 'px';
 
     const lsVal = parseInt(cs.letterSpacing)||0;
     if (el.dataset.defaultLetterSp === undefined) el.dataset.defaultLetterSp = lsVal;
@@ -269,6 +276,17 @@ function applyElSettings(){
         if (!el.classList.contains('editable-draw')) {
             if (isWarpedText) {
                 if (window._activeElSettingProp === 'textColor') {
+                    // Hazır stil silinmeden önce mevcut gölge ve dış çizgiyi koru
+                    const prevDef = (window.TYPO_STYLE_DEFS && el.dataset.typographyStyle) ? window.TYPO_STYLE_DEFS[el.dataset.typographyStyle] : null;
+                    if (prevDef) {
+                        if (!el.dataset.preWarpTextShadow && prevDef.textShadow) {
+                            el.dataset.preWarpTextShadow = prevDef.textShadow;
+                        }
+                        if (!el.dataset.preWarpStroke) {
+                            if (prevDef.webkitTextStroke) el.dataset.preWarpStroke = prevDef.webkitTextStroke;
+                            else if (prevDef.strokeWidth > 0 && prevDef.strokeColor) el.dataset.preWarpStroke = prevDef.strokeWidth + 'px ' + prevDef.strokeColor;
+                        }
+                    }
                     el.dataset.preWarpColor = tc;
                     el.dataset.storedTextColor = tc;
                     delete el.dataset.customFillMode;
@@ -281,6 +299,18 @@ function applyElSettings(){
                 el.style.color = 'transparent';
             } else {
                 if (window._activeElSettingProp === 'textColor') {
+                    // Hazır stil silinmeden önce mevcut gölge ve dış çizgiyi koru
+                    const prevDef = (window.TYPO_STYLE_DEFS && el.dataset.typographyStyle) ? window.TYPO_STYLE_DEFS[el.dataset.typographyStyle] : null;
+                    if (prevDef) {
+                        if (prevDef.textShadow && (!el.style.textShadow || el.style.textShadow === 'none')) {
+                            el.style.textShadow = prevDef.textShadow;
+                            el.dataset.preWarpTextShadow = prevDef.textShadow;
+                        }
+                        if (prevDef.webkitTextStroke && (!el.style.webkitTextStroke || el.style.webkitTextStroke.startsWith('0px'))) {
+                            el.style.webkitTextStroke = prevDef.webkitTextStroke;
+                            el.dataset.preWarpStroke = prevDef.webkitTextStroke;
+                        }
+                    }
                     el.dataset.storedTextColor = tc;
                     el.dataset.preWarpColor = tc;
                     delete el.dataset.customFillMode;
@@ -363,12 +393,20 @@ function applyElSettings(){
         if (!el.classList.contains('neon-box-active') && el.dataset.saberActive !== 'true') {
             el.style.border=+brw>0?brw+'px solid '+brc:'none';
         }
-        el.dataset.storedTextStrokeColor=tsc;
-        el.dataset.storedTextStrokeWidth=tsw;
-        if (isWarpedText) {
-            el.dataset.preWarpStroke = +tsw > 0 ? (tsw + 'px ' + tsc) : '';
-        } else {
-            el.style.webkitTextStroke=+tsw>0?tsw+'px '+tsc:'';
+        if (window._activeElSettingProp === 'stroke' || !isWarpedText) {
+            if (window._activeElSettingProp === 'stroke') {
+                el.dataset.storedTextStrokeColor = tsc;
+                el.dataset.storedTextStrokeWidth = tsw;
+                if (isWarpedText) {
+                    el.dataset.preWarpStroke = +tsw > 0 ? (tsw + 'px ' + tsc) : '';
+                } else {
+                    el.style.webkitTextStroke = +tsw > 0 ? tsw + 'px ' + tsc : '';
+                }
+            } else if (!isWarpedText && (el.dataset.storedTextStrokeWidth !== undefined || +tsw > 0)) {
+                el.dataset.storedTextStrokeColor = tsc;
+                el.dataset.storedTextStrokeWidth = tsw;
+                el.style.webkitTextStroke = +tsw > 0 ? tsw + 'px ' + tsc : '';
+            }
         }
         // Genişlik & Yükseklik Uygulama (Serbest yazıda metnin kendisini yana ve aşağı esnetir; kutularda çerçeveyi büyütür)
         const wVal = $('elWidth') ? parseInt($('elWidth').value) : null;
@@ -719,6 +757,8 @@ function bindElSettings(){
                 window._activeElSettingProp = 'textColor';
             } else if (id === 'elShadow') {
                 window._activeElSettingProp = 'shadow';
+            } else if (id === 'elTextStrokeColor' || id === 'elTextStrokeWidth') {
+                window._activeElSettingProp = 'stroke';
             } else if (id === 'elOpacity' || id === 'elRotate' || id === 'elRadius' || id === 'elBlur' || id === 'elBorderColor' || id === 'elBorderWidth' || id === 'elPadding') {
                 window._activeElSettingProp = 'box';
             } else {

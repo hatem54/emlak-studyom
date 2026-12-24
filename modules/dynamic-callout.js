@@ -44,17 +44,18 @@
     /**
      * Yön adına göre tuval üzerindeki başlangıç ok ucu koordinatını hesaplar.
      */
-    function computeInitialTipOffset(dir, w, h) {
+    function computeInitialTipOffset(dir, w, h, ratio) {
+        const s = Math.max(0.38, parseFloat(ratio) || 1);
         switch (dir) {
-            case 'down':  return { x: Math.round(w / 2), y: Math.round(h + 70) };
-            case 'up':    return { x: Math.round(w / 2), y: -66 };
-            case 'left':  return { x: -84, y: Math.round(h / 2) };
-            case 'right': return { x: Math.round(w + 84), y: Math.round(h / 2) };
-            case 'br':    return { x: Math.round(w + 72), y: Math.round(h + 52) };
-            case 'tl':    return { x: -72, y: -48 };
-            case 'tr':    return { x: Math.round(w + 72), y: -48 };
+            case 'down':  return { x: Math.round(w / 2), y: Math.round(h + 70 * s) };
+            case 'up':    return { x: Math.round(w / 2), y: -Math.round(66 * s) };
+            case 'left':  return { x: -Math.round(84 * s), y: Math.round(h / 2) };
+            case 'right': return { x: Math.round(w + 84 * s), y: Math.round(h / 2) };
+            case 'br':    return { x: Math.round(w + 72 * s), y: Math.round(h + 52 * s) };
+            case 'tl':    return { x: -Math.round(72 * s), y: -Math.round(48 * s) };
+            case 'tr':    return { x: Math.round(w + 72 * s), y: -Math.round(48 * s) };
             case 'bl':
-            default:      return { x: -72, y: Math.round(h + 52) };
+            default:      return { x: -Math.round(72 * s), y: Math.round(h + 52 * s) };
         }
     }
 
@@ -105,30 +106,31 @@
         return { x, y, dirX: 0, dirY: onTop ? -1 : 1 };
     }
 
-    function renderTipSvg(tx, ty, sx, sy, tipStyle, accent, strokeW) {
+    function renderTipSvg(tx, ty, sx, sy, tipStyle, accent, strokeW, uiScale) {
+        const sc = Math.max(0.65, Math.min(3.8, uiScale || 1));
         const ang = Math.atan2(ty - sy, tx - sx);
         if (tipStyle === 'ring') {
             return `
-                <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="8.5" fill="${accent}" fill-opacity="0.14" stroke="${accent}" stroke-width="${Math.max(1.2, strokeW * 0.85).toFixed(2)}" stroke-opacity="0.72"/>
-                <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="3.6" fill="#ffffff" stroke="${accent}" stroke-width="${strokeW.toFixed(2)}"/>
+                <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${(8.5 * sc).toFixed(1)}" fill="${accent}" fill-opacity="0.14" stroke="${accent}" stroke-width="${Math.max(1.2, strokeW * 0.85).toFixed(2)}" stroke-opacity="0.72"/>
+                <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${(3.6 * sc).toFixed(1)}" fill="#ffffff" stroke="${accent}" stroke-width="${strokeW.toFixed(2)}"/>
             `;
         }
         if (tipStyle === 'dot') {
             return `
-                <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="4.8" fill="${accent}" stroke="#ffffff" stroke-width="1.3"/>
-                <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="1.7" fill="#0f172a"/>
+                <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${(4.8 * sc).toFixed(1)}" fill="${accent}" stroke="#ffffff" stroke-width="${(1.3 * sc).toFixed(2)}"/>
+                <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${(1.7 * sc).toFixed(1)}" fill="#0f172a"/>
             `;
         }
         if (tipStyle === 'arrow') {
-            const len = 11, wid = 5.2;
+            const len = 11 * sc, wid = 5.2 * sc;
             const bx = tx - Math.cos(ang) * len;
             const by = ty - Math.sin(ang) * len;
             const p1x = bx + Math.sin(ang) * wid, p1y = by - Math.cos(ang) * wid;
             const p2x = bx - Math.sin(ang) * wid, p2y = by + Math.cos(ang) * wid;
-            return `<polygon points="${tx.toFixed(1)},${ty.toFixed(1)} ${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}" fill="${accent}" stroke="#ffffff" stroke-width="0.8" stroke-linejoin="round"/>`;
+            return `<polygon points="${tx.toFixed(1)},${ty.toFixed(1)} ${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}" fill="${accent}" stroke="#ffffff" stroke-width="${(0.8 * sc).toFixed(2)}" stroke-linejoin="round"/>`;
         }
         if (tipStyle === 'chevron') {
-            const len = 8.5, wid = 5.6;
+            const len = 8.5 * sc, wid = 5.6 * sc;
             const bx = tx - Math.cos(ang) * len;
             const by = ty - Math.sin(ang) * len;
             const p1x = bx + Math.sin(ang) * wid, p1y = by - Math.cos(ang) * wid;
@@ -136,36 +138,41 @@
             return `<polyline points="${p1x.toFixed(1)},${p1y.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}" fill="none" stroke="${accent}" stroke-width="${Math.max(1.8, strokeW * 1.25).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
         }
         if (tipStyle === 'diamond') {
-            const d = 5.5;
-            return `<polygon points="${tx.toFixed(1)},${(ty - d).toFixed(1)} ${(tx + d).toFixed(1)},${ty.toFixed(1)} ${tx.toFixed(1)},${(ty + d).toFixed(1)} ${(tx - d).toFixed(1)},${ty.toFixed(1)}" fill="${accent}" stroke="#ffffff" stroke-width="1.2"/>`;
+            const d = 5.5 * sc;
+            return `<polygon points="${tx.toFixed(1)},${(ty - d).toFixed(1)} ${(tx + d).toFixed(1)},${ty.toFixed(1)} ${tx.toFixed(1)},${(ty + d).toFixed(1)} ${(tx - d).toFixed(1)},${ty.toFixed(1)}" fill="${accent}" stroke="#ffffff" stroke-width="${(1.2 * sc).toFixed(2)}"/>`;
         }
         if (tipStyle === 'square') {
-            return `<rect x="${(tx - 4.2).toFixed(1)}" y="${(ty - 4.2).toFixed(1)}" width="8.4" height="8.4" rx="1.4" fill="${accent}" stroke="#ffffff" stroke-width="1.3"/>`;
+            const side = 8.4 * sc, half = 4.2 * sc;
+            return `<rect x="${(tx - half).toFixed(1)}" y="${(ty - half).toFixed(1)}" width="${side.toFixed(1)}" height="${side.toFixed(1)}" rx="${(1.4 * sc).toFixed(1)}" fill="${accent}" stroke="#ffffff" stroke-width="${(1.3 * sc).toFixed(2)}"/>`;
         }
         if (tipStyle === 'pin') {
             return `
-                <ellipse cx="${tx.toFixed(1)}" cy="${(ty + 1).toFixed(1)}" rx="8" ry="3" fill="#000000" fill-opacity="0.28"/>
-                <path d="M${tx.toFixed(1)},${ty.toFixed(1)} C${(tx - 11).toFixed(1)},${(ty - 12).toFixed(1)} ${(tx - 12).toFixed(1)},${(ty - 26).toFixed(1)} ${tx.toFixed(1)},${(ty - 26).toFixed(1)} C${(tx + 12).toFixed(1)},${(ty - 26).toFixed(1)} ${(tx + 11).toFixed(1)},${(ty - 12).toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)} Z" fill="${accent}" stroke="#ffffff" stroke-width="1.5"/>
-                <circle cx="${tx.toFixed(1)}" cy="${(ty - 17).toFixed(1)}" r="4.2" fill="#ffffff"/>
+                <g transform="translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) scale(${sc.toFixed(3)})">
+                    <ellipse cx="0" cy="1" rx="8" ry="3" fill="#000000" fill-opacity="0.28"/>
+                    <path d="M0,0 C-11,-12 -12,-26 0,-26 C12,-26 11,-12 0,0 Z" fill="${accent}" stroke="#ffffff" stroke-width="1.5"/>
+                    <circle cx="0" cy="-17" r="4.2" fill="#ffffff"/>
+                </g>
             `;
         }
         return '';
     }
 
-    function buildLeaderGeometry(w, h, tipX, tipY, leaderStyle, tipStyle, accentColor, isBottomRuleStyle, shape, borderW, insetBox) {
+    function buildLeaderGeometry(w, h, tipX, tipY, leaderStyle, tipStyle, accentColor, isBottomRuleStyle, shape, borderW, insetBox, uiScale) {
+        const sc = Math.max(0.40, Math.min(4.0, uiScale || 1));
         const col = accentColor || '#38bdf8';
-        const strokeW = Math.max(1.3, Math.min(2.0, (parseFloat(borderW) || 1.5)));
+        const baseBW = Math.max(0.8, Math.min(2.6, (parseFloat(borderW) || 1.5)));
+        const strokeW = Math.max(0.8, Math.min(8.0, baseBW * sc));
 
         let baseRuleMarkup = '';
         if (isBottomRuleStyle) {
-            baseRuleMarkup = `<line x1="0" y1="${(h - 2).toFixed(1)}" x2="${w.toFixed(1)}" y2="${(h - 2).toFixed(1)}" stroke="${col}" stroke-width="${(strokeW + 0.3).toFixed(2)}" stroke-linecap="round"/>`;
+            baseRuleMarkup = `<line x1="0" y1="${(h - 2).toFixed(1)}" x2="${w.toFixed(1)}" y2="${(h - 2).toFixed(1)}" stroke="${col}" stroke-width="${(strokeW + 0.3 * sc).toFixed(2)}" stroke-linecap="round"/>`;
             if (leaderStyle === 'double') {
-                baseRuleMarkup += `<line x1="0" y1="${(h + 1.6).toFixed(1)}" x2="${w.toFixed(1)}" y2="${(h + 1.6).toFixed(1)}" stroke="${col}" stroke-width="1.05" stroke-opacity="0.7" stroke-linecap="round"/>`;
+                baseRuleMarkup += `<line x1="0" y1="${(h - 2 + 3.6 * sc).toFixed(1)}" x2="${w.toFixed(1)}" y2="${(h - 2 + 3.6 * sc).toFixed(1)}" stroke="${col}" stroke-width="${(1.05 * sc).toFixed(2)}" stroke-opacity="0.7" stroke-linecap="round"/>`;
             }
         }
 
         if (leaderStyle === 'none') {
-            return { html: baseRuleMarkup, minX: 0, minY: 0, width: w, height: h + 8 };
+            return { html: baseRuleMarkup, minX: 0, minY: 0, width: w, height: h + Math.ceil(8 * sc) };
         }
 
         const anchor = computeAnchorPoint(w, h, tipX, tipY, isBottomRuleStyle, shape, insetBox);
@@ -182,7 +189,7 @@
         if (dist < 4 || leaderStyle === 'straight') {
             pathD = `M ${ax.toFixed(1)},${ay.toFixed(1)} L ${tipX.toFixed(1)},${tipY.toFixed(1)}`;
         } else if (leaderStyle === 'curve') {
-            const pull = Math.min(50, Math.max(20, dist * 0.36));
+            const pull = Math.min(50 * sc, Math.max(20 * sc, dist * 0.36));
             const c1x = ax + anchor.dirX * pull;
             const c1y = ay + anchor.dirY * pull;
             pathD = `M ${ax.toFixed(1)},${ay.toFixed(1)} Q ${c1x.toFixed(1)},${c1y.toFixed(1)} ${tipX.toFixed(1)},${tipY.toFixed(1)}`;
@@ -201,12 +208,12 @@
                 pathD = `M ${ax.toFixed(1)},${ay.toFixed(1)} L ${ax.toFixed(1)},${my.toFixed(1)} L ${tipX.toFixed(1)},${my.toFixed(1)} L ${tipX.toFixed(1)},${tipY.toFixed(1)}`;
             }
         } else if (leaderStyle === 'double') {
-            const shelf = Math.min(26, Math.max(12, dist * 0.22));
+            const shelf = Math.min(26 * sc, Math.max(12 * sc, dist * 0.22));
             kneeX = ax + anchor.dirX * shelf;
             kneeY = ay + anchor.dirY * shelf;
             pathD = `M ${ax.toFixed(1)},${ay.toFixed(1)} L ${kneeX.toFixed(1)},${kneeY.toFixed(1)} L ${tipX.toFixed(1)},${tipY.toFixed(1)}`;
 
-            const off = 3.6;
+            const off = 3.6 * sc;
             const sx2 = ax + (anchor.dirX === 0 ? off : 0);
             const sy2 = ay + (anchor.dirY === 0 ? off : 0);
             const kx2 = kneeX + (anchor.dirX === 0 ? off : 0);
@@ -215,45 +222,82 @@
             const ty2 = tipY + (anchor.dirY === 0 ? off : 0);
             pathD2 = `M ${sx2.toFixed(1)},${sy2.toFixed(1)} L ${kx2.toFixed(1)},${ky2.toFixed(1)} L ${tx2.toFixed(1)},${ty2.toFixed(1)}`;
         } else {
-            if (leaderStyle === 'dashed-tech') dashAttr = ' stroke-dasharray="5 3.5"';
-            const shelf = Math.min(26, Math.max(12, dist * 0.22));
+            if (leaderStyle === 'dashed-tech') dashAttr = ` stroke-dasharray="${(5 * sc).toFixed(1)} ${(3.5 * sc).toFixed(1)}"`;
+            const shelf = Math.min(26 * sc, Math.max(12 * sc, dist * 0.22));
             kneeX = ax + anchor.dirX * shelf;
             kneeY = ay + anchor.dirY * shelf;
             pathD = `M ${ax.toFixed(1)},${ay.toFixed(1)} L ${kneeX.toFixed(1)},${kneeY.toFixed(1)} L ${tipX.toFixed(1)},${tipY.toFixed(1)}`;
         }
 
-        const tipMarkup = renderTipSvg(tipX, tipY, kneeX, kneeY, tipStyle, col, strokeW);
+        const tipMarkup = renderTipSvg(tipX, tipY, kneeX, kneeY, tipStyle, col, strokeW, sc);
 
-        const pad = 26;
+        const pad = Math.ceil(26 * sc);
         const minX = Math.floor(Math.min(0, tipX, ax, kneeX) - pad);
         const minY = Math.floor(Math.min(0, tipY, ay, kneeY) - pad);
         const maxX = Math.ceil(Math.max(w, tipX, ax, kneeX) + pad);
-        const maxY = Math.ceil(Math.max(h + 8, tipY, ay, kneeY) + pad);
+        const maxY = Math.ceil(Math.max(h + 8 * sc, tipY, ay, kneeY) + pad);
         const svgW = Math.max(40, maxX - minX);
         const svgH = Math.max(40, maxY - minY);
 
         const html = `
             ${baseRuleMarkup}
             <path d="${pathD}" fill="none" stroke="${col}" stroke-width="${strokeW.toFixed(2)}"${dashAttr} stroke-linecap="round" stroke-linejoin="round"/>
-            ${pathD2 ? `<path d="${pathD2}" fill="none" stroke="${col}" stroke-width="1.05" stroke-opacity="0.7" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+            ${pathD2 ? `<path d="${pathD2}" fill="none" stroke="${col}" stroke-width="${(1.05 * sc).toFixed(2)}" stroke-opacity="0.7" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
             ${tipMarkup}
         `;
 
         return { html, minX, minY, width: svgW, height: svgH };
     }
 
-    function renderShapeOrnaments(wrap, w, h) {
+    function computeScaledTip(tipX, tipY, oldW, oldH, newW, newH, mode) {
+        const ow = Math.max(1, parseFloat(oldW) || newW || 1);
+        const oh = Math.max(1, parseFloat(oldH) || newH || 1);
+        let nx = parseFloat(tipX) || 0;
+        let ny = parseFloat(tipY) || 0;
+        if (mode === 'both') {
+            nx = nx * (newW / ow);
+            ny = ny * (newH / oh);
+        } else {
+            if (mode === 'w') {
+                if (nx >= ow - 2) nx = nx + (newW - ow);
+                else if (nx > 0) nx = nx * (newW / ow);
+            }
+            if (mode === 'h') {
+                if (ny >= oh - 2) ny = ny + (newH - oh);
+                else if (ny > 0) ny = ny * (newH / oh);
+            }
+        }
+        return { x: Math.round(nx), y: Math.round(ny) };
+    }
+
+    function scaleTipForResize(wrap, oldW, oldH, newW, newH, mode) {
+        if (!wrap) return;
+        const curTx = parseFloat(wrap.dataset.dcoTipX ?? -68);
+        const curTy = parseFloat(wrap.dataset.dcoTipY ?? ((parseFloat(oldH) || 58) + 44));
+        const nextTip = computeScaledTip(curTx, curTy, oldW, oldH, newW, newH, mode || 'both');
+        wrap.dataset.dcoTipX = String(nextTip.x);
+        wrap.dataset.dcoTipY = String(nextTip.y);
+        if (wrap.dataset.dcoDefaultTipX !== undefined && wrap.dataset.dcoDefaultTipY !== undefined) {
+            const nextDef = computeScaledTip(wrap.dataset.dcoDefaultTipX, wrap.dataset.dcoDefaultTipY, oldW, oldH, newW, newH, mode || 'both');
+            wrap.dataset.dcoDefaultTipX = String(nextDef.x);
+            wrap.dataset.dcoDefaultTipY = String(nextDef.y);
+        }
+    }
+
+    function renderShapeOrnaments(wrap, w, h, uiScale) {
         const card = wrap.querySelector(':scope > .dco-card');
         if (!card) return;
         const ornSvg = card.querySelector(':scope > .dco-ornaments');
         if (!ornSvg) return;
 
+        const sc = Math.max(0.40, Math.min(4.0, uiScale || 1));
         const shape = wrap.dataset.dcoShape || 'matte';
         const bgColor = wrap.dataset.dcoBgColor || '#ffffff';
         const bgOpacity = wrap.dataset.dcoBgOpacity !== undefined ? parseFloat(wrap.dataset.dcoBgOpacity) : 92;
         const accent = wrap.dataset.dcoAccentColor || '#0284c7';
         const borderCol = wrap.dataset.dcoBorderColor || accent;
-        const bw = Math.max(1.2, Math.min(2.0, parseFloat(wrap.dataset.dcoBorderWidth ?? 1.4)));
+        const baseBw = Math.max(0.8, Math.min(2.6, parseFloat(wrap.dataset.dcoBorderWidth ?? 1.4)));
+        const bw = Math.max(0.8, Math.min(8.0, baseBw * sc));
         const fillStr = hexToRgba(bgColor, bgOpacity);
 
         ornSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -368,11 +412,15 @@
             };
         }
 
+        const origW = parseFloat(wrap.dataset.origW || wrap.dataset.defaultWidth) || 294;
+        const baseFmtRatio = parseFloat(wrap.dataset.dcoFormatRatio) || 1;
+        const uiScale = Math.max(0.40, Math.min(4.0, (w / Math.max(60, origW)) * baseFmtRatio));
+
         if (wrap.classList.contains('dynamic-callout-wrap')) {
-            renderShapeOrnaments(wrap, w, h);
+            renderShapeOrnaments(wrap, w, h, uiScale);
         }
 
-        const geom = buildLeaderGeometry(w, h, tipX, tipY, leaderStyle, tipStyle, accentColor, isBottomRule, shape, borderW, insetBox);
+        const geom = buildLeaderGeometry(w, h, tipX, tipY, leaderStyle, tipStyle, accentColor, isBottomRule, shape, borderW, insetBox, uiScale);
         svg.style.left = geom.minX + 'px';
         svg.style.top = geom.minY + 'px';
         svg.style.width = geom.width + 'px';
@@ -421,6 +469,9 @@
         card.dataset.hasIcon = iconName ? 'true' : 'false';
         card.style.color = textColor;
 
+        const fScale = Math.max(0.38, fontSize / 14);
+        card.style.gap = Math.max(4, Math.round(10 * fScale)) + 'px';
+
         const usesSvgBg = VECTOR_SHAPES.has(shape);
         const isBorderless = (shape === 'editorial-underline' || shape === 'double-parallel' || shape === 'minimal-dot-line') && bgOpacity === 0;
 
@@ -438,21 +489,29 @@
                 card.style.textShadow = 'none';
             }
         } else {
+            const effBorderW = borderW > 0 ? Math.max(0.8, Math.min(8, +(borderW * fScale).toFixed(2))) : 0;
             card.style.background = hexToRgba(bgColor, bgOpacity);
-            card.style.border = borderW > 0 ? `${borderW}px solid ${borderColor}` : 'none';
+            card.style.border = effBorderW > 0 ? `${effBorderW}px solid ${borderColor}` : 'none';
             card.style.borderRadius = (shape === 'pill-capsule' ? 999 : radius) + 'px';
             card.style.boxShadow = '0 8px 22px rgba(15, 23, 42, 0.14)';
             card.style.backdropFilter = (shape === 'floating-halo-pill' && bgOpacity < 85) ? 'blur(10px)' : 'none';
             card.style.textShadow = 'none';
         }
 
-        if (!isBottomRule && shape !== 'split-badge' && shape !== 'pill-capsule') {
-            const leftPad = shape === 'diamond-node' ? Math.max(26, padding + 14) : (shape === 'chamfer-tag' ? Math.max(15, padding + 4) : padding);
-            card.style.padding = `${Math.max(5, Math.round(padding * 0.65))}px ${padding}px ${Math.max(5, Math.round(padding * 0.65))}px ${leftPad}px`;
+        if (shape === 'split-badge') {
+            card.style.padding = `0 ${Math.max(4, Math.round(12 * fScale))}px 0 0`;
+        } else if (shape === 'pill-capsule') {
+            card.style.padding = `${Math.max(2, Math.round(6 * fScale))}px ${Math.max(6, Math.round(16 * fScale))}px ${Math.max(2, Math.round(6 * fScale))}px ${Math.max(3, Math.round(8 * fScale))}px`;
+        } else if (isBottomRule) {
+            card.style.padding = `${Math.max(1, Math.round(4 * fScale))}px ${Math.max(3, Math.round(10 * fScale))}px ${Math.max(3, Math.round(7 * fScale))}px ${Math.max(3, Math.round(10 * fScale))}px`;
+        } else {
+            const leftPad = shape === 'diamond-node' ? Math.max(14, Math.round(26 * fScale)) : (shape === 'chamfer-tag' ? Math.max(8, Math.round(padding + 4 * fScale)) : padding);
+            card.style.padding = `${Math.max(2, Math.round(padding * 0.65))}px ${padding}px ${Math.max(2, Math.round(padding * 0.65))}px ${leftPad}px`;
         }
+        const contentEl = card.querySelector(':scope > .dco-card-content');
+        if (contentEl) contentEl.style.gap = Math.max(1, Math.round(2 * fScale)) + 'px';
 
         const iconSlot = card.querySelector(':scope > .dco-icon-slot');
-        const fScale = Math.max(0.65, fontSize / 14);
         if (iconSlot) {
             if (iconName) {
                 const iconInk = (shape === 'split-badge' || shape === 'floating-halo-pill' || shape === 'pill-capsule') ? '#ffffff' : accentColor;
@@ -460,16 +519,17 @@
                     ? accentColor
                     : hexToRgba(accentColor, 18);
                 iconSlot.style.background = iconBg;
-                iconSlot.style.border = (shape === 'floating-halo-pill') ? '2px solid #ffffff' : 'none';
+                iconSlot.style.border = (shape === 'floating-halo-pill') ? `${Math.max(1, Math.round(2 * fScale))}px solid #ffffff` : 'none';
                 const baseSlotPx = shape === 'pill-capsule' ? 34 : (shape === 'floating-halo-pill' ? 38 : (shape === 'split-badge' ? 44 : 30));
-                const scaledSlotPx = Math.round(baseSlotPx * fScale);
+                const scaledSlotPx = Math.max(14, Math.round(baseSlotPx * fScale));
                 iconSlot.style.width = scaledSlotPx + 'px';
                 if (shape !== 'split-badge') iconSlot.style.height = scaledSlotPx + 'px';
                 else iconSlot.style.height = '100%';
+                iconSlot.style.marginLeft = (shape === 'floating-halo-pill') ? `-${Math.round(26 * fScale)}px` : '';
                 iconSlot.innerHTML = getIconSvg(iconName, iconInk);
                 const iconSvg = iconSlot.querySelector('svg');
                 if (iconSvg) {
-                    const svgSize = Math.max(12, Math.round(16 * fScale));
+                    const svgSize = Math.max(8, Math.round(16 * fScale));
                     iconSvg.setAttribute('width', String(svgSize));
                     iconSvg.setAttribute('height', String(svgSize));
                 }
@@ -489,15 +549,19 @@
             const bTy = parseFloat(wrap.dataset.dcoBadgeTy) || 0;
             badge.textContent = bText;
             badge.style.display = bText ? 'inline-flex' : 'none';
-            badge.style.fontSize = (customBadgeFs > 0 ? customBadgeFs : Math.max(8, Math.round(9 * fScale))) + 'px';
+            badge.style.fontSize = (customBadgeFs > 0 ? customBadgeFs : Math.max(5.5, Math.round(9 * fScale * 10) / 10)) + 'px';
             badge.style.fontWeight = customBadgeFw || '';
             badge.style.transform = (bTx || bTy) ? `translate(${bTx}px, ${bTy}px)` : '';
-            badge.style.padding = `${Math.max(1, Math.round(1.5 * fScale))}px ${Math.max(5, Math.round(7 * fScale))}px`;
+            badge.style.padding = `${Math.max(1, Math.round(1.5 * fScale))}px ${Math.max(3, Math.round(7 * fScale))}px`;
             if (shape === 'floating-tab') {
+                badge.style.top = `-${Math.max(5, Math.round(12 * fScale))}px`;
+                badge.style.left = `${Math.max(4, Math.round(10 * fScale))}px`;
                 badge.style.background = accentColor;
                 badge.style.color = customBadgeCol || (isLightHex(accentColor) ? '#0f172a' : '#ffffff');
                 badge.style.border = 'none';
             } else {
+                badge.style.top = '';
+                badge.style.left = '';
                 badge.style.background = hexToRgba(accentColor, 16);
                 badge.style.color = customBadgeCol || accentColor;
                 badge.style.border = `1px solid ${hexToRgba(accentColor, 42)}`;
@@ -532,7 +596,7 @@
             const sTy = parseFloat(wrap.dataset.dcoSubTy) || 0;
             subEl.textContent = sText;
             subEl.style.display = sText ? 'block' : 'none';
-            subEl.style.fontSize = (customSubFs > 0 ? customSubFs : Math.max(10, Math.round(fontSize * 0.78))) + 'px';
+            subEl.style.fontSize = (customSubFs > 0 ? customSubFs : Math.max(5.5, Math.round(fontSize * 0.78 * 10) / 10)) + 'px';
             subEl.style.fontWeight = customSubFw || '';
             subEl.style.color = customSubCol || textColor;
             subEl.style.transform = (sTx || sTy) ? `translate(${sTx}px, ${sTy}px)` : '';
@@ -669,6 +733,7 @@
         const bindDimensionDrag = (handleEl, mode) => {
             if (!handleEl) return;
             let active = false, sx = 0, sy = 0, sw = 0, sh = 0, rot = 0, startFs = 14, startPad = 12;
+            let startTipX = 0, startTipY = 0, startDefTipX = null, startDefTipY = null;
             const onM = (e) => {
                 if (!active) return;
                 if (e.cancelable) e.preventDefault();
@@ -686,16 +751,24 @@
                 let newH = sh;
                 if (mode === 'both') {
                     const ratio = Math.max(0.45, Math.min(4.0, 1 + ((localDx / Math.max(40, sw)) + (localDy / Math.max(24, sh))) / 2));
-                    newW = Math.max(95, Math.round(sw * ratio));
-                    newH = Math.max(38, Math.round(sh * ratio));
-                    const nextFs = Math.max(9, Math.min(120, Math.round(startFs * ratio)));
-                    const nextPad = Math.max(4, Math.min(60, Math.round(startPad * ratio)));
+                    newW = Math.max(65, Math.round(sw * ratio));
+                    newH = Math.max(24, Math.round(sh * ratio));
+                    const nextFs = Math.max(6, Math.min(120, Math.round(startFs * ratio)));
+                    const nextPad = Math.max(3, Math.min(60, Math.round(startPad * ratio)));
                     wrap.dataset.dcoFontSize = String(nextFs);
                     wrap.dataset.dcoPadding = String(nextPad);
                     wrap.style.width = newW + 'px';
                     wrap.style.height = newH + 'px';
                     wrap.dataset.customW = String(newW);
                     wrap.dataset.customH = String(newH);
+                    const nextTip = computeScaledTip(startTipX, startTipY, sw, sh, newW, newH, 'both');
+                    wrap.dataset.dcoTipX = String(nextTip.x);
+                    wrap.dataset.dcoTipY = String(nextTip.y);
+                    if (startDefTipX !== null && startDefTipY !== null) {
+                        const nextDef = computeScaledTip(startDefTipX, startDefTipY, sw, sh, newW, newH, 'both');
+                        wrap.dataset.dcoDefaultTipX = String(nextDef.x);
+                        wrap.dataset.dcoDefaultTipY = String(nextDef.y);
+                    }
                     if (cardEl) {
                         cardEl.style.width = '100%';
                         cardEl.style.height = '100%';
@@ -716,6 +789,9 @@
                     wrap.style.height = newH + 'px';
                     wrap.dataset.customW = String(newW);
                     wrap.dataset.customH = String(newH);
+                    const nextTip = computeScaledTip(startTipX, startTipY, sw, sh, newW, newH, mode);
+                    wrap.dataset.dcoTipX = String(nextTip.x);
+                    wrap.dataset.dcoTipY = String(nextTip.y);
                     if (cardEl) {
                         cardEl.style.width = '100%';
                         cardEl.style.height = '100%';
@@ -755,6 +831,10 @@
                 rot = parseFloat(wrap.dataset.rotation) || 0;
                 startFs = parseFloat(wrap.dataset.dcoFontSize ?? 14) || 14;
                 startPad = parseFloat(wrap.dataset.dcoPadding ?? 12) || 12;
+                startTipX = parseFloat(wrap.dataset.dcoTipX ?? -68);
+                startTipY = parseFloat(wrap.dataset.dcoTipY ?? (sh + 44));
+                startDefTipX = wrap.dataset.dcoDefaultTipX !== undefined ? parseFloat(wrap.dataset.dcoDefaultTipX) : null;
+                startDefTipY = wrap.dataset.dcoDefaultTipY !== undefined ? parseFloat(wrap.dataset.dcoDefaultTipY) : null;
                 document.addEventListener('mousemove', onM);
                 document.addEventListener('touchmove', onM, { passive: false });
                 document.addEventListener('mouseup', onU);
@@ -846,11 +926,11 @@
         const cContainer = document.getElementById('canvas-container');
         const cW = (cContainer && parseFloat(cContainer.style.width)) || (typeof uploadedImgW !== 'undefined' && uploadedImgW > 0 ? uploadedImgW : 1920);
         const cH = (cContainer && parseFloat(cContainer.style.height)) || (typeof uploadedImgH !== 'undefined' && uploadedImgH > 0 ? uploadedImgH : 1080);
-        const formatRatio = Math.max(1, cW / 1920);
+        const formatRatio = Math.max(0.38, Math.min(3.0, cW / 1920));
 
         const targetW = Math.round((tpl.defaultW || 220) * 1.4 * formatRatio);
         const targetH = Math.round((tpl.defaultH || 58) * 1.4 * formatRatio);
-        const tipInit = computeInitialTipOffset(tpl.dir || 'bl', targetW, targetH);
+        const tipInit = computeInitialTipOffset(tpl.dir || 'bl', targetW, targetH, formatRatio);
 
         const wrap = document.createElement('div');
         wrap.className = 'callout-wrap dynamic-callout-wrap draggable';
@@ -886,10 +966,11 @@
         wrap.dataset.dcoAccentColor = tpl.accentColor || '#0284c7';
         wrap.dataset.dcoTextColor = tpl.textColor || '#0f172a';
         wrap.dataset.dcoBorderColor = tpl.borderColor || tpl.accentColor || '#0284c7';
+        wrap.dataset.dcoFormatRatio = String(formatRatio);
         wrap.dataset.dcoBorderWidth = String(tpl.borderWidth !== undefined ? tpl.borderWidth : 1.4);
-        wrap.dataset.dcoRadius = String(tpl.radius !== undefined ? tpl.radius : 8);
-        wrap.dataset.dcoFontSize = String(Math.round((tpl.fontSize || 14) * formatRatio));
-        wrap.dataset.dcoPadding = String(Math.round(12 * formatRatio));
+        wrap.dataset.dcoRadius = String(tpl.radius === 999 ? 999 : Math.max(0, Math.round((tpl.radius !== undefined ? tpl.radius : 8) * formatRatio)));
+        wrap.dataset.dcoFontSize = String(Math.max(6, Math.round((tpl.fontSize || 14) * formatRatio * 10) / 10));
+        wrap.dataset.dcoPadding = String(Math.max(4, Math.round(12 * formatRatio)));
         wrap.dataset.dcoBottomRule = tpl.bottomRule ? 'true' : 'false';
         wrap.dataset.dcoBadge = tpl.badge || '';
         wrap.dataset.dcoTitle = tpl.title || 'BAŞLIK';
@@ -1554,6 +1635,7 @@
         renderLeader,
         applyCardVisuals,
         createDynamicCallout,
+        scaleTipForResize,
         upgradeSvgCalloutWithMovablePointer,
         renderMixedSvgPreview,
         renderPreviewCard,

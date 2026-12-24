@@ -2316,7 +2316,7 @@ body.floating-panels-active .floating-expand-btn {
     border-color: #ffffff;
 }
 
-.callout-wrap .callout-item,
+.callout-wrap .callout-item:not(.dco-card),
 .callout-wrap .callout-svg-container {
     width: 100% !important;
     height: 100% !important;

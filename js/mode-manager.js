@@ -512,7 +512,7 @@ function observeTemplateGrid() {
     const btnCards = document.querySelectorAll('.template-btn');
     btnCards.forEach(btn => {
         // Boş Sayfa'yı her zaman es geç
-        if (btn.id === 'tpl-empty' || btn.textContent.includes('Boş Sayfa')) return;
+        if (btn.id === 'tpl-empty' || btn.dataset.tplEmpty === '1' || btn.textContent.includes('Boş Sayfa') || btn.textContent.includes('Blank Page')) return;
         
         // Eğer Buton Lüks veya Kolaj grid'inin içindeyse kilitle
         const isLuks = btn.closest('#tpl-content-luks') || btn.closest('#luksTemplateGrid');

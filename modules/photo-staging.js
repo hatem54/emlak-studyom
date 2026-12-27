@@ -1004,8 +1004,8 @@
                     if (!framing) {
                         for (const k of Object.keys(itemFraming)) {
                             if (itemFraming[k] && itemFraming[k].userAdjusted) {
-                                if (item.formatRatio === '1:1' && (k.includes('1:1') || k.includes('Kare') || k.includes('1920x1920'))) { framing = itemFraming[k]; break; }
-                                if (item.formatRatio === '16:9' && (k.includes('16:9') || k.includes('Orijinal') || k.includes('Sahibinden'))) { framing = itemFraming[k]; break; }
+                                if (item.formatRatio === '1:1' && (k.includes('1:1') || k.includes('Kare') || k.includes('Square') || k.includes('1920x1920'))) { framing = itemFraming[k]; break; }
+                                if (item.formatRatio === '16:9' && (k.includes('16:9') || k.includes('Orijinal') || k.includes('Original') || k.includes('Landscape') || k.includes('Sahibinden'))) { framing = itemFraming[k]; break; }
                                 if (item.formatRatio === '9:16' && (k.includes('9:16') || k.includes('Story') || k.includes('Hikaye') || k.includes('Reels'))) { framing = itemFraming[k]; break; }
                                 if (item.formatRatio === '4:3' && k.includes('4:3')) { framing = itemFraming[k]; break; }
                             }
@@ -1019,8 +1019,8 @@
                     if (!framing) {
                         for (const k of Object.keys(globalFraming)) {
                             if (globalFraming[k] && globalFraming[k].userAdjusted) {
-                                if (item.formatRatio === '1:1' && (k.includes('1:1') || k.includes('Kare') || k.includes('1920x1920'))) { framing = globalFraming[k]; break; }
-                                if (item.formatRatio === '16:9' && (k.includes('16:9') || k.includes('Orijinal') || k.includes('Sahibinden'))) { framing = globalFraming[k]; break; }
+                                if (item.formatRatio === '1:1' && (k.includes('1:1') || k.includes('Kare') || k.includes('Square') || k.includes('1920x1920'))) { framing = globalFraming[k]; break; }
+                                if (item.formatRatio === '16:9' && (k.includes('16:9') || k.includes('Orijinal') || k.includes('Original') || k.includes('Landscape') || k.includes('Sahibinden'))) { framing = globalFraming[k]; break; }
                                 if (item.formatRatio === '9:16' && (k.includes('9:16') || k.includes('Story') || k.includes('Hikaye') || k.includes('Reels'))) { framing = globalFraming[k]; break; }
                                 if (item.formatRatio === '4:3' && k.includes('4:3')) { framing = globalFraming[k]; break; }
                             }

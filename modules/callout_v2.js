@@ -667,13 +667,13 @@ function addSVGCalloutToCanvas(item) {
         }
         const nameLower = (item.name || '').toLowerCase();
         const catLower = (item.category || '').toLowerCase();
-        if (nameLower.includes('ok') || nameLower.includes('arrow') || nameLower.includes('yön') || catLower.includes('ok') || catLower.includes('arrow') || catLower.includes('yön')) {
+        if (nameLower.includes('ok') || nameLower.includes('arrow') || nameLower.includes('yön') || nameLower.includes('direction') || catLower.includes('ok') || catLower.includes('arrow') || catLower.includes('yön') || catLower.includes('direction')) {
             wrap.classList.add('arrow');
             wrap.dataset.isArrow = 'true';
             el.dataset.isArrow = 'true';
             svgHtml = svgHtml.replace(/preserveAspectRatio="[^"]*"/, 'preserveAspectRatio="none"');
         }
-        if (nameLower.includes('pin') || nameLower.includes('konum') || nameLower.includes('marker') || catLower.includes('pin') || catLower.includes('konum')) {
+        if (nameLower.includes('pin') || nameLower.includes('konum') || nameLower.includes('location') || nameLower.includes('marker') || catLower.includes('pin') || catLower.includes('konum') || catLower.includes('location')) {
             wrap.classList.add('pin');
             wrap.dataset.isPin = 'true';
             el.dataset.isPin = 'true';
@@ -1630,7 +1630,8 @@ window.updateParcelBadgeFont = function(targetBadgeOrAll, fontOpts = {}) {
 
         if (!targets || targets.length === 0) {
             document.querySelectorAll('.callout-wrapper, .callout-item').forEach(w => {
-                if (w.textContent && w.textContent.includes('Ada') && w.textContent.includes('Parsel')) {
+                const tc = w.textContent || '';
+                if (w.dataset.parcelBadge === 'true' || w.dataset.isParcelBadge === 'true' || ((tc.includes('Ada') || tc.includes('Block')) && (tc.includes('Parsel') || tc.includes('Parcel') || tc.includes('Lot')))) {
                     const topWrap = w.closest('.callout-wrapper') || w;
                     if (!targets.includes(topWrap)) targets.push(topWrap);
                 }

@@ -1,7 +1,8 @@
-﻿const CACHE_NAME = 'emlak-studiom-v568-20261224-badge-format-overflow-fix';
+﻿const CACHE_NAME = 'emlak-studiom-v569-20261227-i18n-core';
 const CORE_ASSETS = [
   './core/utils.js',
   './modules/app-bus.js',
+  './core/i18n.js',
   './app.html',
   './modules/format-layout-adapter.js',
   './modules/frame-photo-filters.js',

@@ -469,7 +469,7 @@ function applyElFont(){
                               el.dataset.isParcelBadge === 'true' ||
                               (el.closest && el.closest('.parcel-badge-callout')) ||
                               (el.querySelector && el.querySelector('.parcel-badge-callout')) ||
-                              (el.querySelector && el.querySelector('svg text') && (el.textContent.includes('Ada') || el.textContent.includes('Parsel')));
+                              (el.querySelector && el.querySelector('svg text') && (el.textContent.includes('Ada') || el.textContent.includes('Parsel') || el.textContent.includes('Block') || el.textContent.includes('Parcel')));
 
         if (isParcelBadge) {
             const badgeWrap = (el.closest && el.closest('.parcel-badge-callout')) || 
@@ -605,7 +605,7 @@ function loadElFont(el){
                           el.dataset.isParcelBadge === 'true' ||
                           (el.closest && el.closest('.parcel-badge-callout')) ||
                           (el.querySelector && el.querySelector('.parcel-badge-callout')) ||
-                          (el.querySelector && el.querySelector('svg text') && (el.textContent.includes('Ada') || el.textContent.includes('Parsel')));
+                          (el.querySelector && el.querySelector('svg text') && (el.textContent.includes('Ada') || el.textContent.includes('Parsel') || el.textContent.includes('Block') || el.textContent.includes('Parcel')));
 
     if (isParcelBadge) {
         const badgeWrap = (el.closest && el.closest('.parcel-badge-callout')) || (el.classList && el.classList.contains('parcel-badge-callout') ? el : (el.closest && el.closest('.callout-wrapper')) || el);

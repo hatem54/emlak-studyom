@@ -60,7 +60,7 @@
                         this.setContext(tab);
                     } else {
                         const txt = (btn.textContent || '').toLowerCase();
-                        if (txt.includes('yazı') || txt.includes('metin')) {
+                        if (txt.includes('yazı') || txt.includes('metin') || txt.includes('text') || txt.includes('font')) {
                             this.setContext('element');
                         }
                     }

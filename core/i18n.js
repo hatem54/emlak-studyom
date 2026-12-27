@@ -19,7 +19,7 @@
     }
 
     const STORAGE_KEY = 'es_lang';
-    const BUNDLE_VERSION = '20261227-3';
+    const BUNDLE_VERSION = '20261227-4';
     const TRANSLATABLE_ATTRS = ['title', 'placeholder', 'data-tooltip', 'aria-label', 'alt', 'data-cat-title'];
     const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE']);
 
@@ -60,7 +60,7 @@
 
     function isPureSkippable(s) {
         if (!s || s.length < 2) return true;
-        if (/^[\d\s.,:%+\-*/=()•·|<>°₺$€£#&@!?[\]{}'"`~\\]+$/.test(s)) return true;
+        if (/^[\d\s.,:%+\-*/=()•·|<>°₺$€£#&@!?[\]{}'"`~\\]+$/.test(s) && !/₺/.test(s)) return true;
         if (/^\d+(\.\d+)?\s*(px|%|deg|°|sn|ms|mb|kb|gb|x|m²|m2|m|km)$/i.test(s) && !/\bsn\b/i.test(s)) return true;
         if (!/\s/.test(s.trim()) && /^(https?:\/\/|mailto:|tel:|www\.)$/i.test(s.trim())) return true;
         if (!/\s/.test(s.trim()) && /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(s.trim()) && !/^ornek@email\.com$/i.test(s.trim())) return true;
@@ -712,7 +712,7 @@
         }
 
         // 3. Guide / Legal / Help / Admin headers
-        const genericHeader = document.querySelector('.guide-nav .guide-nav-actions, .guide-header, header .header-actions, header nav, .top-bar, .admin-header-actions, header');
+        const genericHeader = document.querySelector('.guide-nav .guide-nav-actions, .guide-header, .header .header-actions, header .header-actions, header nav, .top-bar, .admin-header-actions, header');
         if (genericHeader) {
             const btn = makeBtn('langToggleBtn');
             genericHeader.appendChild(btn);

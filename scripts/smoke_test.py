@@ -88,7 +88,8 @@ def phase1_static_checks(results):
     html_pages = [
         "index.html", "app.html", "admin.html", "gizlilik.html", "sartlar.html", "yardim.html", "hakkimizda.html",
         "rehber-kml-parsel.html", "rehber-ilan-olculeri.html", "rehber-ilan-metni.html",
-        "rehber-video-seslendirme.html", "rehber-arsa-neon-cizim.html", "rehber-sablon-kolaj.html"
+        "rehber-video-seslendirme.html", "rehber-arsa-neon-cizim.html", "rehber-sablon-kolaj.html",
+        "en/index.html", "en/parcel-boundary-drawer.html", "en/kml-map-viewer.html", "en/real-estate-callouts-badges.html"
     ]
     broken = []
     for page in html_pages:
@@ -102,7 +103,7 @@ def phase1_static_checks(results):
             if re.match(r"^(https?:|data:|mailto:|tel:|#|javascript:)", val, re.I):
                 continue
             clean = val.split("?")[0].split("#")[0]
-            if clean and not (ROOT / clean).exists():
+            if clean and not (p.parent / clean).resolve().exists():
                 broken.append(f"{page} -> {val}")
     assert broken == [], f"Kirik yerel referanslar: {broken}"
     results.append(("HTML Yerel Baglantilar", f"{len(html_pages)} sayfa, 0 kirik yol"))

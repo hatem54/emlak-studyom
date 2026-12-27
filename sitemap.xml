@@ -1,7 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://www.emlakstudyom.com/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.emlakstudyom.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.emlakstudyom.com/en/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.emlakstudyom.com/en/" />
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://www.emlakstudyom.com/en/</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.emlakstudyom.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.emlakstudyom.com/en/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.emlakstudyom.com/en/" />
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
@@ -11,12 +23,33 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://www.emlakstudyom.com/en/parcel-boundary-drawer.html</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.emlakstudyom.com/rehber-arsa-neon-cizim.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.emlakstudyom.com/en/parcel-boundary-drawer.html" />
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.emlakstudyom.com/en/kml-map-viewer.html</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.emlakstudyom.com/rehber-kml-parsel.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.emlakstudyom.com/en/kml-map-viewer.html" />
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.emlakstudyom.com/en/real-estate-callouts-badges.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>https://www.emlakstudyom.com/yardim.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.emlakstudyom.com/rehber-kml-parsel.html</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.emlakstudyom.com/rehber-kml-parsel.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.emlakstudyom.com/en/kml-map-viewer.html" />
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
   </url>
@@ -37,6 +70,8 @@
   </url>
   <url>
     <loc>https://www.emlakstudyom.com/rehber-arsa-neon-cizim.html</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.emlakstudyom.com/rehber-arsa-neon-cizim.html" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.emlakstudyom.com/en/parcel-boundary-drawer.html" />
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
   </url>

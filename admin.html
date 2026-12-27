@@ -227,23 +227,47 @@
         }
         body.light-theme .live-badge span strong { color: #0f172a !important; }
         .visitor-summary-grid {
-            display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 16px; margin-bottom: 18px;
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 14px; margin-bottom: 18px;
         }
         .visitor-subcard {
             background: rgba(10, 14, 26, 0.55);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            border-radius: 12px; padding: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-radius: 12px; padding: 14px 16px;
         }
         .visitor-subcard-title {
-            font-size: 13px; font-weight: 700; color: #e2e8f0;
-            margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+            font-size: 12.5px; font-weight: 700; color: #e2e8f0;
+            margin-bottom: 12px; display: flex; align-items: center; gap: 7px;
+            letter-spacing: 0.01em;
+        }
+        .visitor-bar-list { display: flex; flex-direction: column; gap: 8px; }
+        .visitor-bar-item { display: flex; flex-direction: column; gap: 4px; }
+        .visitor-bar-top {
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 12px; color: #cbd5e1; gap: 8px;
+        }
+        .visitor-bar-label {
+            font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .visitor-bar-count { font-weight: 700; font-size: 11.5px; color: #94a3b8; white-space: nowrap; }
+        .visitor-bar-track {
+            width: 100%; height: 6px; border-radius: 99px;
+            background: rgba(148, 163, 184, 0.14); overflow: hidden;
+        }
+        .visitor-bar-fill { height: 100%; border-radius: 99px; transition: width 0.25s ease; }
+        .visitor-privacy-note {
+            display: flex; align-items: center; gap: 8px;
+            font-size: 11.5px; color: #94a3b8; margin: -4px 0 14px 0;
+            padding: 8px 12px; border-radius: 8px;
+            background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.16);
         }
         body.light-theme .visitor-subcard {
             background: #f8fafc;
             border-color: #e2e8f0;
         }
         body.light-theme .visitor-subcard-title { color: #0f172a; }
+        body.light-theme .visitor-bar-top { color: #334155; }
+        body.light-theme .visitor-privacy-note { background: #f0f9ff; border-color: #bae6fd; color: #0369a1; }
     </style>
 </head>
 <body>
@@ -361,18 +385,24 @@
         <!-- 📊 ZİYARETÇİ TRAFİĞİ & ANONİM GİRİŞ İSTATİSTİKLERİ -->
         <div class="section" id="sectionVisitorLogs">
             <div class="section-header">
-                <div class="section-title"><i class="fa-solid fa-chart-line" style="color:#38bdf8;"></i> Ziyaretçi Trafiği &amp; Anonim Girişler</div>
+                <div class="section-title"><i class="fa-solid fa-chart-line" style="color:#38bdf8;"></i> Ziyaretçi Analizi (Anonim &amp; Sade Görünüm)</div>
                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                    <select id="visitorRangeFilter" onchange="renderVisitorAnalytics()" class="search-input" style="width:130px; padding:6px 10px; font-size:12px;">
+                    <select id="visitorRangeFilter" onchange="renderVisitorAnalytics()" class="search-input" style="width:120px; padding:6px 10px; font-size:12px;">
                         <option value="today">Bugün</option>
                         <option value="7d" selected>Son 7 Gün</option>
                         <option value="30d">Son 30 Gün</option>
                     </select>
-                    <select id="visitorEnvFilter" onchange="renderVisitorAnalytics()" class="search-input" style="width:165px; padding:6px 10px; font-size:12px;">
+                    <select id="visitorLangFilter" onchange="renderVisitorAnalytics()" class="search-input" style="width:130px; padding:6px 10px; font-size:12px;">
+                        <option value="all" selected>Tüm Diller</option>
+                        <option value="tr">Türkçe (TR)</option>
+                        <option value="en">İngilizce (EN)</option>
+                        <option value="other">Diğer Diller</option>
+                    </select>
+                    <select id="visitorEnvFilter" onchange="renderVisitorAnalytics()" class="search-input" style="width:150px; padding:6px 10px; font-size:12px;">
                         <option value="all" selected>Tümü (Yerel Dahil)</option>
                         <option value="live">Sadece Canlı Site</option>
                     </select>
-                    <select id="visitorMemberFilter" onchange="renderVisitorAnalytics()" class="search-input" style="width:165px; padding:6px 10px; font-size:12px;">
+                    <select id="visitorMemberFilter" onchange="renderVisitorAnalytics()" class="search-input" style="width:145px; padding:6px 10px; font-size:12px;">
                         <option value="all" selected>Tüm Ziyaretçiler</option>
                         <option value="anon">Üye Olmayanlar</option>
                         <option value="member">Kayıtlı Üyeler</option>
@@ -382,40 +412,27 @@
                 </div>
             </div>
 
+            <div class="visitor-privacy-note">
+                <i class="fa-solid fa-shield-halved"></i>
+                <span><strong>KVKK / GDPR Uyumlu:</strong> IP adresi, e-posta veya çerez tutulmaz. Ülke/bölge bilgisi tarayıcı saat diliminden, dil bilgisi tarayıcı ayarından anonim türetilir.</span>
+            </div>
+
             <div class="visitor-summary-grid">
                 <div class="visitor-subcard">
-                    <div class="visitor-subcard-title"><i class="fa-solid fa-file-lines" style="color:#60a5fa;"></i> En Çok Ziyaret Edilen Sayfalar</div>
-                    <div class="table-wrap">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Sayfa</th>
-                                    <th>Tekil Oturum</th>
-                                    <th>Açılış</th>
-                                </tr>
-                            </thead>
-                            <tbody id="visitorTopPagesBody">
-                                <tr><td colspan="3" style="text-align:center; padding:14px; color:#94a3b8;">Yükleniyor...</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
+                    <div class="visitor-subcard-title"><i class="fa-solid fa-earth-americas" style="color:#38bdf8;"></i> Ülke &amp; Bölge</div>
+                    <div class="visitor-bar-list" id="visitorTopRegionsBody"></div>
                 </div>
                 <div class="visitor-subcard">
-                    <div class="visitor-subcard-title"><i class="fa-solid fa-arrow-up-right-from-square" style="color:#34d399;"></i> Nereden Geliyorlar? (Kaynak)</div>
-                    <div class="table-wrap">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Kaynak</th>
-                                    <th>Tekil Oturum</th>
-                                    <th>Açılış</th>
-                                </tr>
-                            </thead>
-                            <tbody id="visitorTopRefsBody">
-                                <tr><td colspan="3" style="text-align:center; padding:14px; color:#94a3b8;">Yükleniyor...</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
+                    <div class="visitor-subcard-title"><i class="fa-solid fa-globe" style="color:#a78bfa;"></i> Dil &amp; Tarayıcı</div>
+                    <div class="visitor-bar-list" id="visitorTopLangsBody"></div>
+                </div>
+                <div class="visitor-subcard">
+                    <div class="visitor-subcard-title"><i class="fa-solid fa-arrow-up-right-from-square" style="color:#34d399;"></i> Trafik Kaynağı</div>
+                    <div class="visitor-bar-list" id="visitorTopRefsBody"></div>
+                </div>
+                <div class="visitor-subcard">
+                    <div class="visitor-subcard-title"><i class="fa-solid fa-file-lines" style="color:#60a5fa;"></i> En Popüler Sayfalar</div>
+                    <div class="visitor-bar-list" id="visitorTopPagesBody"></div>
                 </div>
             </div>
 
@@ -425,10 +442,10 @@
                         <tr>
                             <th>Tarih</th>
                             <th>Sayfa</th>
-                            <th>Üye Durumu</th>
-                            <th>Kaynak</th>
-                            <th>Cihaz</th>
-                            <th>Ortam</th>
+                            <th>Ülke / Dil</th>
+                            <th>Kaynak / Kampanya</th>
+                            <th>Cihaz &amp; Tarayıcı</th>
+                            <th>Durum</th>
                         </tr>
                     </thead>
                     <tbody id="visitorLogsTableBody">
@@ -1556,8 +1573,47 @@
             }
         }
 
+        function formatVisitorLang(lang) {
+            const l = String(lang || '').toLowerCase();
+            if (!l) return 'Bilinmiyor';
+            if (l.startsWith('tr')) return 'Türkçe (TR)';
+            if (l.startsWith('en')) return 'İngilizce (EN)';
+            if (l.startsWith('de')) return 'Almanca (DE)';
+            if (l.startsWith('fr')) return 'Fransızca (FR)';
+            if (l.startsWith('es')) return 'İspanyolca (ES)';
+            if (l.startsWith('ar')) return 'Arapça (AR)';
+            if (l.startsWith('ru')) return 'Rusça (RU)';
+            return lang.toUpperCase();
+        }
+
+        function renderVisitorBarList(elId, entries, colorHex, emptyMsg) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            const sorted = entries.sort((a, b) => b.sessions.size - a.sessions.size || b.views - a.views).slice(0, 6);
+            if (!sorted.length) {
+                el.innerHTML = `<div style="font-size:12px; color:#94a3b8; padding:8px 0;">${emptyMsg}</div>`;
+                return;
+            }
+            const maxVal = Math.max(1, sorted[0].sessions.size);
+            el.innerHTML = sorted.map(item => {
+                const pct = Math.max(8, Math.round((item.sessions.size / maxVal) * 100));
+                return `
+                    <div class="visitor-bar-item">
+                        <div class="visitor-bar-top">
+                            <span class="visitor-bar-label" title="${escapeHtml(item.label)}">${escapeHtml(item.label)}</span>
+                            <span class="visitor-bar-count">${item.sessions.size} kişi · ${item.views} açılış</span>
+                        </div>
+                        <div class="visitor-bar-track">
+                            <div class="visitor-bar-fill" style="width:${pct}%; background:${colorHex};"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
         function renderVisitorAnalytics() {
             const rangeVal = (document.getElementById('visitorRangeFilter') && document.getElementById('visitorRangeFilter').value) || '7d';
+            const langVal = (document.getElementById('visitorLangFilter') && document.getElementById('visitorLangFilter').value) || 'all';
             const envVal = (document.getElementById('visitorEnvFilter') && document.getElementById('visitorEnvFilter').value) || 'all';
             const memberVal = (document.getElementById('visitorMemberFilter') && document.getElementById('visitorMemberFilter').value) || 'all';
 
@@ -1567,7 +1623,6 @@
             const todayMs = startOfToday.getTime();
             const days7Ms = now - 7 * 24 * 60 * 60 * 1000;
 
-            // Üst özet kartlarını hesapla (seçili ortam filtresine göre)
             const envBase = ALL_VISITOR_LOGS.filter(v => envVal !== 'live' || !isLocalVisitorHost(v.site_host));
             const todaySessions = new Set();
             const sessions7d = new Set();
@@ -1595,54 +1650,40 @@
                 if (ts < minMs) return false;
                 if (memberVal === 'anon' && v.is_member) return false;
                 if (memberVal === 'member' && !v.is_member) return false;
+                const bl = String(v.browser_lang || '').toLowerCase();
+                if (langVal === 'tr' && !bl.startsWith('tr')) return false;
+                if (langVal === 'en' && !bl.startsWith('en')) return false;
+                if (langVal === 'other' && (!bl || bl.startsWith('tr') || bl.startsWith('en'))) return false;
                 return true;
             });
 
-            // 1. En çok ziyaret edilen sayfalar
+            const bump = (map, key, label, sid) => {
+                if (!map.has(key)) map.set(key, { label, views: 0, sessions: new Set() });
+                const e = map.get(key);
+                e.views++;
+                e.sessions.add(sid);
+            };
+
             const pageMap = new Map();
             const refMap = new Map();
+            const regMap = new Map();
+            const langMap = new Map();
+
             filtered.forEach(v => {
                 const pKey = v.page_path || '/';
-                const pLabel = v.page_label || pKey;
-                if (!pageMap.has(pKey)) pageMap.set(pKey, { label: pLabel, path: pKey, views: 0, sessions: new Set() });
-                const pEntry = pageMap.get(pKey);
-                pEntry.views++;
-                pEntry.sessions.add(v.session_id);
-
-                const rKey = formatVisitorReferrer(v.referrer_host);
-                if (!refMap.has(rKey)) refMap.set(rKey, { label: rKey, views: 0, sessions: new Set() });
-                const rEntry = refMap.get(rKey);
-                rEntry.views++;
-                rEntry.sessions.add(v.session_id);
+                bump(pageMap, pKey, v.page_label || pKey, v.session_id);
+                const rLabel = v.utm_source ? ('UTM: ' + v.utm_source) : formatVisitorReferrer(v.referrer_host);
+                bump(refMap, rLabel, rLabel, v.session_id);
+                const regLabel = v.region_label || 'Kayıt Öncesi';
+                bump(regMap, regLabel, regLabel, v.session_id);
+                const lLabel = v.browser_lang ? formatVisitorLang(v.browser_lang) : 'Kayıt Öncesi';
+                bump(langMap, lLabel, lLabel, v.session_id);
             });
 
-            const topPagesEl = document.getElementById('visitorTopPagesBody');
-            if (topPagesEl) {
-                const sortedPages = Array.from(pageMap.values()).sort((a, b) => b.sessions.size - a.sessions.size || b.views - a.views).slice(0, 8);
-                topPagesEl.innerHTML = sortedPages.length
-                    ? sortedPages.map(p => `
-                        <tr>
-                            <td><strong>${escapeHtml(p.label)}</strong> <span style="font-size:11px; color:#94a3b8;">${escapeHtml(p.path)}</span></td>
-                            <td><strong style="color:#60a5fa;">${p.sessions.size}</strong></td>
-                            <td>${p.views}</td>
-                        </tr>
-                    `).join('')
-                    : '<tr><td colspan="3" style="text-align:center; padding:14px; color:#94a3b8;">Bu aralıkta ziyaret yok.</td></tr>';
-            }
-
-            const topRefsEl = document.getElementById('visitorTopRefsBody');
-            if (topRefsEl) {
-                const sortedRefs = Array.from(refMap.values()).sort((a, b) => b.sessions.size - a.sessions.size || b.views - a.views).slice(0, 8);
-                topRefsEl.innerHTML = sortedRefs.length
-                    ? sortedRefs.map(r => `
-                        <tr>
-                            <td><strong>${escapeHtml(r.label)}</strong></td>
-                            <td><strong style="color:#34d399;">${r.sessions.size}</strong></td>
-                            <td>${r.views}</td>
-                        </tr>
-                    `).join('')
-                    : '<tr><td colspan="3" style="text-align:center; padding:14px; color:#94a3b8;">Bu aralıkta kaynak verisi yok.</td></tr>';
-            }
+            renderVisitorBarList('visitorTopRegionsBody', Array.from(regMap.values()), 'linear-gradient(90deg,#0284c7,#38bdf8)', 'Henüz bölge verisi yok.');
+            renderVisitorBarList('visitorTopLangsBody', Array.from(langMap.values()), 'linear-gradient(90deg,#7c3aed,#a78bfa)', 'Henüz dil verisi yok.');
+            renderVisitorBarList('visitorTopRefsBody', Array.from(refMap.values()), 'linear-gradient(90deg,#059669,#34d399)', 'Henüz kaynak verisi yok.');
+            renderVisitorBarList('visitorTopPagesBody', Array.from(pageMap.values()), 'linear-gradient(90deg,#2563eb,#60a5fa)', 'Bu aralıkta ziyaret yok.');
 
             const tbody = document.getElementById('visitorLogsTableBody');
             if (!tbody) return;
@@ -1652,28 +1693,35 @@
             }
 
             tbody.innerHTML = filtered.slice(0, 100).map(v => {
-                const dateStr = v.created_at ? new Date(v.created_at).toLocaleString('tr-TR') : '-';
+                const dateStr = v.created_at ? new Date(v.created_at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
                 const pageLabel = escapeHtml(v.page_label || v.page_path || '/');
-                const pagePath = escapeHtml(v.page_path || '/');
-                const memberBadge = v.is_member
-                    ? '<span class="badge badge-pro">Kayıtlı Üye</span>'
-                    : '<span class="badge badge-demo">Üye Olmadan</span>';
+                const entryInfo = (v.landing_entry && v.landing_entry !== v.page_path)
+                    ? `<div style="font-size:10.5px; color:#64748b;">Giriş: ${escapeHtml(v.landing_entry)}</div>`
+                    : '';
+                const regStr = escapeHtml(v.region_label || '—');
+                const langStr = v.browser_lang ? escapeHtml(v.browser_lang.toUpperCase().slice(0, 5)) : '—';
                 const refLabel = escapeHtml(formatVisitorReferrer(v.referrer_host));
-                const devText = v.device_type === 'mobile' ? '📱 Mobil' : '🖥️ Masaüstü';
-                const devSize = v.screen_width ? ` (${v.screen_width}px)` : '';
-                const isLoc = isLocalVisitorHost(v.site_host);
-                const envBadge = isLoc
-                    ? '<span class="badge badge-used">Yerel Test</span>'
-                    : '<span class="badge badge-active">Canlı Site</span>';
+                const utmTag = v.utm_source
+                    ? `<div style="font-size:10.5px; color:#34d399;">UTM: ${escapeHtml(v.utm_source)}${v.utm_campaign ? ' / ' + escapeHtml(v.utm_campaign) : ''}</div>`
+                    : '';
+                const devIcon = v.device_type === 'mobile' ? '📱 Mobil' : (v.device_type === 'tablet' ? '📲 Tablet' : '🖥️ Masaüstü');
+                const sysMeta = [v.browser_name, v.os_name].filter(Boolean).join(' · ');
+                const sizeMeta = v.screen_width ? `${v.screen_width}${v.screen_height ? '×' + v.screen_height : 'px'}` : '';
+                const memberBadge = v.is_member
+                    ? '<span class="badge badge-pro">Üye</span>'
+                    : '<span class="badge badge-demo">Ziyaretçi</span>';
+                const envBadge = isLocalVisitorHost(v.site_host)
+                    ? '<span class="badge badge-used" style="margin-left:4px;">Yerel</span>'
+                    : '<span class="badge badge-active" style="margin-left:4px;">Canlı</span>';
 
                 return `
                     <tr>
                         <td style="font-size:12px; color:#94a3b8; white-space:nowrap;">${dateStr}</td>
-                        <td><strong>${pageLabel}</strong> <span style="font-size:11px; color:#94a3b8;">${pagePath}</span></td>
-                        <td>${memberBadge}</td>
-                        <td>${refLabel}</td>
-                        <td style="font-size:12px;">${devText}${devSize}</td>
-                        <td>${envBadge}</td>
+                        <td><strong>${pageLabel}</strong>${entryInfo}</td>
+                        <td style="font-size:12px;"><strong>${regStr}</strong><div style="font-size:10.5px; color:#94a3b8;">Dil: ${langStr}</div></td>
+                        <td style="font-size:12px;">${refLabel}${utmTag}</td>
+                        <td style="font-size:12px;">${devIcon}<div style="font-size:10.5px; color:#94a3b8;">${escapeHtml(sysMeta || sizeMeta)}${sysMeta && sizeMeta ? ' · ' + sizeMeta : ''}</div></td>
+                        <td style="white-space:nowrap;">${memberBadge}${envBadge}</td>
                     </tr>
                 `;
             }).join('');

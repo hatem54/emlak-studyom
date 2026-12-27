@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'emlak-studiom-v572-20261227-i18n-deep-audit-fixes';
+﻿const CACHE_NAME = 'emlak-studiom-v573-20261227-en-seo-and-admin-analytics';
 const CORE_ASSETS = [
   './core/utils.js',
   './modules/app-bus.js',

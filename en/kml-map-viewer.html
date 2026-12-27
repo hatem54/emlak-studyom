@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="../assets/logo/favicon.png?v=2026">
+    <title>Free KML, KMZ &amp; GeoJSON Parcel Map Viewer (3D Satellite) | Emlak Stüdyom</title>
+    <meta name="description" content="Open KML, KMZ, and GeoJSON land parcel files on HD &amp; 3D Google Satellite maps. Includes Global Cadastre links (USA, UK, France, Spain, Germany, Dubai, Turkey) and 1-click OpenStreetMap boundary detection.">
+    <meta name="keywords" content="kml parcel viewer online free, open kmz geojson satellite map, cadastre parcel map usa uk france spain, auto detect building boundary osm, real estate parcel map maker">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://www.emlakstudyom.com/en/kml-map-viewer.html">
+    <link rel="alternate" hreflang="en" href="https://www.emlakstudyom.com/en/kml-map-viewer.html">
+    <link rel="alternate" hreflang="tr" href="https://www.emlakstudyom.com/rehber-kml-parsel.html">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
+    <link rel="stylesheet" href="../css/guides-pages.css?v=20261211-1">
+    <script src="../js/guide-theme.js?v=20261211-1"></script>
+    <script src="../js/visitor-tracker.js?v=20261227-1" defer></script>
+</head>
+<body data-theme="light">
+    <header class="guide-topbar">
+        <div class="guide-topbar-inner">
+            <a href="index.html" class="guide-logo-link">
+                <img src="../assets/logo/logo.png" alt="Emlak Stüdyom">
+            </a>
+            <nav class="guide-nav-actions">
+                <a href="index.html" class="guide-nav-link">Home</a>
+                <a href="parcel-boundary-drawer.html" class="guide-nav-link">Boundary Lines</a>
+                <a href="real-estate-callouts-badges.html" class="guide-nav-link">Drone Callouts</a>
+                <a href="../rehber-kml-parsel.html" class="guide-nav-link" title="Türkçe">TR</a>
+                <button type="button" id="guideThemeBtn" class="guide-theme-btn" title="Toggle Theme"><i class="fas fa-moon"></i></button>
+                <a href="../app.html?lang=en&amp;mode=demo" class="guide-top-cta"><i class="fa-solid fa-earth-americas"></i> Open Studio</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="guide-wrap">
+        <div class="guide-breadcrumb">
+            <a href="index.html">English Home</a>
+            <span>/</span>
+            <span>KML, KMZ &amp; GeoJSON Map Viewer</span>
+        </div>
+
+        <article class="guide-card-main">
+            <span class="guide-kicker"><i class="fa-solid fa-earth-americas"></i> Worldwide GIS &amp; Cadastre Support</span>
+            <h1>Open KML, KMZ &amp; GeoJSON Parcel Files on HD Satellite Maps</h1>
+            <p class="guide-lead">Drag and drop any parcel boundary file from anywhere in the world, measure exact edge lengths, style glowing borders, and export listing-ready aerial maps — or detect building footprints in one click using OpenStreetMap.</p>
+
+            <div class="guide-cta-banner">
+                <div>
+                    <strong>View your parcel file on 2D HD or 3D satellite maps</strong>
+                    <span>Search any address, city, ZIP code, or GPS coordinates worldwide — zero GIS software needed.</span>
+                </div>
+                <div class="guide-cta-buttons">
+                    <a href="../app.html?lang=en&amp;mode=demo" class="guide-btn-primary"><i class="fa-solid fa-earth-americas"></i> Open Satellite Map</a>
+                    <a href="parcel-boundary-drawer.html" class="guide-btn-secondary"><i class="fa-solid fa-draw-polygon"></i> Neon Boundary Guide</a>
+                </div>
+            </div>
+
+            <h2>Supported Official Country Cadastre Portals</h2>
+            <p>Inside the studio's <strong>Global Parcel &amp; Cadastre Hub</strong>, jump straight to your current map coordinates in major public land registries or drop any exported <code>.kml</code>, <code>.kmz</code>, or <code>.geojson</code> file directly onto the canvas:</p>
+            <div class="guide-table-wrap">
+                <table class="guide-table">
+                    <thead>
+                        <tr>
+                            <th>Country / Region</th>
+                            <th>Official Portal</th>
+                            <th>Workflow</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><strong>United States</strong></td><td>Regrid Nationwide Parcel Map</td><td>Jump at map pin &amp; export parcel</td></tr>
+                        <tr><td><strong>United Kingdom</strong></td><td>HM Land Registry</td><td>Verify title plan &amp; lot borders</td></tr>
+                        <tr><td><strong>France</strong></td><td>cadastre.gouv.fr</td><td>Download official parcel plan</td></tr>
+                        <tr><td><strong>Spain</strong></td><td>Sede Electrónica del Catastro</td><td>Check reference &amp; plot geometry</td></tr>
+                        <tr><td><strong>Germany</strong></td><td>Geoportal.de</td><td>Inspect regional ALKIS parcels</td></tr>
+                        <tr><td><strong>UAE / Dubai</strong></td><td>DLD &amp; Makani</td><td>Verify plot number &amp; coordinates</td></tr>
+                        <tr><td><strong>Turkey</strong></td><td>TKGM Parsel Sorgu</td><td>Export .kml / .kmz / .geojson</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h2>No KML File? Use 1-Click Auto-Detect Boundary</h2>
+            <div class="guide-example-box">
+                <h3><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--g-sky);"></i> Free OpenStreetMap Overpass Detection</h3>
+                <p style="margin:0;">Click <strong>Auto-Detect Boundary</strong> inside the Cadastre Hub to query OpenStreetMap's polygon database around your selected map pin — automatically tracing recorded buildings, plots, and land areas onto the satellite map with zero API keys required.</p>
+            </div>
+
+            <div class="guide-cta-banner" style="margin-top:28px; margin-bottom:0;">
+                <div>
+                    <strong>Turn any map parcel into a high-impact listing image</strong>
+                    <span>Search any address worldwide, style your parcel, and export in crisp 4K.</span>
+                </div>
+                <div class="guide-cta-buttons">
+                    <a href="../app.html?lang=en&amp;mode=demo" class="guide-btn-primary"><i class="fa-solid fa-map-location-dot"></i> Launch Map Studio</a>
+                </div>
+            </div>
+        </article>
+
+        <section class="guide-related">
+            <h2>Related Guides</h2>
+            <div class="guide-related-grid">
+                <a href="parcel-boundary-drawer.html" class="guide-related-card">
+                    <strong>Draw Glowing Property Boundary Lines on Drone Photos</strong>
+                    <span>Read guide &rarr;</span>
+                </a>
+                <a href="real-estate-callouts-badges.html" class="guide-related-card">
+                    <strong>Arrow Callouts, Landmark Badges &amp; 3D Icons</strong>
+                    <span>Read guide &rarr;</span>
+                </a>
+                <a href="index.html" class="guide-related-card">
+                    <strong>All-in-One Real Estate Design Studio</strong>
+                    <span>Explore &rarr;</span>
+                </a>
+            </div>
+        </section>
+
+        <footer class="guide-footer">
+            <div>&copy; 2026 Emlak Stüdyom</div>
+            <div style="display:flex; gap:14px; flex-wrap:wrap;">
+                <a href="index.html">English Home</a>
+                <a href="../rehber-kml-parsel.html">Türkçe Rehber</a>
+                <a href="../gizlilik.html?lang=en">Privacy</a>
+            </div>
+        </footer>
+    </main>
+</body>
+</html>

@@ -54,8 +54,10 @@
             'Baki Dertlioğlu (EmlakStüdyom)': 'Baki Dertlioğlu (EmlakStüdyom)',
             'Baki Dertlioğlu — Serdivan / Sakarya': 'Baki Dertlioğlu — Serdivan / Sakarya',
             'Serdivan / Sakarya, Türkiye': 'Serdivan / Sakarya, Turkey',
-            'Bodrum, Yalıkavak': 'Bodrum, Yalıkavak',
-            'Bodrum, Yalıkavak Marina': 'Bodrum, Yalıkavak Marina',
+            'Bodrum, Yalıkavak': 'Miami Beach, FL',
+            'Bodrum, Yalıkavak Marina': 'Miami Beach Marina',
+            '₺18.500.000': '$1,850,000',
+            '₺65.000.000': '$4,850,000',
             'emlakstudyom.com': 'emlakstudyom.com',
             'emlakstudyom.com/studio': 'emlakstudyom.com/studio',
             'https://emlakstudyom.com': 'https://emlakstudyom.com',
@@ -1269,6 +1271,8 @@
             // Landing Page Dynamic Pricing & Step Fallback Labels (index.html)
             [/^Yıllık\s+(₺[\d.,]+)\s+olarak faturalandırılır$/i, 'Billed annually at $1'],
             [/^Adım\s+(\d+)\s+Görseli Yüklenmedi$/i, 'Step $1 Image Not Loaded'],
+            [/^₺18\.500\.000$/i, '$1,850,000'],
+            [/^₺65\.000\.000$/i, '$4,850,000'],
             [/^Bodrum,\s*Yalıkavak\s*Marina$/i, 'Miami Beach Marina'],
             [/^Bodrum,\s*Yalıkavak$/i, 'Miami Beach, FL']
         ]

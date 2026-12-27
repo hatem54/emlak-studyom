@@ -2,6 +2,7 @@
 User-agent: *
 Allow: /
 Allow: /index.html
+Allow: /en/
 Allow: /app.html
 Allow: /yardim.html
 Allow: /hakkimizda.html
@@ -10,6 +11,7 @@ Allow: /sartlar.html
 Allow: /assets/
 Allow: /css/
 Allow: /js/
+Allow: /locales/
 Allow: /modules/
 Allow: /core/
 Allow: /ui/

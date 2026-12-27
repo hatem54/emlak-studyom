@@ -10,6 +10,10 @@
 (function (window) {
     'use strict';
 
+    const tr = function (str) {
+        return (typeof window.t === 'function') ? window.t(str) : str;
+    };
+
     window.onboardingTourState = {
         isOpen: false,
         currentStep: 0,
@@ -167,27 +171,34 @@
                     return;
                 }
 
+                const stepTitle = tr(step.title);
+                const stepText = tr(step.text);
+                const lblBack = tr('Geri');
+                const lblSkip = tr('Atla');
+                const lblNext = tr('İleri');
+                const lblFinish = tr('Bitir');
+
                 let html = `
                     <div class="onboarding-card-header">
-                        <h3 class="onboarding-card-title">${step.title}</h3>
+                        <h3 class="onboarding-card-title">${stepTitle}</h3>
                         <span class="onboarding-card-counter">${state.currentStep + 1} / ${state.steps.length}</span>
                     </div>
                     <div class="onboarding-card-body">
-                        <p>${step.text}</p>
+                        <p>${stepText}</p>
                     </div>
                     <div class="onboarding-card-footer">
                 `;
 
                 if (state.currentStep > 0) {
-                    html += '<button class="onboarding-btn btn-secondary" onclick="OnboardingTour.prevStep()">Geri</button>';
+                    html += `<button class="onboarding-btn btn-secondary" onclick="OnboardingTour.prevStep()">${lblBack}</button>`;
                 } else {
-                    html += '<button class="onboarding-btn btn-text" onclick="OnboardingTour.endTour()">Geç</button>';
+                    html += `<button class="onboarding-btn btn-text" onclick="OnboardingTour.endTour()">${lblSkip}</button>`;
                 }
 
                 if (state.currentStep < state.steps.length - 1) {
-                    html += '<button class="onboarding-btn btn-primary" onclick="OnboardingTour.nextStep()">İleri</button>';
+                    html += `<button class="onboarding-btn btn-primary" onclick="OnboardingTour.nextStep()">${lblNext}</button>`;
                 } else {
-                    html += '<button class="onboarding-btn btn-primary" onclick="OnboardingTour.endTour()">Turu Bitir</button>';
+                    html += `<button class="onboarding-btn btn-primary" onclick="OnboardingTour.endTour()">${lblFinish}</button>`;
                 }
 
                 html += '</div>';
@@ -308,6 +319,16 @@
     };
 
     window.OnboardingTour = OnboardingTour;
+
+    const refreshIfOpen = () => {
+        if (window.onboardingTourState && window.onboardingTourState.isOpen) {
+            OnboardingTour.showStep();
+        }
+    };
+    window.addEventListener('es:langchange', refreshIfOpen);
+    if (window.AppBus && typeof window.AppBus.on === 'function') {
+        window.AppBus.on('lang:changed', refreshIfOpen);
+    }
 
     if (document.readyState === 'loading') {
         window.addEventListener('DOMContentLoaded', () => {

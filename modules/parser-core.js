@@ -35,22 +35,23 @@
             }
         }
         
+        const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
         const reader = new FileReader();
         reader.onerror = () => {
             const btn = document.getElementById('btnSmartParse');
-            if (btn) btn.innerHTML = 'Metni Süz';
-            if (typeof Swal !== 'undefined') Swal.fire('Hata', 'Görsel okunamadı.', 'error');
-            else alert('Görsel okunamadı.');
+            if (btn) btn.innerHTML = isEn ? 'Extract Text' : 'Metni Süz';
+            if (typeof Swal !== 'undefined') Swal.fire(isEn ? 'Error' : 'Hata', isEn ? 'Could not read image.' : 'Görsel okunamadı.', 'error');
+            else alert(isEn ? 'Could not read image.' : 'Görsel okunamadı.');
         };
         reader.onload = async function(e) {
             const btn = document.getElementById('btnSmartParse');
-            const originalBtnHtml = btn ? btn.innerHTML : 'Metni Süz';
-            if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Görsel Okunuyor...';
+            const originalBtnHtml = btn ? btn.innerHTML : (isEn ? 'Extract Text' : 'Metni Süz');
+            if (btn) btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${isEn ? 'Reading Image...' : 'Görsel Okunuyor...'}`;
 
             try {
                 // 1. Tesseract.js kütüphanesini dinamik yükle (Eğer yoksa)
                 if (typeof Tesseract === 'undefined') {
-                    if (btn) btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down fa-spin"></i> Motor Yükleniyor...';
+                    if (btn) btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-down fa-spin"></i> ${isEn ? 'Loading Engine...' : 'Motor Yükleniyor...'}`;
                     await new Promise((resolve, reject) => {
                         const script = document.createElement('script');
                         script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
@@ -60,16 +61,18 @@
                     });
                 }
 
-                if (btn) btn.innerHTML = '<i class="fa-solid fa-brain fa-spin"></i> Metin Çözümleniyor...';
+                if (btn) btn.innerHTML = `<i class="fa-solid fa-brain fa-spin"></i> ${isEn ? 'Analyzing Text...' : 'Metin Çözümleniyor...'}`;
 
                 // 2. Tarayıcıda (Offline/Yerel) OCR İşlemi
                 const result = await Tesseract.recognize(
                     e.target.result,
-                    'tur',
+                    isEn ? 'eng' : 'tur',
                     {
                         logger: m => {
                             if (m.status === 'recognizing text' && btn) {
-                                btn.innerHTML = `<i class="fa-solid fa-cog fa-spin"></i> Okunuyor %${Math.round(m.progress * 100)}`;
+                                btn.innerHTML = isEn
+                                    ? `<i class="fa-solid fa-cog fa-spin"></i> Reading ${Math.round(m.progress * 100)}%`
+                                    : `<i class="fa-solid fa-cog fa-spin"></i> Okunuyor %${Math.round(m.progress * 100)}`;
                             }
                         }
                     }
@@ -120,20 +123,21 @@
                     
                     // Başarılı uyarısını popup yerine butonda göster
                     if (btn) {
-                        btn.innerHTML = '<i class="fa-solid fa-check"></i> Başarılı';
+                        const okLabel = isEn ? 'Success' : 'Başarılı';
+                        btn.innerHTML = `<i class="fa-solid fa-check"></i> ${okLabel}`;
                         setTimeout(() => {
-                            if (btn.innerHTML.includes('Başarılı')) {
+                            if (btn.innerHTML.includes(okLabel)) {
                                 btn.innerHTML = originalBtnHtml;
                             }
                         }, 2500);
                     }
                 } else {
-                    throw new Error("Görselden anlamlı bir emlak verisi çıkarılamadı.");
+                    throw new Error(isEn ? "Could not extract meaningful listing data from the image." : "Görselden anlamlı bir emlak verisi çıkarılamadı.");
                 }
             } catch (err) {
                 console.error("Yerel OCR Hatası:", err);
                 if (typeof Swal !== 'undefined') {
-                    Swal.fire('Hata', 'Görsel okunurken yerel bir hata oluştu: ' + err.message, 'error');
+                    Swal.fire(isEn ? 'Error' : 'Hata', (isEn ? 'Local error reading image: ' : 'Görsel okunurken yerel bir hata oluştu: ') + err.message, 'error');
                 }
                 if (btn) btn.innerHTML = originalBtnHtml;
             }
@@ -165,7 +169,7 @@
         }
     });
 
-    // 1. Türkçe Yazıyla Yazılmış Sayıları Rakamlara Çevirici
+    // 1. Yazıyla Yazılmış Sayıları Rakamlara Çevirici (TR & EN)
     const TURKISH_NUMS = {
         'sıfır': 0, 'bir': 1, 'iki': 2, 'üç': 3, 'dört': 4, 'beş': 5,
         'altı': 6, 'yedi': 7, 'sekiz': 8, 'dokuz': 9, 'on': 10,
@@ -174,8 +178,25 @@
         'milyon': 1000000, 'milyar': 1000000000
     };
 
+    const ENGLISH_NUMS = {
+        'zero': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
+        'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
+        'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15,
+        'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19,
+        'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50, 'sixty': 60,
+        'seventy': 70, 'eighty': 80, 'ninety': 90, 'hundred': 100, 'thousand': 1000,
+        'million': 1000000, 'billion': 1000000000
+    };
+
+    function isEnglishRealEstateText(text) {
+        if (window.ES_I18N && window.ES_I18N.isEn()) return true;
+        return /\b(for\s+sale|for\s+rent|bedrooms?|bathrooms?|sqft|sq\.?\s*ft|zoning|freehold|acres?)\b/i.test(text || '');
+    }
+
     function convertWrittenNumbers(text) {
         if (!text) return '';
+        const useEnDict = isEnglishRealEstateText(text);
+        const dict = useEnDict ? ENGLISH_NUMS : TURKISH_NUMS;
         const lines = text.split(/\r?\n/);
         return lines.map(line => {
             if (!line.trim()) return line;
@@ -185,14 +206,14 @@
 
             while (i < words.length) {
                 let cleanWord = words[i].toLowerCase().replace(/[^a-zçğıöşü]/g, '');
-                if (TURKISH_NUMS[cleanWord] !== undefined) {
+                if (dict[cleanWord] !== undefined) {
                     let currentVal = 0;
                     let totalVal = 0;
                     let isNumSeq = false;
 
                     while (i < words.length) {
                         let w = words[i].toLowerCase().replace(/[^a-zçğıöşü]/g, '');
-                        let num = TURKISH_NUMS[w];
+                        let num = dict[w];
                         if (num === undefined) break;
 
                         isNumSeq = true;
@@ -204,6 +225,10 @@
                             currentVal = 0;
                         } else if (num === 1000000) {
                             currentVal = currentVal === 0 ? 1000000 : currentVal * 1000000;
+                            totalVal += currentVal;
+                            currentVal = 0;
+                        } else if (num === 1000000000) {
+                            currentVal = currentVal === 0 ? 1000000000 : currentVal * 1000000000;
                             totalVal += currentVal;
                             currentVal = 0;
                         } else {
@@ -255,16 +280,16 @@
                     if (cleanKey && cleanKey !== key) {
                         map[cleanKey] = val;
                     }
-                    // Eğer satır "Ada: 120 | Parsel: 4" veya benzeri ise
-                    if (cleanKey === 'ada' && /parsel/i.test(val)) {
+                    // Eğer satır "Ada: 120 | Parsel: 4" veya "Block: 12 | Parcel: 4" ise
+                    if ((cleanKey === 'ada' || cleanKey === 'block') && /parsel|parcel|lot/i.test(val)) {
                         let mAda = val.match(/^(\d+)/);
-                        let mParsel = val.match(/parsel\s*[:=]?\s*(\d+)/i);
+                        let mParsel = val.match(/(?:parsel|parcel|lot)\s*[:=#]?\s*(\d+)/i);
                         if (mAda) map['ada'] = mAda[1];
                         if (mParsel) map['parsel'] = mParsel[1];
                     }
                 }
             } else {
-                // Sahibinden kopyalamalarında yan yana gelebilen etiketler
+                // Sahibinden & Uluslararası MLS kopyalamalarında yan yana gelebilen etiketler
                 const knownLabels = [
                     'ilan no', 'ilan tarihi', 'emlak tipi', 'm² fiyatı', 'm2 fiyatı', 'm² (brüt)', 'm² (net)', 'brüt m²', 'net m²', 'm²', 
                     'oda sayısı', 'bina yaşı', 'bulunduğu kat', 'kat sayısı', 'ısıtma',
@@ -272,7 +297,12 @@
                     'site içerisinde', 'site adı', 'aidat (tl)', 'aidat', 'depozito',
                     'krediye uygunluk', 'tapu durumu', 'kimden', 'takas', 'fiyat',
                     'ada no', 'parsel no', 'pafta no', 'kaks (emsal)', 'kaks', 'emsal', 
-                    'gabari', 'imar durumu', 'imar', 'il / ilçe / mahalle', 'konum'
+                    'gabari', 'imar durumu', 'imar', 'il / ilçe / mahalle', 'konum',
+                    'property type', 'listing type', 'asking price', 'price', 'rent',
+                    'square feet', 'sq ft', 'sqft', 'lot size', 'land area', 'gross area', 'net area', 'area',
+                    'bedrooms', 'beds', 'bathrooms', 'baths', 'floor', 'stories', 'year built', 'building age',
+                    'heating', 'parking', 'hoa', 'deposit', 'zoning', 'parcel id', 'parcel', 'apn', 'lot', 'block',
+                    'title deed', 'tenure', 'location', 'address'
                 ];
                 knownLabels.sort((a, b) => b.length - a.length);
 
@@ -293,48 +323,93 @@
         return map;
     }
 
-    // 3. Akıllı Fiyat Ayrıştırıcı
+    // 3. Akıllı Fiyat Ayrıştırıcı (TR & Uluslararası $/€/£)
     function parsePrice(text, tableMap) {
-        let tablePrice = tableMap['fiyat'] || tableMap['fiyatı'] || tableMap['kira'] || tableMap['kira bedeli'] || tableMap['başlangıç fiyatı'];
+        const isEn = isEnglishRealEstateText(text);
+        let tablePrice = tableMap['fiyat'] || tableMap['fiyatı'] || tableMap['kira'] || tableMap['kira bedeli'] || tableMap['başlangıç fiyatı'] ||
+                         tableMap['price'] || tableMap['asking price'] || tableMap['rent'];
         
-        // m² birim fiyatını (örn: "m2 fiyatı: 21.667 TL/m2" veya "21.667 TL/m2") ve aidatı temizle
+        // m² / sq ft birim fiyatını ve aidat / HOA satırlarını temizle
         let cleanText = text.replace(/m[2²]\s*fiyat[ıi]?[^:\n\r]*[:=]?\s*[\d\.,]+\s*(?:tl|lira|₺)?(?:\/m[2²])?/gi, '')
-                            .replace(/[\d\.,]+\s*(?:tl|lira|₺)?\/m[2²]/gi, '')
+                            .replace(/[\d\.,]+\s*(?:tl|lira|₺|usd|eur|gbp|\$|€|£)?\s*\/\s*(?:m[2²]|sq\.?\s*ft|sqft|acre)/gi, '')
+                            .replace(/(?:\$|€|£)\s*[\d\.,]+\s*\/\s*(?:sq\.?\s*ft|sqft|m[2²]|acre)/gi, '')
                             .replace(/aidat\s*\(tl\)[^\n\r]*/gi, '')
-                            .replace(/aidat\s*[:=]?[^\n\r]*/gi, '');
+                            .replace(/(?:aidat|hoa(?:\s*fee)?)\s*[:=][^\n\r]*/gi, '');
 
         let src = tablePrice || cleanText;
 
-        // 1. Önce Açık ve Kesin Fiyatları Ara: "10.950.000 TL", "6.500.000 TL", "40.000 TL", "Fiyat: 25.500.000"
-        let mExplicit = src.match(/(?:fiyat[ıi]?|bedel[i]?|kira(?:lık|sı|sı\s*bedeli)?|ücret[i]?)\s*[:=]?\s*((?:\d{1,3}(?:[\.\,]\d{3})+|\d{4,}))\s*(tl|lira|euro|dolar|€|\$|₺)?/i) ||
-                        src.match(/((?:\d{1,3}(?:[\.\,]\d{3})+|\d{4,}))\s*(tl|lira|euro|dolar|€|\$|₺)/i);
+        // 0. Önekli Döviz Sembolleri: "$1,250,000", "€ 850,000", "£650,000", "$1.5M", "£850K", "USD 1,200,000"
+        let mPrefixSym = src.match(/(?:\b(?:price|asking\s*price|rent)\s*[:=]?\s*)?(\$|€|£|\bUSD\b|\bEUR\b|\bGBP\b|\bAED\b)\s*(\d+(?:[\.,]\d+)?)\s*(million|billion|m|k)\b/i);
+        if (mPrefixSym) {
+            let sym = mPrefixSym[1].toUpperCase();
+            let base = parseFloat(mPrefixSym[2].replace(',', '.'));
+            let unit = mPrefixSym[3].toLowerCase();
+            let mult = (unit === 'billion') ? 1000000000 : ((unit === 'million' || unit === 'm') ? 1000000 : 1000);
+            let val = Math.round(base * mult);
+            if (!isNaN(val) && val > 100) {
+                if (sym === '$' || sym === 'USD') return '$' + val.toLocaleString('en-US');
+                if (sym === '€' || sym === 'EUR') return '€' + val.toLocaleString('en-US');
+                if (sym === '£' || sym === 'GBP') return '£' + val.toLocaleString('en-US');
+                return val.toLocaleString('en-US') + ' ' + sym;
+            }
+        }
+
+        let mPrefixExact = src.match(/(?:\b(?:price|asking\s*price|rent)\s*[:=]?\s*)?(\$|€|£|\bUSD\b|\bEUR\b|\bGBP\b|\bAED\b)\s*((?:\d{1,3}(?:[\.,]\d{3})+|\d{4,}))\b/i);
+        if (mPrefixExact) {
+            let sym = mPrefixExact[1].toUpperCase();
+            let num = parseInt(mPrefixExact[2].replace(/[\.,]/g, ''), 10);
+            if (!isNaN(num) && num > 100) {
+                if (sym === '$' || sym === 'USD') return '$' + num.toLocaleString('en-US');
+                if (sym === '€' || sym === 'EUR') return '€' + num.toLocaleString('en-US');
+                if (sym === '£' || sym === 'GBP') return '£' + num.toLocaleString('en-US');
+                return num.toLocaleString('en-US') + ' ' + sym;
+            }
+        }
+
+        // 1. Açık ve Kesin Fiyatlar: "10.950.000 TL", "Price: 450,000", "850,000 EUR", "1,250,000 USD"
+        let mExplicit = src.match(/(?:fiyat[ıi]?|bedel[i]?|kira(?:lık|sı|sı\s*bedeli)?|ücret[i]?|asking\s*price|price|rent)\s*[:=]?\s*((?:\d{1,3}(?:[\.\,]\d{3})+|\d{4,}))\s*(tl|lira|euro|eur|dolar|usd|gbp|aed|pounds?|€|\$|£|₺)?/i) ||
+                        src.match(/((?:\d{1,3}(?:[\.\,]\d{3})+|\d{4,}))\s*(tl|lira|euro|eur|dolar|usd|gbp|aed|€|\$|£|₺)/i);
         if (mExplicit) {
             let cleanNumStr = mExplicit[1].replace(/[\.\,]/g, '');
             let num = parseInt(cleanNumStr, 10);
             if (!isNaN(num) && num > 100) {
-                let curr = 'TL';
                 let rawCurr = mExplicit[2];
+                if (isEn) {
+                    if (!rawCurr || /^\$|usd|dolar$/i.test(rawCurr)) return '$' + num.toLocaleString('en-US');
+                    if (/^€|eur|euro$/i.test(rawCurr)) return '€' + num.toLocaleString('en-US');
+                    if (/^£|gbp|pound/i.test(rawCurr)) return '£' + num.toLocaleString('en-US');
+                    if (/^tl|lira|₺$/i.test(rawCurr)) return num.toLocaleString('en-US') + ' TL';
+                    return num.toLocaleString('en-US') + ' ' + rawCurr.toUpperCase();
+                }
+                let curr = 'TL';
                 if (rawCurr) {
                     let c = rawCurr.toUpperCase();
                     if (c === 'LİRA' || c === '₺') curr = 'TL';
-                    else if (c === '€') curr = 'EURO';
-                    else if (c === '$') curr = 'DOLAR';
+                    else if (c === '€' || c === 'EUR') curr = 'EURO';
+                    else if (c === '$' || c === 'USD') curr = 'DOLAR';
+                    else if (c === '£' || c === 'GBP') curr = 'GBP';
                     else curr = c;
                 }
                 return num.toLocaleString('tr-TR') + ' ' + curr;
             }
         }
 
-        // 2. Yazılı Rakamlar: "8.5 Milyon" veya "8,5 Milyon TL" veya "750 Bin TL" (Bina, Binek gibi kelimeleri kesinlikle engellemek için tek satır ve \b sınırları)
-        let mMilyon = src.match(/(\d+(?:[\.\,]\d+)?)[^\S\r\n]*(buçuk|yarım)?[^\S\r\n]*\b(milyon|milyar|bin)\b[^\S\r\n]*(?:tl|lira|euro|dolar|€|\$|₺)?/i);
+        // 2. Yazılı Rakamlar: "8.5 Milyon", "750 Bin TL", "1.5 Million USD"
+        let mMilyon = src.match(/(\d+(?:[\.\,]\d+)?)[^\S\r\n]*(buçuk|yarım)?[^\S\r\n]*\b(milyon|milyar|bin|million|billion|thousand)\b[^\S\r\n]*(?:tl|lira|euro|eur|dolar|usd|gbp|aed|dollars?|euros?|pounds?|€|\$|£|₺)?/i);
         if (mMilyon) {
             let baseNum = parseFloat(mMilyon[1].replace(',', '.'));
             if (mMilyon[2] && /buçuk|yarım/i.test(mMilyon[2])) baseNum += 0.5;
             let unit = mMilyon[3].toLowerCase();
-            let multiplier = unit === 'milyon' ? 1000000 : (unit === 'milyar' ? 1000000000 : 1000);
+            let multiplier = (unit === 'milyon' || unit === 'million') ? 1000000 : ((unit === 'milyar' || unit === 'billion') ? 1000000000 : 1000);
             let finalVal = Math.round(baseNum * multiplier);
+            let rawCurr = (mMilyon[0].match(/(tl|lira|euro|eur|dolar|usd|gbp|aed|dollars?|euros?|pounds?|€|\$|£|₺)/i) || [])[1];
+            if (isEn || /^(million|billion|thousand)$/i.test(unit)) {
+                if (!rawCurr || /^\$|usd|dollar/i.test(rawCurr)) return '$' + finalVal.toLocaleString('en-US');
+                if (/^€|eur|euro/i.test(rawCurr)) return '€' + finalVal.toLocaleString('en-US');
+                if (/^£|gbp|pound/i.test(rawCurr)) return '£' + finalVal.toLocaleString('en-US');
+                return finalVal.toLocaleString('en-US') + ' ' + rawCurr.toUpperCase();
+            }
             let curr = 'TL';
-            let rawCurr = (mMilyon[0].match(/(tl|lira|euro|dolar|€|\$|₺)/i) || [])[1];
             if (rawCurr) {
                 let c = rawCurr.toUpperCase();
                 if (c === 'LİRA' || c === '₺') curr = 'TL';
@@ -348,33 +423,34 @@
         return '';
     }
 
-    // 4. Emlak Tipi & Kategori Tespiti (Weighted Context Scoring & Özne Analizi)
+    // 4. Emlak Tipi & Kategori Tespiti (Weighted Context Scoring & Özne Analizi - TR & EN)
     function detectPropertyType(text, tableMap) {
         const rawLower = toTrLower(text);
-        const emlakTipi = toTrLower(tableMap['emlak tipi'] || '');
-        const isKiralik = /kiralık|kira\b|kiralama|aylık kira/i.test(emlakTipi + ' ' + rawLower);
+        const emlakTipi = toTrLower(tableMap['emlak tipi'] || tableMap['property type'] || tableMap['listing type'] || '');
+        const isKiralik = /kiralık|kira\b|kiralama|aylık kira|\bfor\s+rent\b|\bto\s+let\b|\bfor\s+lease\b|\bper\s+month\b|\/mo\b/i.test(emlakTipi + ' ' + rawLower);
 
-        // 1. Eğer tabloda açıkça "Emlak Tipi" belirtilmişse doğrudan oraya bak
+        // 1. Eğer tabloda açıkça "Emlak Tipi / Property Type" belirtilmişse doğrudan oraya bak
         if (emlakTipi) {
-            if (/tarla/i.test(emlakTipi)) return 'satilik_tarla';
-            if (/bağ|bahçe/i.test(emlakTipi)) return 'satilik_bag_bahce';
-            if (/sanayi arsası/i.test(emlakTipi)) return 'satilik_sanayi_arsasi';
-            if (/ticari arsa/i.test(emlakTipi)) return 'satilik_ticari_arsa';
-            if (/arsa/i.test(emlakTipi)) return 'satilik_arsa';
-            if (/villa/i.test(emlakTipi)) return isKiralik ? 'kiralik_villa' : 'satilik_villa';
-            if (/bungalov/i.test(emlakTipi)) return 'satilik_bungalov';
-            if (/rezidans|residence/i.test(emlakTipi)) return 'satilik_residence';
-            if (/müstakil/i.test(emlakTipi)) return 'satilik_mustakil_ev';
-            if (/köy evi/i.test(emlakTipi)) return 'satilik_koy_evi';
-            if (/yazlık/i.test(emlakTipi)) return 'satilik_yazlik';
-            if (/dükkan|mağaza/i.test(emlakTipi)) return isKiralik ? 'kiralik_dukkan' : 'satilik_dukkan';
-            if (/ofis|büro/i.test(emlakTipi)) return isKiralik ? 'kiralik_ofis' : 'satilik_ofis';
-            if (/daire/i.test(emlakTipi)) return isKiralik ? 'kiralik_daire' : 'satilik_daire';
+            if (/tarla|farmland|agricultural|ranch|farm\b/i.test(emlakTipi)) return 'satilik_tarla';
+            if (/bağ|bahçe|orchard|vineyard|grove/i.test(emlakTipi)) return 'satilik_bag_bahce';
+            if (/sanayi arsası|industrial\s+(?:land|lot|plot)/i.test(emlakTipi)) return 'satilik_sanayi_arsasi';
+            if (/ticari arsa|commercial\s+(?:land|lot|plot)/i.test(emlakTipi)) return 'satilik_ticari_arsa';
+            if (/arsa|\bland\b|\blot\b|\bplot\b|\bparcel\b/i.test(emlakTipi)) return 'satilik_arsa';
+            if (/villa|mansion|estate/i.test(emlakTipi)) return isKiralik ? 'kiralik_villa' : 'satilik_villa';
+            if (/bungalov|bungalow|cabin|chalet|a-frame|tiny\s*house/i.test(emlakTipi)) return 'satilik_bungalov';
+            if (/rezidans|residence|penthouse|high-rise/i.test(emlakTipi)) return 'satilik_residence';
+            if (/müstakil|detached|single[\s\-]family|townhouse/i.test(emlakTipi)) return 'satilik_mustakil_ev';
+            if (/köy evi|cottage|country\s+house|farmhouse/i.test(emlakTipi)) return 'satilik_koy_evi';
+            if (/yazlık|vacation\s+home|beach\s+house|holiday\s+home/i.test(emlakTipi)) return 'satilik_yazlik';
+            if (/dükkan|mağaza|retail|shop|storefront/i.test(emlakTipi)) return isKiralik ? 'kiralik_dukkan' : 'satilik_dukkan';
+            if (/ofis|büro|office|workspace/i.test(emlakTipi)) return isKiralik ? 'kiralik_ofis' : 'satilik_ofis';
+            if (/daire|apartment|condo|flat|studio/i.test(emlakTipi)) return isKiralik ? 'kiralik_daire' : 'satilik_daire';
         }
 
         // 2. Metin İçinde "Uygunluk / Öneri / Potansiyel" İfadelerini Ayıkla
-        // Örn: "bungalov ve hobi bahçesine uygundur", "villa yapımına müsait", "tiny house yapılabilir"
-        let sanitizedText = rawLower.replace(/(?:bungalov|tiny\s*house|hobi\s*bahçesi|villa|prefabrik|otel|turizm|tesis)\s*(?:ve\s*[^\n\r,\.]+)?\s*(?:yapımına|için|olarak)?\s*(?:uygundur|müsaittir|yapılabilir|elverişlidir|düşünülebilir|konseptli|uygun)/gi, ' [POTANSIYEL_KULLANIM] ');
+        let sanitizedText = rawLower
+            .replace(/(?:bungalov|tiny\s*house|hobi\s*bahçesi|villa|prefabrik|otel|turizm|tesis)\s*(?:ve\s*[^\n\r,\.]+)?\s*(?:yapımına|için|olarak)?\s*(?:uygundur|müsaittir|yapılabilir|elverişlidir|düşünülebilir|konseptli|uygun)/gi, ' [POTANSIYEL_KULLANIM] ')
+            .replace(/(?:ideal|suitable|ready|zoned)\s+for\s+(?:a\s+)?(?:villa|bungalow|cabin|tiny\s*house|hotel|development)/gi, ' [POTANSIYEL_KULLANIM] ');
 
         const scores = {
             tarla: 0,
@@ -396,47 +472,49 @@
 
         // A. Özne ve Başlık Kelimeleri (Metnin ilk 150 karakteri veya ilk cümlesi)
         const firstPart = sanitizedText.substring(0, 150);
-        if (/tarlamız|satılık tarla|tarladır|tarlanın/i.test(firstPart)) scores.tarla += 40;
-        if (/arsamız|satılık arsa|arsadır|arsanın/i.test(firstPart)) scores.arsa += 40;
-        if (/dairemiz|satılık daire|kiralık daire|dairedir/i.test(firstPart)) scores.daire += 40;
-        if (/villamız|satılık villa|kiralık villa|villadır/i.test(firstPart)) scores.villa += 40;
-        if (/dükkanımız|satılık dükkan|kiralık dükkan|mağazamız/i.test(firstPart)) scores.dukkan += 40;
-        if (/ofisimiz|satılık ofis|kiralık ofis|büromuz/i.test(firstPart)) scores.ofis += 40;
-        if (/bungalovumuz|satılık bungalov|bungalov ev/i.test(firstPart)) scores.bungalov += 40;
-        if (/müstakil evimiz|satılık müstakil/i.test(firstPart)) scores.mustakil += 40;
-        if (/köy evimiz|satılık köy evi/i.test(firstPart)) scores.koy_evi += 40;
-        if (/yazlığımız|satılık yazlık/i.test(firstPart)) scores.yazlik += 40;
-        if (/rezidansımız|satılık rezidans/i.test(firstPart)) scores.residence += 40;
+        if (/tarlamız|satılık tarla|tarladır|tarlanın|\bfarmland\b|\bagricultural\s+land\b|\branch\s+for\s+sale/i.test(firstPart)) scores.tarla += 40;
+        if (/arsamız|satılık arsa|arsadır|arsanın|\bland\s+for\s+sale\b|\bvacant\s+(?:land|lot)\b|\bbuilding\s+(?:plot|lot)\b|\bdevelopment\s+parcel\b/i.test(firstPart)) scores.arsa += 40;
+        if (/dairemiz|satılık daire|kiralık daire|dairedir|\b(?:apartment|condo|flat)\s+for\s+(?:sale|rent)\b/i.test(firstPart)) scores.daire += 40;
+        if (/villamız|satılık villa|kiralık villa|villadır|\b(?:villa|mansion|estate)\s+for\s+(?:sale|rent)\b/i.test(firstPart)) scores.villa += 40;
+        if (/dükkanımız|satılık dükkan|kiralık dükkan|mağazamız|\b(?:retail|storefront|shop)\s+for\s+(?:sale|rent|lease)\b/i.test(firstPart)) scores.dukkan += 40;
+        if (/ofisimiz|satılık ofis|kiralık ofis|büromuz|\boffice\s+(?:space\s+)?for\s+(?:sale|rent|lease)\b/i.test(firstPart)) scores.ofis += 40;
+        if (/bungalovumuz|satılık bungalov|bungalov ev|\b(?:bungalow|a-frame|cabin)\s+for\s+sale\b/i.test(firstPart)) scores.bungalov += 40;
+        if (/müstakil evimiz|satılık müstakil|\b(?:single[\s\-]family|detached\s+home|townhouse)\b/i.test(firstPart)) scores.mustakil += 40;
+        if (/köy evimiz|satılık köy evi|\b(?:farmhouse|country\s+cottage)\b/i.test(firstPart)) scores.koy_evi += 40;
+        if (/yazlığımız|satılık yazlık|\b(?:beach\s+house|vacation\s+home)\b/i.test(firstPart)) scores.yazlik += 40;
+        if (/rezidansımız|satılık rezidans|\b(?:penthouse|luxury\s+residence)\b/i.test(firstPart)) scores.residence += 40;
 
         // B. Metin Geneli İpuçları
-        if (/\btarla\b|tarlanın|tarlaya|tarlamız/i.test(sanitizedText)) scores.tarla += 20;
-        if (/ekili|dikili|sulu tarla|kuru tarla|tarımsal|köy yolu|kadastro yolu/i.test(sanitizedText)) scores.tarla += 15;
-        if (/cevizlik|fındıklık|fındık bahçesi|zeytinlik/i.test(sanitizedText)) scores.bag_bahce += 25;
+        if (/\btarla\b|tarlanın|tarlaya|tarlamız|\bfarmland\b|\bagricultural\b|\bacreage\b/i.test(sanitizedText)) scores.tarla += 20;
+        if (/ekili|dikili|sulu tarla|kuru tarla|tarımsal|köy yolu|kadastro yolu|irrigated|pasture/i.test(sanitizedText)) scores.tarla += 15;
+        if (/cevizlik|fındıklık|fındık bahçesi|zeytinlik|orchard|vineyard|olive\s+grove/i.test(sanitizedText)) scores.bag_bahce += 25;
 
-        if (/\barsa\b|arsanın|arsaya|arsamız/i.test(sanitizedText)) scores.arsa += 20;
-        if (/imar|imarlı|kaks|emsal|gabari|taks|parselasyon|ifraz/i.test(sanitizedText)) scores.arsa += 20;
-        if (/ticari imar|ticari arsa/i.test(sanitizedText)) scores.ticari_arsa += 35;
-        if (/sanayi imar|sanayi arsası|fabrika alanı|osb/i.test(sanitizedText)) scores.sanayi_arsasi += 30;
+        if (/\barsa\b|arsanın|arsaya|arsamız|\bvacant\s+lot\b|\bbuilding\s+plot\b|\bland\s+parcel\b/i.test(sanitizedText)) scores.arsa += 20;
+        if (/imar|imarlı|kaks|emsal|gabari|taks|parselasyon|ifraz|\bzoning\b|\bzoned\b|\bparcel\s*#/i.test(sanitizedText)) scores.arsa += 20;
+        if (/ticari imar|ticari arsa|commercial\s+zoned|commercial\s+lot/i.test(sanitizedText)) scores.ticari_arsa += 35;
+        if (/sanayi imar|sanayi arsası|fabrika alanı|osb|industrial\s+zoned|industrial\s+lot/i.test(sanitizedText)) scores.sanayi_arsasi += 30;
 
-        if (/ada\s*[:=]?\s*\d+[\s,\/]+parsel\s*[:=]?\s*\d+|\d+\s*ada\s*\d+\s*parsel/i.test(sanitizedText)) {
-            if (!/katta|bina yaşı|kat sayısı|oda sayısı|3\+1|2\+1|1\+1/i.test(sanitizedText)) {
+        if (/ada\s*[:=]?\s*\d+[\s,\/]+parsel\s*[:=]?\s*\d+|\d+\s*ada\s*\d+\s*parsel|block\s*[:=#]?\s*\d+[\s,\/]+(?:parcel|lot)\s*[:=#]?\s*\d+/i.test(sanitizedText)) {
+            if (!/katta|bina yaşı|kat sayısı|oda sayısı|3\+1|2\+1|1\+1|bedrooms?|\bbeds?\b/i.test(sanitizedText)) {
                 scores.tarla += 15;
                 scores.arsa += 15;
             }
         }
 
-        if (/\bdaire\b|dairemiz|apartman/i.test(sanitizedText)) scores.daire += 20;
-        if (/\d\s*[\+]\s*\d/i.test(sanitizedText)) scores.daire += 20;
-        if (/bulunduğu kat|ara kat|yüksek giriş|çatı dubleks|bahçe kat/i.test(sanitizedText)) scores.daire += 15;
-        if (/kombi|doğalgaz|yerden ısıtma|aidat|bina yaşı|asansör/i.test(sanitizedText)) scores.daire += 10;
+        if (/\bdaire\b|dairemiz|apartman|\bapartment\b|\bcondo\b|\bcondominium\b|\bflat\b/i.test(sanitizedText)) scores.daire += 20;
+        if (/\d\s*[\+]\s*\d|\b\d+\s*(?:bedrooms?|beds?|br)\b/i.test(sanitizedText)) scores.daire += 20;
+        if (/bulunduğu kat|ara kat|yüksek giriş|çatı dubleks|bahçe kat|\bfloor\b|\bduplex\b/i.test(sanitizedText)) scores.daire += 15;
+        if (/kombi|doğalgaz|yerden ısıtma|aidat|bina yaşı|asansör|\bhoa\b|\belevator\b|\bhvac\b/i.test(sanitizedText)) scores.daire += 10;
 
-        if (/\bvilla\b|villamız|müstakil villa/i.test(sanitizedText)) scores.villa += 25;
-        if (/özel havuz|sonsuzluk havuzu|müştemilat|özel bahçeli villa|tripleks/i.test(sanitizedText)) scores.villa += 20;
+        if (/\bvilla\b|villamız|müstakil villa|\bmansion\b|\bgated\s+estate\b/i.test(sanitizedText)) scores.villa += 25;
+        if (/özel havuz|sonsuzluk havuzu|müştemilat|özel bahçeli villa|tripleks|infinity\s+pool|private\s+pool/i.test(sanitizedText)) scores.villa += 20;
+        if (/\bsingle[\s\-]family\b|\bdetached\s+house\b|\btownhouse\b/i.test(sanitizedText)) scores.mustakil += 25;
+        if (/\bpenthouse\b/i.test(sanitizedText)) scores.residence += 30;
 
-        if (/\bbungalov\b|ahşap ev|kütük ev|dağ evi/i.test(sanitizedText)) scores.bungalov += 25;
-        if (/\bdükkan\b|mağaza|işyeri|tabela değeri|vitrin cephe/i.test(sanitizedText)) scores.dukkan += 30;
-        if (/\bofis\b|büro|plaza ofis|plaza katı/i.test(sanitizedText)) scores.ofis += 30;
-        if (/lansman|teslim tarihi|projemiz|taksitli|peşinatla/i.test(sanitizedText)) scores.proje += 25;
+        if (/\bbungalov\b|ahşap ev|kütük ev|dağ evi|\bbungalow\b|\blog\s+cabin\b|\ba-frame\b/i.test(sanitizedText)) scores.bungalov += 25;
+        if (/\bdükkan\b|mağaza|işyeri|tabela değeri|vitrin cephe|\bretail\b|\bstorefront\b|\bcommercial\s+unit\b/i.test(sanitizedText)) scores.dukkan += 30;
+        if (/\bofis\b|büro|plaza ofis|plaza katı|\boffice\s+suite\b|\bcorporate\s+office\b/i.test(sanitizedText)) scores.ofis += 30;
+        if (/lansman|teslim tarihi|projemiz|taksitli|peşinatla|\boff-plan\b|\bpre-construction\b/i.test(sanitizedText)) scores.proje += 25;
 
         let bestKey = 'daire';
         let maxScore = -1;
@@ -466,73 +544,98 @@
         }
     }
 
-    // 5. Oda Sayısı Ayrıştırıcı
+    // 5. Oda Sayısı Ayrıştırıcı (TR & EN)
     function parseRooms(text, tableMap) {
-        let tVal = tableMap['oda sayısı'] || tableMap['oda'] || tableMap['oda + salon sayısı'];
+        const isEn = isEnglishRealEstateText(text);
+        let tVal = tableMap['oda sayısı'] || tableMap['oda'] || tableMap['oda + salon sayısı'] ||
+                   tableMap['bedrooms'] || tableMap['beds'] || tableMap['rooms'];
         if (tVal) {
             let m = tVal.match(/\b(\d{1,2})\s*[\+\,]\s*(\d)\b/);
             if (m) return `${m[1]}+${m[2]}`;
-            if (/stüdyo|1\+0/i.test(tVal)) return '1+0';
+            let mEn = tVal.match(/\b(\d{1,2})\b/);
+            if (mEn && (isEn || tableMap['bedrooms'] || tableMap['beds'])) return `${mEn[1]} Bed`;
+            if (/stüdyo|studio|1\+0/i.test(tVal)) return isEn ? 'Studio' : '1+0';
             return tVal.trim();
         }
 
-        // Serbest metinde ondalık virgülü (örn: "2,5 milyon") yanlışlıkla oda sanma; yalnızca '+' biçimini yakala
+        // Serbest metinde '+' biçimi (3+1) veya İngilizce "4 Bedrooms / 3 Bed / 3 BR"
         let mText = text.match(/\b(\d{1,2})\s*\+\s*(\d)\b/);
         if (mText) return `${mText[1]}+${mText[2]}`;
-        if (/stüdyo|1\+0/i.test(text)) return '1+0';
+        let mBed = text.match(/\b(\d{1,2})\s*[-]?\s*(?:bedrooms?|beds?|br|bd)\b/i);
+        if (mBed) return `${mBed[1]} Bed`;
+        if (/stüdyo|\bstudio\b|1\+0/i.test(text)) return isEn ? 'Studio' : '1+0';
         return '';
     }
 
-    // 6. Alan (m² Brüt, Net, Arsa) Ayrıştırıcı
+    // 6. Alan (m² / sq ft / Acres Brüt, Net, Arsa) Ayrıştırıcı
     function parseSizes(text, tableMap) {
-        let brut = tableMap['m² (brüt)'] || tableMap['brüt m²'] || tableMap['brüt alan'] || tableMap['m²'];
-        let net = tableMap['m² (net)'] || tableMap['net m²'] || tableMap['net alan'];
-        let arsa = tableMap['arsa alanı'] || tableMap['arsa m²'] || tableMap['toplam alan'] || tableMap['alan'] || tableMap['yüzölçümü'] || tableMap['yuzolcumu'] || tableMap['tapu alanı'];
+        const isEn = isEnglishRealEstateText(text);
+        let brut = tableMap['m² (brüt)'] || tableMap['brüt m²'] || tableMap['brüt alan'] || tableMap['m²'] ||
+                   tableMap['sqft'] || tableMap['sq ft'] || tableMap['square feet'] || tableMap['gross area'] || tableMap['area'];
+        let net = tableMap['m² (net)'] || tableMap['net m²'] || tableMap['net alan'] || tableMap['net area'];
+        let arsa = tableMap['arsa alanı'] || tableMap['arsa m²'] || tableMap['toplam alan'] || tableMap['alan'] || tableMap['yüzölçümü'] || tableMap['yuzolcumu'] || tableMap['tapu alanı'] ||
+                   tableMap['lot size'] || tableMap['land area'];
 
-        let brutVal = '', netVal = '', arsaVal = '';
+        const formatAreaUnit = (rawVal, defaultUnit) => {
+            if (!rawVal) return '';
+            let m = rawVal.match(/(\d[\d\.\,]*)\s*(sq\.?\s*ft|sqft|square\s*feet|acres?|hectares?|ha\b|sqm|sq\s*m|m2|m²|dönüm)?/i);
+            if (!m) return '';
+            let u = (m[2] || '').toLowerCase();
+            if (/sq\.?\s*ft|sqft|square\s*feet/.test(u) || (!u && (tableMap['sqft'] || tableMap['sq ft'] || tableMap['square feet']))) {
+                return m[1] + ' sq ft';
+            }
+            if (/acre/.test(u)) return m[1] + ' Acres';
+            if (/hectare|^ha$/.test(u)) return m[1] + ' ha';
+            if (/dönüm/.test(u)) return m[1].replace(',', '.') + ' Dönüm';
+            return (isEn ? m[1] : m[1].replace(',', '.')) + ' ' + (defaultUnit || 'm²');
+        };
 
-        if (brut) {
-            let m = brut.match(/(\d[\d\.\,]*)/);
-            if (m) brutVal = m[1].replace(',', '.') + ' m²';
-        }
-        if (net) {
-            let m = net.match(/(\d[\d\.\,]*)/);
-            if (m) netVal = m[1].replace(',', '.') + ' m²';
-        }
-        if (arsa) {
-            let m = arsa.match(/(\d[\d\.\,]*)/);
-            if (m) arsaVal = m[1].replace(',', '.') + ' m²';
-        }
+        let brutVal = formatAreaUnit(brut, 'm²');
+        let netVal = formatAreaUnit(net, 'm²');
+        let arsaVal = formatAreaUnit(arsa, 'm²');
 
         if (!brutVal) {
-            let mBrut = text.match(/(\d[\d\.\,]*)\s*(?:m2|m²)?\s*(?:brüt)/i) || text.match(/(?:brüt)\s*[:=]?\s*(\d[\d\.\,]*)\s*(?:m2|m²)?/i);
-            if (mBrut) brutVal = mBrut[1].replace(',', '.') + ' m²';
+            let mSqft = text.match(/(\d[\d\.\,]*)\s*(?:sq\.?\s*ft\.?|sqft|square\s*feet)\b/i);
+            if (mSqft) brutVal = mSqft[1] + ' sq ft';
+        }
+        if (!arsaVal) {
+            let mAcres = text.match(/(\d[\d\.\,]*)\s*(?:acres?)\b/i);
+            if (mAcres) arsaVal = mAcres[1] + ' Acres';
+        }
+        if (!brutVal) {
+            let mBrut = text.match(/(\d[\d\.\,]*)\s*(?:m2|m²|sqm)?\s*(?:brüt|gross)/i) || text.match(/(?:brüt|gross)\s*[:=]?\s*(\d[\d\.\,]*)\s*(?:m2|m²|sqm)?/i);
+            if (mBrut) brutVal = (isEn ? mBrut[1] : mBrut[1].replace(',', '.')) + ' m²';
         }
         if (!netVal) {
-            let mNet = text.match(/(\d[\d\.\,]*)\s*(?:m2|m²)?\s*(?:net)/i) || text.match(/(?:net)\s*[:=]?\s*(\d[\d\.\,]*)\s*(?:m2|m²)?/i);
-            if (mNet) netVal = mNet[1].replace(',', '.') + ' m²';
+            let mNet = text.match(/(\d[\d\.\,]*)\s*(?:m2|m²|sqm)?\s*(?:net)/i) || text.match(/(?:net)\s*[:=]?\s*(\d[\d\.\,]*)\s*(?:m2|m²|sqm)?/i);
+            if (mNet) netVal = (isEn ? mNet[1] : mNet[1].replace(',', '.')) + ' m²';
         }
         if (!brutVal && !netVal && !arsaVal) {
-            let mGeneric = text.match(/(?:toplam\s*alan|yüzölçümü|arsa\s*alanı|alan)\s*[:=]?\s*(\d[\d\.\,]*)\s*(?:m2|m²)?/i) ||
-                           text.match(/(\d[\d\.\,]*)\s*(?:m2|m²|metrekare|metre\s*kare|dönüm)/i);
+            let mGeneric = text.match(/(?:toplam\s*alan|yüzölçümü|arsa\s*alanı|alan|total\s*area|lot\s*size)\s*[:=]?\s*(\d[\d\.\,]*)\s*(?:m2|m²|sqm|sq\s*m)?/i) ||
+                           text.match(/(\d[\d\.\,]*)\s*(?:m2|m²|sqm|sq\s*m|metrekare|metre\s*kare|dönüm)/i);
             if (mGeneric) {
                 let unit = /dönüm/i.test(mGeneric[0]) ? 'Dönüm' : 'm²';
-                brutVal = mGeneric[1].replace(',', '.') + ' ' + unit;
+                brutVal = (isEn ? mGeneric[1] : mGeneric[1].replace(',', '.')) + ' ' + unit;
             }
         }
 
         return { brut: brutVal, net: netVal, arsa: arsaVal };
     }
 
-    // 7. Bulunduğu Kat Ayrıştırıcı
+    // 7. Bulunduğu Kat Ayrıştırıcı (TR & EN)
     function parseFloor(text, tableMap) {
-        let tVal = tableMap['bulunduğu kat'] || tableMap['kat'] || tableMap['katı'];
+        const isEn = isEnglishRealEstateText(text);
+        let tVal = tableMap['bulunduğu kat'] || tableMap['kat'] || tableMap['katı'] || tableMap['floor'] || tableMap['level'];
         if (tVal) {
             let clean = tVal.trim();
+            if (/penthouse/i.test(clean)) return 'Penthouse';
+            if (/ground\s*floor/i.test(clean)) return isEn ? 'Ground Floor' : 'Zemin Kat';
+            if (/top\s*floor/i.test(clean)) return isEn ? 'Top Floor' : 'En Üst Kat';
+            if (/basement/i.test(clean)) return isEn ? 'Basement' : 'Bodrum Kat';
             if (/bahçe dubleks/i.test(clean)) return 'Bahçe Dubleksi';
             if (/çatı dubleks/i.test(clean)) return 'Çatı Dubleksi';
             if (/ters dubleks/i.test(clean)) return 'Ters Dubleks';
-            if (/dubleks/i.test(clean)) return 'Dubleks';
+            if (/dubleks|duplex/i.test(clean)) return isEn ? 'Duplex' : 'Dubleks';
             if (/bahçe kat/i.test(clean)) return 'Bahçe Katı';
             if (/yüksek giriş/i.test(clean)) return 'Yüksek Giriş';
             if (/giriş kat/i.test(clean)) return 'Giriş Katı';
@@ -544,9 +647,16 @@
             if (/kot\s*2/i.test(clean)) return 'Kot 2';
             if (/bodrum/i.test(clean)) return 'Bodrum Kat';
             let m = clean.match(/(\d+)/);
-            if (m) return `${m[1]}. Kat`;
+            if (m) return isEn ? `Floor ${m[1]}` : `${m[1]}. Kat`;
             return clean;
         }
+
+        let mEnNamed = text.match(/\b(penthouse|ground\s*floor|top\s*floor|garden\s*level|lower\s*level)\b/i);
+        if (mEnNamed) {
+            return mEnNamed[1].replace(/\b\w/g, c => c.toUpperCase());
+        }
+        let mEnFloor = text.match(/\b(\d+)(?:st|nd|rd|th)?\s+floor\b/i) || text.match(/\bfloor\s+(\d+)\b/i);
+        if (mEnFloor) return `Floor ${mEnFloor[1]}`;
 
         let mNamed = text.match(/(bahçe dubleksi|çatı dubleksi|ters dubleks|dubleks|bahçe katı|yüksek giriş|giriş katı|zemin kat|ara kat|en üst kat|kot 1|kot 2|bodrum kat)/i);
         if (mNamed) {
@@ -560,14 +670,19 @@
         return '';
     }
 
-    // 8. Bina Yaşı Ayrıştırıcı
+    // 8. Bina Yaşı Ayrıştırıcı (TR & EN)
     function parseBuildingAge(text, tableMap) {
-        let tVal = tableMap['bina yaşı'] || tableMap['yaş'] || tableMap['yapım yılı'];
+        const isEn = isEnglishRealEstateText(text);
+        let tVal = tableMap['bina yaşı'] || tableMap['yaş'] || tableMap['yapım yılı'] || tableMap['year built'] || tableMap['building age'];
         if (tVal) {
             let clean = tVal.trim();
-            if (/0\s*\(yeni\)|sıfır|^0$/i.test(clean)) return 'Sıfır';
+            if (/0\s*\(yeni\)|sıfır|brand\s*new|new\s*build|^0$/i.test(clean)) return isEn ? 'Brand New' : 'Sıfır';
             return clean;
         }
+
+        if (/\b(brand[\s\-]new|new\s+construction|newly\s+built)\b/i.test(text)) return isEn ? 'Brand New' : 'Sıfır';
+        let mBuilt = text.match(/\b(?:built\s+in|year\s+built)\s*[:=]?\s*(19\d{2}|20\d{2})\b/i);
+        if (mBuilt) return `Built ${mBuilt[1]}`;
 
         let mRange = text.match(/(\d+[\s\-]+(?:veya|\-|ila)?\s*\d+\s*(?:arası|yaş)?)/i);
         if (mRange && /yaş|bina/i.test(text)) return mRange[1].trim();
@@ -583,11 +698,15 @@
         return '';
     }
 
-    // 9. Isıtma Tipi Ayrıştırıcı
+    // 9. Isıtma Tipi Ayrıştırıcı (TR & EN)
     function parseHeating(text, tableMap) {
-        let tVal = tableMap['ısıtma'] || tableMap['ısıtma tipi'];
+        const isEn = isEnglishRealEstateText(text);
+        let tVal = tableMap['ısıtma'] || tableMap['ısıtma tipi'] || tableMap['heating'];
         if (tVal) return tVal.trim();
 
+        if (/underfloor\s+heating|radiant\s+floor/i.test(text)) return isEn ? 'Underfloor Heating' : 'Yerden Isıtma';
+        if (/central\s+(?:air|heating|hvac)|\bhvac\b/i.test(text)) return isEn ? 'Central HVAC' : 'Merkezi Isıtma';
+        if (/heat\s+pump/i.test(text)) return isEn ? 'Heat Pump' : 'Isı Pompası';
         if (/yerden ısıtma/i.test(text)) return 'Yerden Isıtma';
         if (/doğalgaz|kombi/i.test(text)) return 'Doğalgaz (Kombi)';
         if (/merkezi\s*\(pay\s*ölçer\)/i.test(text)) return 'Merkezi (Pay Ölçer)';
@@ -595,77 +714,89 @@
         if (/ısı pompası/i.test(text)) return 'Isı Pompası';
         if (/kat kaloriferi/i.test(text)) return 'Kat Kaloriferi';
         if (/klima/i.test(text)) return 'Klima';
-        if (/şömine/i.test(text)) return 'Şömine';
+        if (/şömine|\bfireplace\b/i.test(text)) return isEn ? 'Fireplace' : 'Şömine';
         if (/soba/i.test(text)) return 'Sobalı';
 
         return '';
     }
 
-    // 10. Banyo Sayısı Ayrıştırıcı
+    // 10. Banyo Sayısı Ayrıştırıcı (TR & EN)
     function parseBathrooms(text, tableMap) {
-        let tVal = tableMap['banyo sayısı'] || tableMap['banyo'];
+        const isEn = isEnglishRealEstateText(text);
+        let tVal = tableMap['banyo sayısı'] || tableMap['banyo'] || tableMap['bathrooms'] || tableMap['baths'];
         if (tVal) {
-            let m = tVal.match(/(\d+)/);
+            let m = tVal.match(/(\d+(?:\.\d+)?)/);
             if (m) return m[1];
             return tVal.trim();
         }
 
+        let mEnBath = text.match(/\b(\d+(?:\.5)?)\s*[-]?\s*(?:bathrooms?|baths?|ba)\b/i);
+        if (mEnBath) return mEnBath[1];
         let mText = text.match(/(\d+)\s*(?:adet\s*)?banyo/i);
         if (mText) return mText[1];
-        if (/ebeveyn banyo/i.test(text)) return 'Ebeveyn Banyolu';
+        if (/ebeveyn banyo|en[\s\-]suite/i.test(text)) return isEn ? 'En-Suite' : 'Ebeveyn Banyolu';
         if (/çift banyo/i.test(text)) return '2';
         return '';
     }
 
-    // 11. Aidat ve Depozito
+    // 11. Aidat / HOA ve Depozito
     function parseAidatDepozito(text, tableMap) {
-        let aidat = tableMap['aidat (tl)'] || tableMap['aidat'];
-        let depozito = tableMap['depozito'];
+        let aidat = tableMap['aidat (tl)'] || tableMap['aidat'] || tableMap['hoa'];
+        let depozito = tableMap['depozito'] || tableMap['deposit'];
 
         let aidatVal = '', depozitoVal = '';
         if (aidat) {
-            let m = aidat.match(/(\d[\d\.\,]*)/);
-            if (m) aidatVal = m[1].replace(/[\.\,]/g, '') + ' TL';
+            if (/\$|€|£/.test(aidat)) {
+                aidatVal = aidat.trim();
+            } else {
+                let m = aidat.match(/(\d[\d\.\,]*)/);
+                if (m) aidatVal = m[1].replace(/[\.\,]/g, '') + ' TL';
+            }
         }
         if (depozito) {
             depozitoVal = depozito.trim();
         }
 
         if (!aidatVal) {
+            let mHoa = text.match(/\bhoa(?:\s*fee)?\s*[:=]?\s*(\$\s*\d[\d\.\,]*)/i);
+            if (mHoa) aidatVal = mHoa[1].replace(/\s+/g, '');
             let mAidat = text.match(/aidat\s*[:=]?\s*(\d[\d\.\,]*)\s*(?:tl)?/i);
-            if (mAidat) aidatVal = mAidat[1].replace(/[\.\,]/g, '') + ' TL';
+            if (!aidatVal && mAidat) aidatVal = mAidat[1].replace(/[\.\,]/g, '') + ' TL';
         }
         if (!depozitoVal) {
-            let mDep = text.match(/depozito\s*[:=]?\s*([^\n\r,\.]+)/i);
+            let mDep = text.match(/(?:depozito|deposit)\s*[:=]?\s*([^\n\r,\.]+)/i);
             if (mDep) depozitoVal = mDep[1].trim();
         }
 
         return { aidat: aidatVal, depozito: depozitoVal };
     }
 
-    // 12. Arsa / İmar Detayları (Ada, Parsel, İmar, Kaks, Gabari)
+    // 12. Arsa / İmar Detayları (Ada/Block, Parsel/Parcel/Lot, İmar/Zoning, Kaks/FAR, Gabari, Tapu/Tenure)
     function parseLandDetails(text, tableMap) {
-        let ada = tableMap['ada no'] || tableMap['ada'];
-        let parsel = tableMap['parsel no'] || tableMap['parsel'];
-        let imar = tableMap['imar durumu'] || tableMap['imar'] || tableMap['nitelik'];
+        const isEn = isEnglishRealEstateText(text);
+        let ada = tableMap['ada no'] || tableMap['ada'] || tableMap['block'];
+        let parsel = tableMap['parsel no'] || tableMap['parsel'] || tableMap['parcel id'] || tableMap['parcel'] || tableMap['apn'] || tableMap['lot'];
+        let imar = tableMap['imar durumu'] || tableMap['imar'] || tableMap['nitelik'] || tableMap['zoning'];
         let kaks = tableMap['kaks (emsal)'] || tableMap['kaks'] || tableMap['emsal'];
         let gabari = tableMap['gabari'];
-        let tapu = tableMap['tapu durumu'] || tableMap['tapu'];
+        let tapu = tableMap['tapu durumu'] || tableMap['tapu'] || tableMap['title deed'] || tableMap['tenure'];
 
         let adaVal = '', parselVal = '', imarVal = '', kaksVal = '', gabariVal = '', tapuVal = '';
 
-        if (ada) { let m = ada.match(/(\d+)/); if (m) adaVal = m[1]; }
-        if (parsel) { let m = parsel.match(/(\d+)/); if (m) parselVal = m[1]; }
+        if (ada) { let m = ada.match(/([A-Za-z0-9\-]+)/); if (m) adaVal = m[1]; }
+        if (parsel) { let m = parsel.match(/([A-Za-z0-9\-]+)/); if (m) parselVal = m[1]; }
         if (imar) {
             let imarClean = imar.trim();
-            if (/villa/i.test(imarClean) && !/imar/i.test(imarClean)) {
-                imarClean = 'Villa İmarlı';
-            } else if (/konut/i.test(imarClean) && !/imar/i.test(imarClean)) {
-                imarClean = 'Konut İmarlı';
-            } else if (/ticari/i.test(imarClean) && !/imar/i.test(imarClean)) {
-                imarClean = 'Ticari İmarlı';
-            } else if (/sanayi/i.test(imarClean) && !/imar/i.test(imarClean)) {
-                imarClean = 'Sanayi İmarlı';
+            if (!isEn) {
+                if (/villa/i.test(imarClean) && !/imar/i.test(imarClean)) {
+                    imarClean = 'Villa İmarlı';
+                } else if (/konut/i.test(imarClean) && !/imar/i.test(imarClean)) {
+                    imarClean = 'Konut İmarlı';
+                } else if (/ticari/i.test(imarClean) && !/imar/i.test(imarClean)) {
+                    imarClean = 'Ticari İmarlı';
+                } else if (/sanayi/i.test(imarClean) && !/imar/i.test(imarClean)) {
+                    imarClean = 'Sanayi İmarlı';
+                }
             }
             imarVal = imarClean;
         }
@@ -674,7 +805,7 @@
         if (tapu) tapuVal = tapu.trim();
 
         if (!adaVal || !parselVal) {
-            let mAdaParsel = text.match(/ada\s*[:=]?\s*(\d+)[\s,\/|]+parsel\s*[:=]?\s*(\d+)/i) || 
+            let mAdaParsel = text.match(/(?:ada|block)\s*[:=#]?\s*(\d+)[\s,\/|]+(?:parsel|parcel|lot)\s*[:=#]?\s*(\d+)/i) || 
                              text.match(/(\d+)\s*ada\s*(\d+)\s*parsel/i) ||
                              text.match(/(\d+)\s*\/\s*(\d+)\s*ada\s*parsel/i);
             if (mAdaParsel) {
@@ -683,32 +814,42 @@
             }
         }
         if (!adaVal) {
-            let mAda = text.match(/\bada\s*[:=]?\s*(\d+)\b/i);
+            let mAda = text.match(/\b(?:ada|block)\s*[:=#]?\s*(\d+)\b/i);
             if (mAda) adaVal = mAda[1];
         }
         if (!parselVal) {
-            let mParsel = text.match(/\bparsel\s*[:=]?\s*(\d+)\b/i);
-            if (mParsel) parselVal = mParsel[1];
+            let mParsel = text.match(/\b(?:parsel|parcel|lot)\s*(?:no|id|#)?\s*[:=#]?\s*([A-Za-z0-9\-]+)\b/i);
+            if (mParsel && /\d/.test(mParsel[1])) parselVal = mParsel[1];
         }
 
         if (!imarVal) {
-            let mImar = text.match(/(konut|ticari|sanayi|turizm|tarım|bağ|bahçe|villa)\s*imar(?:lı)?/i);
-            if (mImar) {
-                let s = mImar[1];
-                imarVal = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() + ' İmarlı';
-            } else if (/zeytinlik/i.test(text)) {
-                imarVal = 'Zeytinlik';
-            } else if (/bağ|bahçe/i.test(text)) {
-                imarVal = 'Bağ / Bahçe';
-            } else if (/tarla/i.test(text)) {
-                imarVal = 'Müstakil Tarla';
-            } else if (/imarsız|hisseli/i.test(text)) {
-                imarVal = 'İmarsız Tarla';
+            let mEnZoning = text.match(/\bzoning\s*[:=]\s*([^\n\r,;]+)/i) ||
+                            text.match(/\b(residential|commercial|industrial|mixed[\s\-]use|agricultural)\s+zon(?:ed|ing)\b/i);
+            if (mEnZoning) {
+                imarVal = mEnZoning[1].trim().replace(/\b\w/g, c => c.toUpperCase()) + (/zoned|zoning/i.test(mEnZoning[0]) && !/zoned|zoning/i.test(mEnZoning[1]) ? ' Zoned' : '');
+            } else {
+                let mImar = text.match(/(konut|ticari|sanayi|turizm|tarım|bağ|bahçe|villa)\s*imar(?:lı)?/i);
+                if (mImar) {
+                    let s = mImar[1];
+                    imarVal = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() + ' İmarlı';
+                } else if (/zeytinlik/i.test(text)) {
+                    imarVal = 'Zeytinlik';
+                } else if (/bağ|bahçe/i.test(text)) {
+                    imarVal = 'Bağ / Bahçe';
+                } else if (/tarla/i.test(text)) {
+                    imarVal = 'Müstakil Tarla';
+                } else if (/imarsız|hisseli/i.test(text)) {
+                    imarVal = 'İmarsız Tarla';
+                }
             }
         }
 
         if (!tapuVal) {
-            if (/müstakil\s*(?:parsel|tapu)/i.test(text)) tapuVal = 'Müstakil Parsel';
+            if (/\bfreehold\b/i.test(text)) tapuVal = 'Freehold';
+            else if (/\bfee\s+simple\b/i.test(text)) tapuVal = 'Fee Simple';
+            else if (/\bclear\s+title\b/i.test(text)) tapuVal = 'Clear Title';
+            else if (/\bleasehold\b/i.test(text)) tapuVal = 'Leasehold';
+            else if (/müstakil\s*(?:parsel|tapu)/i.test(text)) tapuVal = 'Müstakil Parsel';
             else if (/hisseli/i.test(text)) tapuVal = 'Hisseli Tapu';
             else if (/kat\s*mülkiyet/i.test(text)) tapuVal = 'Kat Mülkiyetli';
             else if (/kat\s*irtifak/i.test(text)) tapuVal = 'Kat İrtifaklı';
@@ -716,7 +857,7 @@
         }
 
         if (!kaksVal) {
-            let mKaks = text.match(/(?:emsal|kaks)\s*[:=]?\s*(\d+(?:[\.\,]\d+)?)/i);
+            let mKaks = text.match(/(?:emsal|kaks|\bfar\b)\s*[:=]?\s*(\d+(?:[\.\,]\d+)?)/i);
             if (mKaks) kaksVal = mKaks[1].replace(',', '.');
         }
 
@@ -732,12 +873,13 @@
         'Adana','Adıyaman','Afyonkarahisar','Ağrı','Aksaray','Amasya','Ankara','Antalya','Ardahan','Artvin','Aydın','Balıkesir','Bartın','Batman','Bayburt','Bilecik','Bingöl','Bitlis','Bolu','Burdur','Bursa','Çanakkale','Çankırı','Çorum','Denizli','Diyarbakır','Düzce','Edirne','Elazığ','Erzincan','Erzurum','Eskişehir','Gaziantep','Giresun','Gümüşhane','Hakkari','Hatay','Iğdır','Isparta','İstanbul','İzmir','Kahramanmaraş','Karabük','Karaman','Kars','Kastamonu','Kayseri','Kilis','Kırıkkale','Kırklareli','Kırşehir','Kocaeli','Konya','Kütahya','Malatya','Manisa','Mardin','Mersin','Muğla','Muş','Nevşehir','Niğde','Ordu','Osmaniye','Rize','Sakarya','Samsun','Şanlıurfa','Siirt','Sinop','Sivas','Şırnak','Tekirdağ','Tokat','Trabzon','Tunceli','Uşak','Van','Yalova','Yozgat','Zonguldak'
     ];
 
-    // 13. Konum Ayrıştırıcı (İl / İlçe / Mahalle / Köy)
+    // 13. Konum Ayrıştırıcı (İl / İlçe / Mahalle / Köy & Uluslararası Şehir/Adres)
     function parseLocation(text, tableMap) {
-        let tLoc = tableMap['il / ilçe / mahalle'] || tableMap['konum'] || tableMap['adres'] || tableMap['lokasyon'] || tableMap['mevkii'];
+        let tLoc = tableMap['il / ilçe / mahalle'] || tableMap['konum'] || tableMap['adres'] || tableMap['lokasyon'] || tableMap['mevkii'] ||
+                   tableMap['location'] || tableMap['address'];
         if (tLoc) {
             let cleanLoc = tLoc.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[\[\]]/g, '').trim();
-            cleanLoc = cleanLoc.replace(/^[^\p{L}\p{N}]+/gu, '').replace(/^(?:konum|adres|lokasyon|mevkii)\s*[:=]?\s*/i, '').trim();
+            cleanLoc = cleanLoc.replace(/^[^\p{L}\p{N}]+/gu, '').replace(/^(?:konum|adres|lokasyon|mevkii|location|address)\s*[:=]?\s*/i, '').trim();
             return cleanLoc.split('\n')[0].trim().replace(/\bMh\.?$/i, 'Mah.').replace(/\bMahallesi$/i, 'Mah.');
         }
 
@@ -804,26 +946,37 @@
             return loc.split(/[,\/]/).map(s => s.trim().replace(/Mahallesi|Mh\.?/i, 'Mah.')).join(' / ');
         }
 
+        // 4. Uluslararası İngilizce Konum Tespiti ("in Miami Beach, FL", "located in Downtown Dubai", "Austin, TX")
+        let mEnLoc = cleanText.match(/\b(?:located\s+in|situated\s+in|\bin)\s+([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,2}(?:,\s*(?:[A-Z]{2}|[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)?))?)/);
+        if (mEnLoc && !/^(The|This|Our|Prime|Luxury|Brand|High|Move)\b/.test(mEnLoc[1])) {
+            return mEnLoc[1].trim();
+        }
+        let mCityState = cleanText.match(/\b([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)?,\s*(?:FL|CA|NY|TX|AZ|NV|CO|WA|GA|NC|IL|MA|NJ|VA|PA|OH|MI|OR|TN|SC|UK|UAE))\b/);
+        if (mCityState) {
+            return mCityState[1].trim();
+        }
+
         return '';
     }
 
     // 14. Ek Özellikler (Otopark, Asansör, Balkon, Site, Havuz, Manzara, Cephe, Önemli Noktalar)
     function parseExtraFeatures(text, tableMap) {
-        let otopark = tableMap['otopark'];
-        let asansor = tableMap['asansör'];
-        let balkon = tableMap['balkon'];
+        const isEn = isEnglishRealEstateText(text);
+        let otopark = tableMap['otopark'] || tableMap['parking'];
+        let asansor = tableMap['asansör'] || tableMap['elevator'];
+        let balkon = tableMap['balkon'] || tableMap['balcony'];
         let site = tableMap['site adı'] || tableMap['site içerisinde'];
         let cephe = tableMap['cephe'] || tableMap['yola cephe'];
         let kullanim = tableMap['kullanım durumu'];
 
-        let otoparkVal = otopark || (/kapalı otopark/i.test(text) ? 'Kapalı Otopark' : (/otopark/i.test(text) ? 'Açık Otopark' : ''));
-        let asansorVal = asansor || (/çift asansör/i.test(text) ? 'Çift Asansör' : (/asansör/i.test(text) ? 'Var' : ''));
-        let balkonVal = balkon || (/çift balkon/i.test(text) ? 'Çift Balkon' : (/balkon/i.test(text) ? 'Geniş Balkon' : ''));
-        let havuzVal = /sonsuzluk havuzu/i.test(text) ? 'Sonsuzluk Havuzu' : (/özel havuz/i.test(text) ? 'Özel Havuzlu' : (/ortak havuz|havuz/i.test(text) ? 'Havuzlu' : ''));
-        let manzaraVal = /deniz manzara/i.test(text) ? 'Deniz Manzaralı' : (/doğa manzara/i.test(text) ? 'Doğa Manzaralı' : (/şehir manzara/i.test(text) ? 'Şehir Manzaralı' : ''));
-        let cepheVal = cephe || (/resmi yol|kadastro yol|kapanmaz yol|yolu vardır|yola cephe|asfalt/i.test(text) ? 'Yola Cepheli' : '');
-        let siteVal = site || (/site içeris/i.test(text) ? 'Site İçi' : '');
-        let kullanimVal = kullanim || (/kiracılı/i.test(text) ? 'Kiracılı' : (/boş/i.test(text) ? 'Boş' : ''));
+        let otoparkVal = otopark || (/kapalı otopark|covered\s+parking|garage/i.test(text) ? (isEn ? 'Garage / Covered Parking' : 'Kapalı Otopark') : (/otopark|\bparking\b/i.test(text) ? (isEn ? 'Parking' : 'Açık Otopark') : ''));
+        let asansorVal = asansor || (/çift asansör/i.test(text) ? 'Çift Asansör' : (/asansör|\belevator\b|\blift\b/i.test(text) ? (isEn ? 'Elevator' : 'Var') : ''));
+        let balkonVal = balkon || (/çift balkon/i.test(text) ? 'Çift Balkon' : (/balkon|\bbalcony\b|\bterrace\b/i.test(text) ? (isEn ? 'Spacious Terrace' : 'Geniş Balkon') : ''));
+        let havuzVal = /sonsuzluk havuzu|infinity\s+pool/i.test(text) ? (isEn ? 'Infinity Pool' : 'Sonsuzluk Havuzu') : (/özel havuz|private\s+pool/i.test(text) ? (isEn ? 'Private Pool' : 'Özel Havuzlu') : (/ortak havuz|havuz|swimming\s+pool|\bpool\b/i.test(text) ? (isEn ? 'Swimming Pool' : 'Havuzlu') : ''));
+        let manzaraVal = /deniz manzara|ocean\s+view|sea\s+view|waterfront/i.test(text) ? (isEn ? 'Ocean & Sea View' : 'Deniz Manzaralı') : (/doğa manzara|mountain\s+view|nature\s+view/i.test(text) ? (isEn ? 'Nature View' : 'Doğa Manzaralı') : (/şehir manzara|city\s+view|skyline\s+view/i.test(text) ? (isEn ? 'Skyline View' : 'Şehir Manzaralı') : ''));
+        let cepheVal = cephe || (/resmi yol|kadastro yol|kapanmaz yol|yolu vardır|yola cephe|asfalt|road\s+frontage|paved\s+road/i.test(text) ? (isEn ? 'Paved Road Frontage' : 'Yola Cepheli') : '');
+        let siteVal = site || (/site içeris|gated\s+community/i.test(text) ? (isEn ? 'Gated Community' : 'Site İçi') : '');
+        let kullanimVal = kullanim || (/kiracılı|tenanted/i.test(text) ? (isEn ? 'Tenanted' : 'Kiracılı') : (/boş|\bvacant\b|turnkey|move[\s\-]in\s+ready/i.test(text) ? (isEn ? 'Move-In Ready' : 'Boş') : ''));
 
         // Akıllı Önemli Noktalar / Vurgular (Highlights)
         let highlights = [];
@@ -845,7 +998,12 @@
         }
 
         if (/yatırım/i.test(text) && /kazanç|fırsat|değerlen/i.test(text)) {
-            highlights.push(`📈 Yüksek Yatırım Potansiyeli`);
+            highlights.push(isEn ? `📈 High ROI Potential` : `📈 Yüksek Yatırım Potansiyeli`);
+        }
+        if (isEn && /\b(investment|roi|high\s+yield|prime\s+location|waterfront|corner\s+lot)\b/i.test(text)) {
+            if (/waterfront/i.test(text)) highlights.push(`🌊 Prime Waterfront Access`);
+            if (/corner\s+lot/i.test(text)) highlights.push(`📐 Corner Lot Frontage`);
+            if (/investment|roi|high\s+yield/i.test(text)) highlights.push(`📈 Strong Investment & ROI`);
         }
 
         return {
@@ -1000,13 +1158,14 @@
             'f_aidat', 'f_depozito', 'tapuInput', 'adaParselInput', 'c_ada_parsel', 'c_adaParsel', 'c_araziSize', 'canvaAdaParsel'
         ];
 
+        const isEnUi = !!(window.ES_I18N && window.ES_I18N.isEn());
         let adaParselText = '';
         if (finalAda && finalParsel) {
-            adaParselText = `ADA: ${finalAda} / PARSEL: ${finalParsel}`;
+            adaParselText = isEnUi ? `BLOCK: ${finalAda} / PARCEL: ${finalParsel}` : `ADA: ${finalAda} / PARSEL: ${finalParsel}`;
         } else if (finalAda) {
-            adaParselText = `ADA: ${finalAda}`;
+            adaParselText = isEnUi ? `BLOCK: ${finalAda}` : `ADA: ${finalAda}`;
         } else if (finalParsel) {
-            adaParselText = `PARSEL: ${finalParsel}`;
+            adaParselText = isEnUi ? `PARCEL: ${finalParsel}` : `PARSEL: ${finalParsel}`;
         }
 
         directMap['adaParselInput'] = adaParselText;
@@ -1163,14 +1322,20 @@
         
         let cleanDesc = (ai && ai.description) ? ai.description : '';
         if (cleanDesc && (cleanDesc.includes("Let's evaluate") || cleanDesc.includes("Schema") || cleanDesc.includes("anahtarları içeren") || cleanDesc.startsWith('{'))) {
-            const pTitle = finalTitle || 'Fırsat Portföy';
-            const pLoc = finalLocation || 'Merkezi Lokasyon';
-            cleanDesc = `🌟 ${pTitle}\n\n📍 LOKASYON & BÖLGE AVANTAJLARI:\n✔️ ${pLoc} bölgesinde yüksek prim potansiyeline sahip lokasyonda\n✔️ Ana yollara ve ulaşım akslarına yakın\n\n💎 ÖNE ÇIKAN ÖZELLİKLER:\n✔️ Toplam Alan: ${finalSize}\n✔️ Fiyat: ${finalPrice}\n✔️ Tapu / Mülkiyet: ${finalTapu || 'Sorunsuz Müstakil Tapu'}\n\n📞 Detaylı bilgi, sunum ve yer gösterimi için lütfen arayınız.`;
+            if (isEnUi) {
+                const pTitle = finalTitle || 'Featured Property';
+                const pLoc = finalLocation || 'Prime Location';
+                cleanDesc = `🌟 ${pTitle}\n\n📍 LOCATION & NEIGHBORHOOD HIGHLIGHTS:\n✔️ Prime high-appreciation address in ${pLoc}\n✔️ Convenient access to major highways and transit corridors\n\n💎 KEY FEATURES:\n✔️ Total Area: ${finalSize}\n✔️ Price: ${finalPrice}\n✔️ Title / Tenure: ${finalTapu || 'Clear Freehold Title'}\n\n📞 Contact us today for full details and a private showing.`;
+            } else {
+                const pTitle = finalTitle || 'Fırsat Portföy';
+                const pLoc = finalLocation || 'Merkezi Lokasyon';
+                cleanDesc = `🌟 ${pTitle}\n\n📍 LOKASYON & BÖLGE AVANTAJLARI:\n✔️ ${pLoc} bölgesinde yüksek prim potansiyeline sahip lokasyonda\n✔️ Ana yollara ve ulaşım akslarına yakın\n\n💎 ÖNE ÇIKAN ÖZELLİKLER:\n✔️ Toplam Alan: ${finalSize}\n✔️ Fiyat: ${finalPrice}\n✔️ Tapu / Mülkiyet: ${finalTapu || 'Sorunsuz Müstakil Tapu'}\n\n📞 Detaylı bilgi, sunum ve yer gösterimi için lütfen arayınız.`;
+            }
         }
 
         const descLines = [];
         if (finalLocation) descLines.push('📍 ' + finalLocation);
-        if (finalAda && finalParsel) descLines.push(`📐 Ada: ${finalAda} | Parsel: ${finalParsel}`);
+        if (finalAda && finalParsel) descLines.push(isEnUi ? `📐 Block: ${finalAda} | Parcel: ${finalParsel}` : `📐 Ada: ${finalAda} | Parsel: ${finalParsel}`);
         if (finalRooms && finalSize) descLines.push(`🏠 ${finalRooms} | ${finalSize}`);
         if (floor) descLines.push(`🏢 ${floor}`);
         if (heating) descLines.push(`🔥 ${heating}`);
@@ -1234,12 +1399,17 @@
                 if (finalTitle) {
                     kTitleEl.value = '🔥 ' + finalTitle.toUpperCase();
                 } else if (finalRooms || finalSize) {
-                    kTitleEl.value = `🔥 ${finalRooms || ''} ${finalSize || ''} ULTRA LÜKS DAİRE`.trim().toUpperCase();
+                    kTitleEl.value = isEnUi
+                        ? `🔥 ${finalRooms || ''} ${finalSize || ''} LUXURY RESIDENCE`.trim().toUpperCase()
+                        : `🔥 ${finalRooms || ''} ${finalSize || ''} ULTRA LÜKS DAİRE`.trim().toUpperCase();
                 }
             }
 
             if (kSubEl && finalLocation) {
-                kSubEl.value = finalLocation + ' • ' + (detectedType === 'arsa' ? 'Yatırımlık Fırsat' : 'Elit Yaşam Alanı');
+                const isLandType = /arsa|tarla/.test(detectedType);
+                kSubEl.value = finalLocation + ' • ' + (isEnUi
+                    ? (isLandType ? 'Investment Opportunity' : 'Prime Living Space')
+                    : (isLandType ? 'Yatırımlık Fırsat' : 'Elit Yaşam Alanı'));
             }
 
             if (kPriceEl && finalPrice) {
@@ -1252,7 +1422,7 @@
                 } else if (finalTapu) {
                     kBadgeEl.value = '★★★ ' + finalTapu.toUpperCase() + ' ★★★';
                 } else {
-                    kBadgeEl.value = '★★★ İSKANLI • HEMEN TAŞINMAYA HAZIR ★★★';
+                    kBadgeEl.value = isEnUi ? '★★★ CLEAR TITLE • MOVE-IN READY ★★★' : '★★★ İSKANLI • HEMEN TAŞINMAYA HAZIR ★★★';
                 }
             }
 
@@ -1271,19 +1441,36 @@
 
             if (kFeatsEl) {
                 const kFeatLines = [];
-                if (finalRooms && finalSize) kFeatLines.push(`${finalRooms} Plan & ${finalSize} Geniş Kullanım`);
-                else if (finalSize) kFeatLines.push(`Toplam Alan: ${finalSize}`);
-                if (floor) kFeatLines.push(`Bulunduğu Kat: ${floor}`);
-                if (heating) kFeatLines.push(`Isıtma Sistemi: ${heating}`);
-                if (finalImar) kFeatLines.push(`İmar Durumu: ${finalImar}`);
-                if (finalTapu) kFeatLines.push(`Tapu Durumu: ${finalTapu}`);
-                if (extras && extras.cephe) kFeatLines.push(extras.cephe);
-                if (extras && extras.highlights && extras.highlights.length > 0) {
-                    extras.highlights.slice(0, 3).forEach(h => kFeatLines.push(h));
-                }
-                if (kFeatLines.length < 3) {
-                    kFeatLines.push('Merkezi Konum & Ulaşım Akslarına Yakın');
-                    kFeatLines.push('Yüksek Prim Potansiyeli & Hemen Teslim');
+                if (isEnUi) {
+                    if (finalRooms && finalSize) kFeatLines.push(`${finalRooms} Layout & ${finalSize} Living Area`);
+                    else if (finalSize) kFeatLines.push(`Total Area: ${finalSize}`);
+                    if (floor) kFeatLines.push(`Floor: ${floor}`);
+                    if (heating) kFeatLines.push(`Heating: ${heating}`);
+                    if (finalImar) kFeatLines.push(`Zoning: ${finalImar}`);
+                    if (finalTapu) kFeatLines.push(`Tenure: ${finalTapu}`);
+                    if (extras && extras.cephe) kFeatLines.push(extras.cephe);
+                    if (extras && extras.highlights && extras.highlights.length > 0) {
+                        extras.highlights.slice(0, 3).forEach(h => kFeatLines.push(h));
+                    }
+                    if (kFeatLines.length < 3) {
+                        kFeatLines.push('Prime Location & Easy Transit Access');
+                        kFeatLines.push('High Appreciation Potential & Turnkey Delivery');
+                    }
+                } else {
+                    if (finalRooms && finalSize) kFeatLines.push(`${finalRooms} Plan & ${finalSize} Geniş Kullanım`);
+                    else if (finalSize) kFeatLines.push(`Toplam Alan: ${finalSize}`);
+                    if (floor) kFeatLines.push(`Bulunduğu Kat: ${floor}`);
+                    if (heating) kFeatLines.push(`Isıtma Sistemi: ${heating}`);
+                    if (finalImar) kFeatLines.push(`İmar Durumu: ${finalImar}`);
+                    if (finalTapu) kFeatLines.push(`Tapu Durumu: ${finalTapu}`);
+                    if (extras && extras.cephe) kFeatLines.push(extras.cephe);
+                    if (extras && extras.highlights && extras.highlights.length > 0) {
+                        extras.highlights.slice(0, 3).forEach(h => kFeatLines.push(h));
+                    }
+                    if (kFeatLines.length < 3) {
+                        kFeatLines.push('Merkezi Konum & Ulaşım Akslarına Yakın');
+                        kFeatLines.push('Yüksek Prim Potansiyeli & Hemen Teslim');
+                    }
                 }
                 kFeatsEl.value = kFeatLines.slice(0, 5).join('\n');
             }
@@ -1413,6 +1600,43 @@
             window.smartVoiceoverScript = vo;
         }
 
+        // İngilizce Modda (EN) yerel üretim metinlerini ve dinamik SVG rozet başlıklarını İngilizceye çevir
+        if (isEnUi) {
+            if (Array.isArray(window.smartMatchedCallouts) && window.ES_I18N) {
+                window.smartMatchedCallouts.forEach(item => {
+                    if (item && item.svg && typeof window.ES_I18N.translateSvgMarkup === 'function') {
+                        item.svg = window.ES_I18N.translateSvgMarkup(item.svg);
+                    }
+                    if (item && item.name && typeof window.ES_I18N.t === 'function') {
+                        item.name = window.ES_I18N.t(item.name);
+                    }
+                });
+            }
+            if (Array.isArray(window.smartRegionalHighlights) && window.ES_I18N && typeof window.ES_I18N.t === 'function') {
+                window.smartRegionalHighlights = window.smartRegionalHighlights.map(h => window.ES_I18N.t(h));
+            }
+            if (!ai) {
+                const locEn = finalLocation || 'Prime Location';
+                const titleEn = finalTitle || `${locEn} Property For Sale`;
+                const priceEn = finalPrice || 'Contact for Price';
+                const sizeEn = finalSize || 'Spacious Layout';
+                const roomsEn = finalRooms || '';
+                const isLandEn = /arsa|tarla/.test(detectedType);
+
+                window.smartAiDescription = `✨ ${titleEn}\n\n📍 LOCATION & NEIGHBORHOOD HIGHLIGHTS:\n• Situated in a high-demand, high-appreciation enclave of ${locEn}\n• Minutes from major transit routes, shopping, and daily amenities\n\n🏡 PROPERTY HIGHLIGHTS:\n• ${roomsEn ? roomsEn + ' bright & functional layout' : 'Thoughtful architectural design'}\n• Area: ${sizeEn}\n• Price: ${priceEn}\n• ${finalTapu ? 'Tenure: ' + finalTapu : 'Clear, finance-ready title'}\n\n📞 Contact us today to schedule a private viewing.`;
+                window.smartAiSocialPost = `🔥 ${titleEn}!\n\n📍 ${locEn}\n💰 ${priceEn}\n📐 ${sizeEn}${roomsEn ? '\n🏠 ' + roomsEn : ''}\n\n✨ Tap the link in bio or DM us for the full brochure & private tour!\n\n#realestate #forsale #property #luxuryrealestate #investment`;
+                window.smartReelsHook = `🎬 3-SECOND REELS HOOK:\n"Opportunities at this price point in ${locEn} rarely hit the market! Don't miss this ${sizeEn} gem..."\n\n📌 INSTAGRAM REELS CAPTION:\n"Prime Investment Property Ready for Its New Owner! 🚀 Full details below ⬇️"`;
+
+                let enVo = isLandEn
+                    ? `An exceptional land investment opportunity is now available in ${locEn}. Positioned near major roads in a fast-growing corridor, this parcel offers ${finalSize ? finalSize + ' of prime land, ' : ''}strong appreciation potential${finalImar ? ', with ' + finalImar + ' zoning' : ''}. ${finalPrice ? 'Offered at ' + finalPrice + '. ' : ''}Contact us today to arrange an on-site tour and full presentation.`
+                    : `Step into refined, modern living in the heart of ${locEn}. Located close to major transit and lifestyle hubs, this standout property features ${roomsEn ? 'a bright ' + roomsEn + ' layout, ' : ''}${finalSize ? finalSize + ' of generous living space, ' : ''}and timeless finishes throughout. ${finalPrice ? 'Offered at ' + priceEn + '. ' : ''}Call or message us today to book your private showing.`;
+                if (window.VoiceStudio && typeof window.VoiceStudio.convertNumbersToWords === 'function') {
+                    enVo = window.VoiceStudio.convertNumbersToWords(enVo);
+                }
+                window.smartVoiceoverScript = enVo;
+            }
+        }
+
         if (typeof window.renderSmartSuggestionsUI === 'function') {
             window.renderSmartSuggestionsUI();
         }
@@ -1424,9 +1648,10 @@
         let ind = document.getElementById('autosave-indicator');
         if (ind) {
             if (ai) {
-                ind.innerHTML = '✨ 🤖 Google Gemini AI ile Kusursuz Süzüldü!';
+                ind.innerHTML = isEnUi ? '✨ Parsed with Google Gemini AI!' : '✨ 🤖 Google Gemini AI ile Kusursuz Süzüldü!';
             } else {
-                ind.innerHTML = `✓ İlan yerel olarak süzüldü (${detectedType.replace('_', ' ').toUpperCase()})`;
+                const typeLbl = window.t ? window.t(detectedType.replace(/_/g, ' ')) : detectedType.replace('_', ' ').toUpperCase();
+                ind.innerHTML = isEnUi ? `✓ Listing parsed locally (${typeLbl.toUpperCase()})` : `✓ İlan yerel olarak süzüldü (${detectedType.replace('_', ' ').toUpperCase()})`;
             }
             ind.style.opacity = '1';
             ind.style.transition = 'none';
@@ -1441,18 +1666,19 @@
     // ANA SMART PARSE FONKSİYONU (3.5 SANİYE ZAMAN AŞIMI VE AI ÖNCELİĞİ)
     // ========================================================================
     async function executeSmartParse() {
+        const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
         const aiTextEl = document.getElementById('aiText');
         if (!aiTextEl) return;
         const rawText = aiTextEl.value.replace(/[*_~]/g, '');
         if (!rawText || !rawText.trim()) {
-            alert("Lütfen önce ayrıştırılacak ilan metnini yapıştırın!");
+            alert(isEn ? "Please paste the listing text to extract first!" : "Lütfen önce ayrıştırılacak ilan metnini yapıştırın!");
             return;
         }
 
         const parseBtn = document.querySelector('.btn-ai') || document.getElementById('btnSmartParse');
         if (parseBtn) {
             parseBtn.disabled = true;
-            parseBtn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles fa-spin"></i> Süzülüyor...';
+            parseBtn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles fa-spin"></i> ${isEn ? 'Extracting...' : 'Süzülüyor...'}`;
             parseBtn.style.opacity = '0.9';
         }
 
@@ -1479,7 +1705,27 @@
                         const gController = new AbortController();
                         const gTimeoutId = setTimeout(() => gController.abort(), 14000);
                         try {
-                            const prompt = `Aşağıdaki Türkçe emlak ilan metnini analiz et ve SADECE JSON formatında şu anahtarları içeren bir nesne döndür:
+                            const prompt = isEn
+                                ? `Analyze the following real estate listing text and return ONLY a valid JSON object with these exact keys (ALL output text values MUST be written in professional international real-estate English):
+{
+  "title": "Compelling listing headline in English",
+  "price": "Formatted price (e.g., $1,250,000 or €850,000)",
+  "size": "Formatted area (e.g., 2,450 sq ft or 1,200 m² or 2.5 Acres)",
+  "location": "City / District / Neighborhood",
+  "ada": "Block number (or null)",
+  "parsel": "Parcel / Lot number (or null)",
+  "imar": "Zoning status in English (e.g., Residential Zoned, Commercial, Farmland, or null)",
+  "tapu": "Title / Tenure status in English (e.g., Freehold, Clear Title, or null)",
+  "rooms": "Bedrooms / layout (e.g., 3 Bed or 3+1, or null)",
+  "regional_highlights": ["Neighborhood highlight 1", "Neighborhood highlight 2"],
+  "description": "Polished MLS / portal listing description in English",
+  "social_post": "Engaging Instagram caption with hashtags in English",
+  "voiceover": "40-55 second luxury real estate promotional voiceover script in English."
+}
+
+Listing Text:
+${rawText}`
+                                : `Aşağıdaki Türkçe emlak ilan metnini analiz et ve SADECE JSON formatında şu anahtarları içeren bir nesne döndür:
 {
   "title": "İlan için çarpıcı başlık",
   "price": "Fiyat (örn: 25.500.000 TL)",
@@ -1527,6 +1773,9 @@ ${rawText}`;
                         const wController = new AbortController();
                         const wTimeoutId = setTimeout(() => wController.abort(), 18000);
                         try {
+                            const workerPayloadText = isEn
+                                ? `${rawText}\n\n[IMPORTANT LANGUAGE INSTRUCTION: Generate ALL JSON text fields (title, imar, tapu, regional_highlights, description, social_post, voiceover) strictly in professional English real-estate copywriting.]`
+                                : rawText;
                             const wRes = await fetch(workerUrl, {
                                 method: 'POST',
                                 signal: wController.signal,
@@ -1534,7 +1783,7 @@ ${rawText}`;
                                     'Content-Type': 'application/json',
                                     'X-Emlak-Client': 'emlak-studiom-v7'
                                 },
-                                body: JSON.stringify({ action: 'parse', text: rawText })
+                                body: JSON.stringify({ action: 'parse', lang: isEn ? 'en' : 'tr', text: workerPayloadText })
                             });
                             if (wRes.ok) {
                                 const wData = await wRes.json();
@@ -1570,11 +1819,11 @@ ${rawText}`;
 
         } catch (err) {
             console.error("Metni süzme hatası:", err);
-            try { applyFinalParseResults(rawText, null); } catch(fallbackErr) { if(typeof Swal!=='undefined') Swal.fire({title:'Hata', text:'Veri okunamadı.', icon:'error', background:'#1e293b', color:'#fff'}); }
+            try { applyFinalParseResults(rawText, null); } catch(fallbackErr) { if(typeof Swal!=='undefined') Swal.fire({title: isEn ? 'Error' : 'Hata', text: isEn ? 'Could not read data.' : 'Veri okunamadı.', icon:'error', background:'#1e293b', color:'#fff'}); }
         } finally {
             if (parseBtn) {
                 parseBtn.disabled = false;
-                parseBtn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Metni Süz';
+                parseBtn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> ${isEn ? 'Extract Text' : 'Metni Süz'}`;
                 parseBtn.style.opacity = '1';
             }
             if (typeof window.hideAppLoading === 'function') {

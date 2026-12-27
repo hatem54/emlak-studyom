@@ -19,9 +19,9 @@
     }
 
     const STORAGE_KEY = 'es_lang';
-    const BUNDLE_VERSION = '20261227-1';
+    const BUNDLE_VERSION = '20261227-2';
     const TRANSLATABLE_ATTRS = ['title', 'placeholder', 'data-tooltip', 'aria-label', 'alt', 'data-cat-title'];
-    const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE', 'TEXTAREA']);
+    const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE']);
 
     window.ES_LOCALES = window.ES_LOCALES || {
         en: {
@@ -62,7 +62,7 @@
         if (!s || s.length < 2) return true;
         if (/^[\d\s.,:%+\-*/=()•·|<>°₺$€£#&@!?[\]{}'"`~\\]+$/.test(s)) return true;
         if (/^\d+(\.\d+)?\s*(px|%|deg|°|sn|ms|mb|kb|gb|x|m²|m2|m|km)$/i.test(s) && !/\bsn\b/i.test(s)) return true;
-        if (/^(https?:\/\/|mailto:|tel:|www\.|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})/i.test(s)) return true;
+        if (!/\s/.test(s.trim()) && /^(https?:\/\/|mailto:|tel:|www\.|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$)/i.test(s.trim())) return true;
         return false;
     }
 
@@ -264,7 +264,7 @@
         if (SKIP_TAGS.has(el.tagName)) return true;
         if (el.dataset && (el.dataset.i18nSkip === 'true' || el.dataset.userEdited === '1')) return true;
         if (el.isContentEditable && document.activeElement === el) return true;
-        if (el.closest && el.closest('[data-i18n-skip="true"], [data-user-edited="1"]')) return true;
+        if (el.closest && el.closest('[data-i18n-skip="true"], [data-user-edited="1"], .leaflet-tile-pane, .leaflet-overlay-pane')) return true;
         return false;
     }
 
@@ -351,7 +351,7 @@
     function translateTextNode(node) {
         if (!node || node.nodeType !== 3) return;
         const parent = node.parentElement;
-        if (!parent || isProtectedElement(parent)) return;
+        if (!parent || parent.tagName === 'TEXTAREA' || isProtectedElement(parent)) return;
         const cur = node.nodeValue;
         if (!cur || !cur.trim()) return;
 
@@ -724,6 +724,15 @@
                 translateSubtree(document.body);
             }
         });
+        // Zero-flash synchronous tab translation when switching studio tabs
+        if (window.AppBus && typeof window.AppBus.on === 'function') {
+            window.AppBus.on('tab:changed', (d) => {
+                if (currentLang === 'en' && window.ES_I18N_ENABLED !== false && d && d.tab) {
+                    const sec = document.getElementById('tab-' + d.tab);
+                    if (sec) translateSubtree(sec);
+                }
+            });
+        }
     }
 
     if (document.readyState === 'loading') {

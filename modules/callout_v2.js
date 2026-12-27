@@ -71,12 +71,15 @@ function renderCalloutPanel(){
         const svgStr = item.svg || '';
         const dir = item.defaultDir || MIXED_SVG_DIRS[svgCardIdx % MIXED_SVG_DIRS.length];
         svgCardIdx++;
-        const previewSvg = (window.DynamicCallout && typeof window.DynamicCallout.renderMixedSvgPreview === 'function')
+        const previewRaw = (window.DynamicCallout && typeof window.DynamicCallout.renderMixedSvgPreview === 'function')
             ? window.DynamicCallout.renderMixedSvgPreview(svgStr, dir)
             : svgStr;
-        btn.innerHTML = `<div class="callout-svg-preview">${previewSvg}</div><div class="callout-svg-name">${item.name}</div>`;
-        const plainSvgText = svgStr.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&');
-        btn.dataset.searchText = ((item.name || '') + ' ' + plainSvgText).toLocaleLowerCase('tr-TR');
+        const isEnMode = Boolean(window.ES_I18N && window.ES_I18N.isEn());
+        const previewSvg = isEnMode ? window.ES_I18N.translateSvgMarkup(previewRaw) : previewRaw;
+        const displayName = (isEnMode && typeof window.t === 'function') ? window.t(item.name || '') : (item.name || '');
+        btn.innerHTML = `<div class="callout-svg-preview">${previewSvg}</div><div class="callout-svg-name">${displayName}</div>`;
+        const plainSvgText = (svgStr + ' ' + previewSvg).replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&');
+        btn.dataset.searchText = ((item.name || '') + ' ' + displayName + ' ' + plainSvgText).toLocaleLowerCase('tr-TR');
         const itemWithCat = Object.assign({}, item, { category: catTitle || '', defaultDir: dir });
         btn.onclick = () => addSVGCalloutToCanvas(itemWithCat);
         gridEl.appendChild(btn);
@@ -635,6 +638,9 @@ function addSVGCalloutToCanvas(item) {
     }
     
     svgHtml = svgHtml.replace(/width="[^"]*"/, 'width="100%"').replace(/height="[^"]*"/, 'height="100%"');
+    if (window.ES_I18N && window.ES_I18N.isEn()) {
+        svgHtml = window.ES_I18N.translateSvgMarkup(svgHtml);
+    }
     
     const cContainer = document.getElementById('canvas-container');
     const cW = (cContainer && parseFloat(cContainer.style.width)) || (typeof uploadedImgW !== 'undefined' && uploadedImgW > 0 ? uploadedImgW : 1920);
@@ -2682,7 +2688,8 @@ function renderNeonCallouts() {
             overflow: hidden;
         `;
 
-        const lines = n.text.split('\n');
+        const isEnMode = Boolean(window.ES_I18N && window.ES_I18N.isEn());
+        const lines = n.text.split('\n').map(ln => (isEnMode && typeof window.t === 'function') ? window.t(ln) : ln);
         card.innerHTML = `
             <div style="width:44px; height:44px; display:flex; align-items:center; justify-content:center;
                 background: rgba(96,165,250,0.08); border: 1.5px solid rgba(96,165,250,0.4);
@@ -2789,7 +2796,8 @@ function addNeonToCanvas(n) {
     const padding = Math.round(12 * formatRatio);
     const boxSize = Math.round(180 * formatRatio); // Uniform box size for all icons
     
-    const lines = n.text.split('\n');
+    const isEnMode = Boolean(window.ES_I18N && window.ES_I18N.isEn());
+    const lines = n.text.split('\n').map(ln => (isEnMode && typeof window.t === 'function') ? window.t(ln) : ln);
 
     const existingNeons = document.querySelectorAll('.co-neon-block').length;
     const staggerOffset = (existingNeons % 6) * 16;
@@ -4193,4 +4201,20 @@ if (document.readyState === 'loading') {
     initCalloutSliderResetListeners();
     if (typeof renderCalloutPanel === 'function') renderCalloutPanel();
 }
+
+// Dil değiştiğinde 641 SVG + 54 Mixkit + 27 Neon rozet galerisini anında yenile
+(function bindCalloutLangRefresh() {
+    if (window._calloutLangRefreshBound) return;
+    window._calloutLangRefreshBound = true;
+    const refresh = () => {
+        try {
+            if (typeof renderCalloutPanel === 'function') renderCalloutPanel();
+            if (typeof renderNeonCallouts === 'function') renderNeonCallouts();
+        } catch (_) {}
+    };
+    if (window.AppBus && typeof window.AppBus.on === 'function') {
+        window.AppBus.on('lang:changed', refresh);
+    }
+    window.addEventListener('es:langchange', refresh);
+})();
 

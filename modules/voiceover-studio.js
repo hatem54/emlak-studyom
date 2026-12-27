@@ -79,12 +79,160 @@
         },
 
         /**
-         * Metindeki tüm sayıları, fiyatları, m² ve oda sayılarını Türkçe kelimelere dönüştürür
-         * Slaş (taksim) işaretlerini 'bölü' dememesi için virgüle çevirir ve kısaltmaları açar.
+         * Sayıyı İngilizce kelimelere dönüştürür (1250000 -> one million two hundred fifty thousand)
+         */
+        numberToEnglishWords: function(n) {
+            if (isNaN(n) || n === null) return '';
+            n = Math.floor(Math.abs(Number(n)));
+            if (n === 0) return 'zero';
+
+            const ones = [
+                '', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+                'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
+                'seventeen', 'eighteen', 'nineteen'
+            ];
+            const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+            const scales = ['', 'thousand', 'million', 'billion', 'trillion'];
+
+            function convertTripleEn(num) {
+                let parts = [];
+                const h = Math.floor(num / 100);
+                const rem = num % 100;
+                if (h > 0) parts.push(ones[h] + ' hundred');
+                if (rem > 0) {
+                    if (rem < 20) {
+                        parts.push(ones[rem]);
+                    } else {
+                        const t = Math.floor(rem / 10);
+                        const o = rem % 10;
+                        parts.push(tens[t] + (o > 0 ? ' ' + ones[o] : ''));
+                    }
+                }
+                return parts.join(' ');
+            }
+
+            let groups = [];
+            let scaleIdx = 0;
+            while (n > 0) {
+                const triple = n % 1000;
+                if (triple > 0) {
+                    const tripleStr = convertTripleEn(triple);
+                    const unit = scales[scaleIdx] ? ' ' + scales[scaleIdx] : '';
+                    groups.unshift(tripleStr + unit);
+                }
+                n = Math.floor(n / 1000);
+                scaleIdx++;
+            }
+            return groups.join(' ').trim();
+        },
+
+        /**
+         * İngilizce biçimli sayıyı (1,250,000 veya 2.5) kelimelere çevirir
+         */
+        _expandEnglishNumericToken: function(rawNumStr) {
+            const cleaned = String(rawNumStr || '').replace(/,/g, '').trim();
+            if (!cleaned) return rawNumStr;
+            const parts = cleaned.split('.');
+            const intVal = parseInt(parts[0], 10);
+            if (isNaN(intVal)) return rawNumStr;
+            let out = this.numberToEnglishWords(intVal);
+            if (parts.length > 1 && parts[1]) {
+                const decDigits = parts[1].replace(/\D/g, '');
+                if (decDigits && parseInt(decDigits, 10) > 0) {
+                    const decWords = decDigits.split('').map(d => this.numberToEnglishWords(parseInt(d, 10))).join(' ');
+                    out += ' point ' + decWords;
+                }
+            }
+            return out;
+        },
+
+        /**
+         * Metindeki tüm sayıları, fiyatları, m²/sq ft ve oda sayılarını aktif dile (TR / EN) göre kelimelere dönüştürür
          */
         convertNumbersToWords: function(text) {
             if (!text || typeof text !== 'string') return '';
             const self = this;
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
+
+            if (isEn) {
+                // 1. Slashes and pipes -> comma pause
+                text = text.replace(/\s*[\/\\]\s*/g, ', ');
+                text = text.replace(/\s*\|\s*/g, ', ');
+
+                // 2. Common English real-estate & address abbreviations
+                text = text.replace(/\bSt\./g, 'Street');
+                text = text.replace(/\bAve\./g, 'Avenue');
+                text = text.replace(/\bBlvd\./g, 'Boulevard');
+                text = text.replace(/\bRd\./g, 'Road');
+                text = text.replace(/\bApt\./g, 'Apartment');
+                text = text.replace(/\b(No|no)\.?\s*(\d+)/g, function(m, p1, p2) {
+                    return 'number ' + self.numberToEnglishWords(parseInt(p2, 10));
+                });
+
+                // 3. Prefix shorthand currencies ($1.5M, €850K, £2.4M)
+                text = text.replace(/(\$|€|£)\s*(\d+(?:\.\d+)?)\s*(M|K|million|billion)\b/gi, function(m, sym, numStr, unit) {
+                    const uLow = unit.toLowerCase();
+                    const scaleWord = (uLow === 'billion') ? 'billion' : ((uLow === 'm' || uLow === 'million') ? 'million' : 'thousand');
+                    const currWord = sym === '$' ? 'dollars' : (sym === '€' ? 'euros' : 'pounds');
+                    return self._expandEnglishNumericToken(numStr) + ' ' + scaleWord + ' ' + currWord;
+                });
+
+                // 4. Prefix exact currencies ($1,250,000, €850,000, £650,000)
+                text = text.replace(/(\$|€|£)\s*([\d,]+(?:\.\d+)?)/g, function(m, sym, numStr) {
+                    const currWord = sym === '$' ? 'dollars' : (sym === '€' ? 'euros' : 'pounds');
+                    return self._expandEnglishNumericToken(numStr) + ' ' + currWord;
+                });
+
+                // 5. Suffix currencies (1,250,000 USD, 850,000 EUR, 650,000 GBP, 18,500,000 TL)
+                text = text.replace(/([\d,]+(?:\.\d+)?)\s*(USD|dollars?|EUR|euros?|GBP|pounds?|AED|dirhams?|TL|₺)/gi, function(m, numStr, curr) {
+                    const c = curr.toLowerCase();
+                    let currWord = 'dollars';
+                    if (c === 'eur' || c.startsWith('euro')) currWord = 'euros';
+                    else if (c === 'gbp' || c.startsWith('pound')) currWord = 'pounds';
+                    else if (c === 'aed' || c.startsWith('dirham')) currWord = 'dirhams';
+                    else if (c === 'tl' || c === '₺') currWord = 'Turkish lira';
+                    return self._expandEnglishNumericToken(numStr) + ' ' + currWord;
+                });
+
+                // 6. Area units: sq ft -> square feet, m² -> square meters, acres
+                text = text.replace(/([\d,]+(?:\.\d+)?)\s*(sq\.?\s*ft\.?|sqft)/gi, function(m, numStr) {
+                    return self._expandEnglishNumericToken(numStr) + ' square feet';
+                });
+                text = text.replace(/([\d,]+(?:\.\d+)?)\s*(m²|m2|sqm|sq\.?\s*m\b)/gi, function(m, numStr) {
+                    return self._expandEnglishNumericToken(numStr) + ' square meters';
+                });
+                text = text.replace(/([\d,]+(?:\.\d+)?)\s*(acres?)\b/gi, function(m, numStr, unit) {
+                    return self._expandEnglishNumericToken(numStr) + ' ' + unit.toLowerCase();
+                });
+
+                // 7. Room formats: 3+1, 3BR, 2BA
+                text = text.replace(/(\d+)\s*\+\s*(\d+)/g, function(m, r1, r2) {
+                    return self.numberToEnglishWords(parseInt(r1, 10)) + ' plus ' + self.numberToEnglishWords(parseInt(r2, 10));
+                });
+                text = text.replace(/\b(\d+)\s*(?:BR|BD)\b/gi, function(m, r) {
+                    return self.numberToEnglishWords(parseInt(r, 10)) + ' bedroom';
+                });
+                text = text.replace(/\b(\d+(?:\.5)?)\s*BA\b/gi, function(m, b) {
+                    return self._expandEnglishNumericToken(b) + ' bathroom';
+                });
+
+                // 8. Block / Parcel / Lot
+                text = text.replace(/\b(Block|Parcel|Lot)\s*[:#]?\s*(\d+)\b/gi, function(m, lbl, num) {
+                    return lbl.toLowerCase() + ' ' + self.numberToEnglishWords(parseInt(num, 10));
+                });
+
+                // 9. Remaining standalone numbers (including comma-grouped or decimal numbers)
+                text = text.replace(/\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+(?:\.\d+)?\b/g, function(match) {
+                    return self._expandEnglishNumericToken(match);
+                });
+
+                text = text.replace(/!+/g, '.');
+                text = text.replace(/,\s*,+/g, ', ');
+                text = text.replace(/\.\s*\.+/g, '. ');
+                text = text.replace(/,\s*\./g, '. ');
+                text = text.replace(/\s+/g, ' ').trim();
+                return text;
+            }
 
             // 1. Slaşları, taksimleri ve dik çizgileri doğal virgüle çevir (TTS 'bölü' demesin)
             text = text.replace(/\s*[\/\\]\s*/g, ', ');
@@ -203,6 +351,7 @@
          * Arayüzdeki kota rozetini ve sayacını günceller
          */
         updateQuotaUI: function() {
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
             const quotaBadge = document.getElementById('voiceQuotaDisplay');
             const quota = this.getQuotaStatus();
             if (quotaBadge) {
@@ -210,9 +359,11 @@
                     const isLow = quota.remaining <= 5;
                     const isLight = document.body && document.body.getAttribute('data-theme') === 'light';
                     const numColor = isLow ? '#dc2626' : (isLight ? '#047857' : '#34d399');
-                    quotaBadge.innerHTML = `🛡️ Admin (Nöral) • Kalan Kota: <strong class="voice-quota-val" style="color:${numColor}; font-weight:800;">${quota.remaining}/${quota.total}</strong>`;
+                    quotaBadge.innerHTML = isEn
+                        ? `🛡️ Admin (Neural) • Quota: <strong class="voice-quota-val" style="color:${numColor}; font-weight:800;">${quota.remaining}/${quota.total}</strong>`
+                        : `🛡️ Admin (Nöral) • Kalan Kota: <strong class="voice-quota-val" style="color:${numColor}; font-weight:800;">${quota.remaining}/${quota.total}</strong>`;
                 } else {
-                    quotaBadge.innerHTML = `<span class="voice-quota-free">⚡ Hızlı & Ücretsiz Seslendirme</span>`;
+                    quotaBadge.innerHTML = `<span class="voice-quota-free">${isEn ? '⚡ Fast & Free Voiceover' : '⚡ Hızlı & Ücretsiz Seslendirme'}</span>`;
                 }
             }
         },
@@ -237,27 +388,48 @@
          * Google Cloud Text-to-Speech API üzerinden Neural ses üretir
          */
         synthesizeGoogleNeural: async function(text, voiceType, speed) {
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
             const apiKey = this.getGoogleApiKey();
             if (!apiKey) {
-                throw new Error('Google Cloud API anahtarı bulunamadı.');
+                throw new Error(isEn ? 'Google Cloud API key not found.' : 'Google Cloud API anahtarı bulunamadı.');
             }
 
-            // Google Cloud Güncel Türkçe Nöral ve Stüdyo Sesleri (Chirp3-HD & Wavenet & Standard)
-            let googleVoiceName = 'tr-TR-Standard-B';
-            if (voiceType === 'charon_neural') {
-                googleVoiceName = 'tr-TR-Chirp3-HD-Charon';
-            } else if (voiceType === 'zephyr_neural') {
-                googleVoiceName = 'tr-TR-Chirp3-HD-Zephyr';
-            } else if (voiceType === 'ahmet_neural') {
-                googleVoiceName = this.isAdmin() ? 'tr-TR-Chirp3-HD-Achird' : 'tr-TR-Standard-B';
-            } else if (voiceType === 'emel_neural') {
-                googleVoiceName = this.isAdmin() ? 'tr-TR-Chirp3-HD-Aoede' : 'tr-TR-Standard-C';
-            } else if (voiceType === 'wavenet_male') {
-                googleVoiceName = 'tr-TR-Wavenet-B';
-            } else if (voiceType === 'wavenet_female') {
-                googleVoiceName = 'tr-TR-Wavenet-C';
-            } else if (voiceType === 'free_tts') {
-                googleVoiceName = 'tr-TR-Standard-A';
+            const langCode = isEn ? 'en-US' : 'tr-TR';
+            let googleVoiceName = isEn ? 'en-US-Standard-D' : 'tr-TR-Standard-B';
+
+            if (isEn) {
+                if (voiceType === 'charon_neural') {
+                    googleVoiceName = 'en-US-Chirp3-HD-Charon';
+                } else if (voiceType === 'zephyr_neural') {
+                    googleVoiceName = 'en-US-Chirp3-HD-Zephyr';
+                } else if (voiceType === 'ahmet_neural') {
+                    googleVoiceName = this.isAdmin() ? 'en-US-Chirp3-HD-Achird' : 'en-US-Standard-D';
+                } else if (voiceType === 'emel_neural') {
+                    googleVoiceName = this.isAdmin() ? 'en-US-Chirp3-HD-Aoede' : 'en-US-Standard-F';
+                } else if (voiceType === 'wavenet_male') {
+                    googleVoiceName = 'en-US-Wavenet-D';
+                } else if (voiceType === 'wavenet_female') {
+                    googleVoiceName = 'en-US-Wavenet-F';
+                } else if (voiceType === 'free_tts') {
+                    googleVoiceName = 'en-US-Standard-C';
+                }
+            } else {
+                // Google Cloud Güncel Türkçe Nöral ve Stüdyo Sesleri (Chirp3-HD & Wavenet & Standard)
+                if (voiceType === 'charon_neural') {
+                    googleVoiceName = 'tr-TR-Chirp3-HD-Charon';
+                } else if (voiceType === 'zephyr_neural') {
+                    googleVoiceName = 'tr-TR-Chirp3-HD-Zephyr';
+                } else if (voiceType === 'ahmet_neural') {
+                    googleVoiceName = this.isAdmin() ? 'tr-TR-Chirp3-HD-Achird' : 'tr-TR-Standard-B';
+                } else if (voiceType === 'emel_neural') {
+                    googleVoiceName = this.isAdmin() ? 'tr-TR-Chirp3-HD-Aoede' : 'tr-TR-Standard-C';
+                } else if (voiceType === 'wavenet_male') {
+                    googleVoiceName = 'tr-TR-Wavenet-B';
+                } else if (voiceType === 'wavenet_female') {
+                    googleVoiceName = 'tr-TR-Wavenet-C';
+                } else if (voiceType === 'free_tts') {
+                    googleVoiceName = 'tr-TR-Standard-A';
+                }
             }
 
             const speakingRate = parseFloat(speed) || 1.05;
@@ -265,7 +437,7 @@
             const payload = {
                 input: { text: text },
                 voice: {
-                    languageCode: 'tr-TR',
+                    languageCode: langCode,
                     name: googleVoiceName
                 },
                 audioConfig: {
@@ -309,7 +481,7 @@
                 return {
                     blob: blob,
                     url: URL.createObjectURL(blob),
-                    engine: 'Google Neural (' + googleVoiceName.replace('tr-TR-', '') + ')'
+                    engine: 'Google Neural (' + googleVoiceName.replace(/^(tr-TR|en-US)-/, '') + ')'
                 };
             } catch (fetchErr) {
                 clearTimeout(timeoutId);
@@ -318,11 +490,13 @@
         },
 
         /**
-         * Ücretsiz TTS Motoru (Puter kaldırıldı, doğrudan yerel motor + MP3 indirme akışı)
+         * Ücretsiz TTS Motoru (Yerel Web Speech API + Bulut akış)
          */
         synthesizeFreeTTS: async function(text, speed) {
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
+            const tl = isEn ? 'en' : 'tr';
             const cleanSnippet = encodeURIComponent(text.slice(0, 250));
-            const streamUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=tr&q=${cleanSnippet}`;
+            const streamUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${cleanSnippet}`;
 
             // 1. Tarayıcı Yerel Web Speech API (En hızlı, 0 gecikme, internet bağımsız)
             if ('speechSynthesis' in window) {
@@ -331,7 +505,7 @@
                     text: text,
                     rate: parseFloat(speed) || 1.05,
                     streamUrl: streamUrl,
-                    engine: 'Standart Türkçe Ses Motoru'
+                    engine: isEn ? 'Standard English Voice Engine' : 'Standart Türkçe Ses Motoru'
                 };
             }
 
@@ -341,7 +515,7 @@
                 streamUrl: streamUrl,
                 url: streamUrl,
                 audioElement: audio,
-                engine: 'Standart Bulut TTS'
+                engine: isEn ? 'Standard Cloud TTS' : 'Standart Bulut TTS'
             };
         },
 
@@ -350,15 +524,16 @@
          */
         generateVoiceover: async function() {
             if (this.isSynthesizing) return;
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
 
             const area = document.getElementById('aiText');
             let text = area ? area.value.trim() : (window.smartVoiceoverScript || '');
             if (!text) {
-                alert('Lütfen seslendirilecek reklam metnini yazın veya yapıştırın.');
+                alert(isEn ? 'Please enter or paste the promotional script to voice over.' : 'Lütfen seslendirilecek reklam metnini yazın veya yapıştırın.');
                 return;
             }
 
-            // 1. RAKAMLARI TÜRKÇE KELİMELERLE DEĞİŞTİR
+            // 1. RAKAMLARI AKTİF DİLDE KELİMELERLE DEĞİŞTİR
             text = this.convertNumbersToWords(text);
             if (area) area.value = text;
             window.smartVoiceoverScript = text;
@@ -384,11 +559,11 @@
             this.isSynthesizing = true;
             if (playBtn) {
                 playBtn.disabled = true;
-                playBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Ses Sentezleniyor...';
+                playBtn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> ${isEn ? 'Synthesizing...' : 'Ses Sentezleniyor...'}`;
             }
             if (statusIndicator) {
                 statusIndicator.style.display = 'block';
-                statusIndicator.innerHTML = '<span style="color:#38bdf8;"><i class="fa-solid fa-wand-magic-sparkles fa-spin"></i> Yapay zeka emlak reklamı seslendiriliyor...</span>';
+                statusIndicator.innerHTML = `<span style="color:#38bdf8;"><i class="fa-solid fa-wand-magic-sparkles fa-spin"></i> ${isEn ? 'Generating AI real estate voiceover...' : 'Yapay zeka emlak reklamı seslendiriliyor...'}</span>`;
             }
 
             let result = null;
@@ -403,17 +578,17 @@
                 // HD sesler Admin korumalıdır
                 if (isHdVoice && !isUserAdmin) {
                     if (statusIndicator) {
-                        statusIndicator.innerHTML = '<span style="color:#f59e0b;">ℹ️ HD Nöral sesler Admin onaylıdır. Standart motor ile seslendiriliyor...</span>';
+                        statusIndicator.innerHTML = `<span style="color:#f59e0b;">${isEn ? 'ℹ️ HD Neural voices require Admin access. Playing with Standard TTS...' : 'ℹ️ HD Nöral sesler Admin onaylıdır. Standart motor ile seslendiriliyor...'}</span>`;
                     }
                     result = await this.synthesizeFreeTTS(cleanSpeechText, selectedSpeed);
-                    usedEngine = 'Standart TTS Motoru';
+                    usedEngine = isEn ? 'Standard TTS Engine' : 'Standart TTS Motoru';
                 } else if (isNeuralVoice) {
                     if (isHdVoice && quota.isFull) {
                         if (statusIndicator) {
-                            statusIndicator.innerHTML = '<span style="color:#f59e0b;">⚠️ Nöral kota limiti aşıldı! Kesinti olmaması için Standart TTS motoruna aktarıldı.</span>';
+                            statusIndicator.innerHTML = `<span style="color:#f59e0b;">${isEn ? '⚠️ Neural quota reached! Switched seamlessly to Standard TTS.' : '⚠️ Nöral kota limiti aşıldı! Kesinti olmaması için Standart TTS motoruna aktarıldı.'}</span>`;
                         }
                         result = await this.synthesizeFreeTTS(cleanSpeechText, selectedSpeed);
-                        usedEngine = 'Standart TTS (Kota Aşımı Fallback)';
+                        usedEngine = isEn ? 'Standard TTS' : 'Standart TTS (Kota Aşımı Fallback)';
                     } else {
                         try {
                             result = await this.synthesizeGoogleNeural(cleanSpeechText, selectedVoice, selectedSpeed);
@@ -422,31 +597,33 @@
                         } catch (neuralErr) {
                             console.warn('[VoiceStudio] Nöral API hatası, fallback yapılıyor:', neuralErr);
                             if (statusIndicator) {
-                                statusIndicator.innerHTML = `<span style="color:#f59e0b;">⚠️ Nöral API uyarısı (${neuralErr.message || 'bağlantı'}). Standart TTS motoruna aktarılıyor...</span>`;
+                                statusIndicator.innerHTML = isEn
+                                    ? `<span style="color:#f59e0b;">⚠️ Neural API notice (${neuralErr.message || 'connection'}). Switching to Standard TTS...</span>`
+                                    : `<span style="color:#f59e0b;">⚠️ Nöral API uyarısı (${neuralErr.message || 'bağlantı'}). Standart TTS motoruna aktarılıyor...</span>`;
                             }
                             result = await this.synthesizeFreeTTS(cleanSpeechText, selectedSpeed);
-                            usedEngine = 'Standart TTS (API Fallback)';
+                            usedEngine = isEn ? 'Standard TTS' : 'Standart TTS (API Fallback)';
                         }
                     }
                 } else {
                     // Standart TTS
                     result = await this.synthesizeFreeTTS(cleanSpeechText, selectedSpeed);
-                    usedEngine = 'Standart TTS';
+                    usedEngine = isEn ? 'Standard TTS' : 'Standart TTS';
                 }
 
                 await this.handleAudioReady(result, usedEngine, cleanSpeechText, selectedSpeed);
 
             } catch (err) {
                 console.error('[VoiceStudio] Seslendirme genel hatası:', err);
-                alert('Seslendirme oluşturulurken bir hata oluştu:\n' + err.message);
+                alert((isEn ? 'An error occurred while generating voiceover:\n' : 'Seslendirme oluşturulurken bir hata oluştu:\n') + err.message);
                 if (statusIndicator) {
-                    statusIndicator.innerHTML = `<span style="color:#ef4444;">❌ Hata: ${err.message}</span>`;
+                    statusIndicator.innerHTML = `<span style="color:#ef4444;">❌ ${isEn ? 'Error' : 'Hata'}: ${err.message}</span>`;
                 }
             } finally {
                 this.isSynthesizing = false;
                 if (playBtn) {
                     playBtn.disabled = false;
-                    playBtn.innerHTML = '<i class="fa-solid fa-play" style="color:#10b981;"></i> Seslendir';
+                    playBtn.innerHTML = `<i class="fa-solid fa-play" style="color:#10b981;"></i> ${isEn ? 'Voiceover' : 'Seslendir'}`;
                 }
             }
         },
@@ -455,6 +632,7 @@
          * Başarıyla üretilen sesi DOM oynatıcısına ve indirme butonuna bağlar
          */
         handleAudioReady: async function(result, engineLabel, text, speed) {
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
             const player = document.getElementById('voiceoverAudioPlayer');
             const stopBtn = document.getElementById('btnVoiceoverStop');
             const downloadBtn = document.getElementById('btnVoiceoverDownload');
@@ -480,13 +658,13 @@
                     downloadBtn.classList.remove('disabled');
                     downloadBtn.style.opacity = '1';
                     downloadBtn.style.cursor = 'pointer';
-                    downloadBtn.setAttribute('title', 'Seslendirmeyi MP3 Olarak İndir');
+                    downloadBtn.setAttribute('title', isEn ? 'Download Voiceover as MP3' : 'Seslendirmeyi MP3 Olarak İndir');
                 }
 
                 if (statusIndicator) {
                     statusIndicator.innerHTML = `
                         <span style="color:#10b981;">
-                            <i class="fa-solid fa-circle-check"></i> Seslendirme hazır (${engineLabel}). MP3 olarak indirebilirsiniz.
+                            <i class="fa-solid fa-circle-check"></i> ${isEn ? `Voiceover ready (${engineLabel}). Ready to download MP3.` : `Seslendirme hazır (${engineLabel}). MP3 olarak indirebilirsiniz.`}
                         </span>
                     `;
                 }
@@ -519,19 +697,29 @@
                 if (statusIndicator) {
                     statusIndicator.innerHTML = `
                         <span style="color:#10b981;">
-                            <i class="fa-solid fa-circle-check"></i> Seslendirme hazır (${engineLabel}).
+                            <i class="fa-solid fa-circle-check"></i> ${isEn ? `Voiceover ready (${engineLabel}).` : `Seslendirme hazır (${engineLabel}).`}
                         </span>
                     `;
                 }
             } else if (result.isSpeechSynthesis) {
                 const self = this;
                 const utterance = new SpeechSynthesisUtterance(text);
-                utterance.lang = 'tr-TR';
+                utterance.lang = isEn ? 'en-US' : 'tr-TR';
                 utterance.rate = parseFloat(speed) || 1.05;
                 
                 const voices = window.speechSynthesis.getVoices();
-                const trVoice = voices.find(v => v.lang && v.lang.toLowerCase().includes('tr'));
-                if (trVoice) utterance.voice = trVoice;
+                if (isEn) {
+                    const enVoice = voices.find(v => v.lang && /^en[-_](us|gb)/i.test(v.lang) && /natural|neural|google|microsoft|samantha|daniel/i.test(v.name || ''))
+                        || voices.find(v => v.lang && /^en[-_](us|gb)/i.test(v.lang))
+                        || voices.find(v => v.lang && v.lang.toLowerCase().startsWith('en'));
+                    if (enVoice) {
+                        utterance.voice = enVoice;
+                        utterance.lang = enVoice.lang || 'en-US';
+                    }
+                } else {
+                    const trVoice = voices.find(v => v.lang && v.lang.toLowerCase().includes('tr'));
+                    if (trVoice) utterance.voice = trVoice;
+                }
 
                 utterance.onend = () => {
                     self.stopPlayback();
@@ -556,13 +744,13 @@
                     downloadBtn.classList.add('disabled');
                     downloadBtn.style.opacity = '0.5';
                     downloadBtn.style.cursor = 'not-allowed';
-                    downloadBtn.setAttribute('title', 'Standart ses motorunda MP3 indirme desteklenmez');
+                    downloadBtn.setAttribute('title', isEn ? 'MP3 download is not available in browser speech mode' : 'Standart ses motorunda MP3 indirme desteklenmez');
                 }
 
                 if (statusIndicator) {
                     statusIndicator.innerHTML = `
                         <span style="color:#10b981;">
-                            <i class="fa-solid fa-circle-check"></i> Seslendirme çalınıyor (${engineLabel}).
+                            <i class="fa-solid fa-circle-check"></i> ${isEn ? `Playing voiceover (${engineLabel}).` : `Seslendirme çalınıyor (${engineLabel}).`}
                         </span>
                     `;
                 }
@@ -615,7 +803,8 @@
                     document.body.removeChild(a);
                 }, 100);
             } else {
-                alert('Önce "Seslendir" butonuna basarak seslendirmeyi üretmelisiniz.');
+                const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
+                alert(isEn ? 'Please click "Voiceover" first to generate the audio.' : 'Önce "Seslendir" butonuna basarak seslendirmeyi üretmelisiniz.');
             }
         },
 
@@ -623,6 +812,7 @@
          * Formdaki güncel verileri yeniden tarar ve seslendirme metnini günceller
          */
         rescanFormAndRegenerate: function() {
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
             const freshData = {
                 title: document.getElementById('titleInput')?.value || document.getElementById('canvaTitle')?.value || document.getElementById('statusInput')?.value || document.getElementById('elBadge')?.textContent?.trim() || '',
                 price: document.getElementById('priceInput')?.value || document.getElementById('elPrice')?.textContent?.trim() || '',
@@ -635,6 +825,43 @@
                 parsel: document.getElementById('f_parsel')?.value || document.getElementById('parselInput')?.value || ((document.getElementById('c_adaParsel')?.value || document.getElementById('adaParselInput')?.value || '').split(/[\/,|]/)[1] || '').replace(/\D+/g, '') || '',
                 desc: document.getElementById('descInput')?.value || ''
             };
+
+            if (isEn) {
+                const rawLow = (freshData.desc + ' ' + freshData.title + ' ' + freshData.imar).toLowerCase();
+                const isLand = /\b(land|lot|parcel|plot|farmland|acre|arsa|tarla)\b/i.test(rawLow) || Boolean(freshData.ada || freshData.parsel);
+                const loc = (freshData.location || 'a prime sought-after location').replace(/\s*[\/\\|]\s*/g, ', ').trim();
+                let enScript = '';
+                if (isLand) {
+                    enScript = `An exceptional land investment opportunity is now on the market in ${loc}. `;
+                    enScript += `Positioned near major roads in a high-growth corridor, `;
+                    if (freshData.size) enScript += `this parcel spans ${freshData.size}, `;
+                    if (freshData.imar) enScript += `featuring ${freshData.imar} zoning ready for your vision. `;
+                    else enScript += `offering outstanding long-term appreciation potential. `;
+                    if (freshData.tapu) enScript += `Offered with ${freshData.tapu} ownership. `;
+                    if (freshData.price) enScript += `Listed at ${freshData.price}. `;
+                    enScript += `Contact us today to book a private site tour and full presentation.`;
+                } else {
+                    enScript = `Welcome to refined, comfortable living in ${loc}. `;
+                    enScript += `Ideally located close to transit links and daily amenities, `;
+                    if (freshData.rooms) enScript += `this property offers a bright ${freshData.rooms} layout, `;
+                    if (freshData.size) enScript += `with ${freshData.size} of generous living space, `;
+                    enScript += `combining modern design with lasting comfort. `;
+                    if (freshData.tapu) enScript += `Available with ${freshData.tapu} title. `;
+                    if (freshData.price) enScript += `Offered at ${freshData.price}. `;
+                    enScript += `Reach out today to schedule your private viewing.`;
+                }
+                const converted = this.convertNumbersToWords(enScript);
+                const area = document.getElementById('aiText');
+                if (area) area.value = converted;
+                window.smartVoiceoverScript = converted;
+                const ind = document.getElementById('autosave-indicator');
+                if (ind) {
+                    ind.innerHTML = '🔄 Form fields rescanned and voiceover script updated!';
+                    ind.style.opacity = '1';
+                    setTimeout(() => { ind.style.opacity = '0'; }, 2500);
+                }
+                return;
+            }
 
             if (typeof window.generateSmartVoiceoverScript === 'function') {
                 const newText = window.generateSmartVoiceoverScript(freshData, true);
@@ -658,11 +885,14 @@
          */
         refineVoiceoverWithAI: async function(instruction) {
             if (this.isRefining) return;
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
 
             const area = document.getElementById('aiText');
             let currentText = area ? area.value.trim() : (window.smartVoiceoverScript || '');
             if (!currentText) {
-                alert('Düzenlenecek bir seslendirme metni bulunamadı. Lütfen önce "Metni Süz" veya "Yeniden Tara" butonunu kullanın.');
+                alert(isEn
+                    ? 'No voiceover script found to refine. Please click "Extract Text" or "Rescan" first.'
+                    : 'Düzenlenecek bir seslendirme metni bulunamadı. Lütfen önce "Metni Süz" veya "Yeniden Tara" butonunu kullanın.');
                 return;
             }
 
@@ -672,7 +902,9 @@
                 finalInstruction = promptInput.value.trim();
             }
             if (!finalInstruction) {
-                finalInstruction = 'Daha akıcı, etkileyici ve samimi bir dille yeniden yaz';
+                finalInstruction = isEn
+                    ? 'Rewrite in a smoother, more persuasive and engaging real-estate tone'
+                    : 'Daha akıcı, etkileyici ve samimi bir dille yeniden yaz';
             }
 
             const statusIndicator = document.getElementById('voiceStudioStatus');
@@ -681,14 +913,23 @@
 
             if (statusIndicator) {
                 statusIndicator.style.display = 'block';
-                statusIndicator.innerHTML = `<span style="color:#a855f7;"><i class="fa-solid fa-wand-magic-sparkles fa-spin"></i> AI Komutu İşleniyor: "${finalInstruction}"...</span>`;
+                statusIndicator.innerHTML = `<span style="color:#a855f7;"><i class="fa-solid fa-wand-magic-sparkles fa-spin"></i> ${isEn ? 'Processing AI Command' : 'AI Komutu İşleniyor'}: "${finalInstruction}"...</span>`;
             }
 
             try {
                 const apiKey = (typeof window.getGeminiApiKey === 'function') ? window.getGeminiApiKey() : '';
-                
-                if (apiKey) {
-                    const aiPrompt = `Sen profesyonel bir emlak reklam yazarı ve spikerisin.
+                const aiPrompt = isEn
+                    ? `You are a professional real estate commercial copywriter and voiceover narrator.
+REWRITE the following real estate voiceover script in English according to this instruction: "${finalInstruction}".
+
+STRICT RULES:
+1. Keep it suitable for a property promo video or Instagram Reels/TikTok voiceover, around 40-55 seconds (70-110 words), in a polished, engaging, persuasive English tone.
+2. DO NOT USE ANY DIGITS (0-9)! Write out ALL numbers, bedroom counts, prices, and square footage / square meters in English WORDS! (e.g., instead of "$1,250,000" write "one million two hundred fifty thousand dollars", instead of "2,400 sq ft" write "two thousand four hundred square feet", instead of "3 Bed" write "three bedroom").
+3. Return ONLY the spoken voiceover script. Do not add quotation marks, titles, or explanatory notes.
+
+Current Script:
+${currentText}`
+                    : `Sen profesyonel bir emlak reklam yazarı ve spikerisin.
 Aşağıdaki Türkçe emlak reklam seslendirme metnini şu yönergeye göre YENİDEN YAZ: "${finalInstruction}".
 
 ÖNEMLİ KURALLAR:
@@ -699,6 +940,8 @@ Aşağıdaki Türkçe emlak reklam seslendirme metnini şu yönergeye göre YEN�
 Mevcut Metin:
 ${currentText}`;
 
+                let refinedText = '';
+                if (apiKey) {
                     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
                     const res = await fetch(url, {
                         method: 'POST',
@@ -710,47 +953,68 @@ ${currentText}`;
                     });
 
                     const data = await res.json();
-                    let refinedText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                    if (refinedText) {
-                        refinedText = refinedText.replace(/^["']|["']$/g, '').trim();
-                        refinedText = self.convertNumbersToWords(refinedText);
-                        if (area) area.value = refinedText;
-                        window.smartVoiceoverScript = refinedText;
-
-                        if (statusIndicator) {
-                            statusIndicator.innerHTML = '<span style="color:#10b981;"><i class="fa-solid fa-circle-check"></i> Seslendirme metni başarıyla güncellendi!</span>';
-                            setTimeout(() => { if (!self.isPlaying) statusIndicator.style.display = 'none'; }, 3000);
+                    refinedText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                } else {
+                    try {
+                        const wRes = await fetch('https://small-lab-3110.emlakstudyomtr.workers.dev', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-Emlak-Client': 'emlak-studiom-v7'
+                            },
+                            body: JSON.stringify({ prompt: aiPrompt, text: aiPrompt, lang: isEn ? 'en' : 'tr', action: 'chat' })
+                        });
+                        const wData = await wRes.json();
+                        if (wData && wData.success && wData.data) {
+                            refinedText = wData.data.reply || (typeof wData.data.description === 'string' && !wData.data.description.startsWith('{') ? wData.data.description : '');
                         }
-                        if (promptInput) promptInput.value = '';
-                        return;
+                    } catch (_) {}
+                }
+
+                if (refinedText) {
+                    refinedText = refinedText.replace(/^["']|["']$/g, '').trim();
+                    refinedText = self.convertNumbersToWords(refinedText);
+                    if (area) area.value = refinedText;
+                    window.smartVoiceoverScript = refinedText;
+
+                    if (statusIndicator) {
+                        statusIndicator.innerHTML = `<span style="color:#10b981;"><i class="fa-solid fa-circle-check"></i> ${isEn ? 'Voiceover script updated!' : 'Seslendirme metni başarıyla güncellendi!'}</span>`;
+                        setTimeout(() => { if (!self.isPlaying) statusIndicator.style.display = 'none'; }, 3000);
                     }
+                    if (promptInput) promptInput.value = '';
+                    return;
                 }
 
                 // API Key yoksa veya başarısız olursa akıllı yerel kural motoruyla uyarla
                 let localRefined = currentText;
-                if (finalInstruction.includes('kısa') || finalInstruction.includes('özet')) {
+                const lowInst = finalInstruction.toLowerCase();
+                if (lowInst.includes('kısa') || lowInst.includes('özet') || lowInst.includes('short') || lowInst.includes('summary')) {
                     const sentences = currentText.split(/[.!?]+/).filter(s => s.trim().length > 5);
                     if (sentences.length > 2) {
                         localRefined = sentences[0].trim() + '. ' + sentences[sentences.length - 1].trim() + '.';
                     }
-                } else if (finalInstruction.includes('lüks') || finalInstruction.includes('prestij')) {
-                    localRefined = localRefined.replace(/fırsat/gi, 'seçkin ayrıcalık').replace(/güzel/gi, 'kusursuz ve prestijli');
-                } else if (finalInstruction.includes('yatırım')) {
-                    localRefined += ' Bölgenin en yüksek prim vadeden bu gayrimenkulü, yatırımcısına bugünden kazandırmaya hazır!';
+                } else if (lowInst.includes('lüks') || lowInst.includes('prestij') || lowInst.includes('luxury') || lowInst.includes('prestige')) {
+                    localRefined = isEn
+                        ? localRefined.replace(/\bopportunity\b/gi, 'exclusive offering').replace(/\bgreat\b/gi, 'prestigious and refined')
+                        : localRefined.replace(/fırsat/gi, 'seçkin ayrıcalık').replace(/güzel/gi, 'kusursuz ve prestijli');
+                } else if (lowInst.includes('yatırım') || lowInst.includes('invest') || lowInst.includes('roi')) {
+                    localRefined += isEn
+                        ? ' Offering exceptional appreciation potential in this prime market, this property is ready to deliver strong returns from day one.'
+                        : ' Bölgenin en yüksek prim vadeden bu gayrimenkulü, yatırımcısına bugünden kazandırmaya hazır!';
                 }
                 localRefined = self.convertNumbersToWords(localRefined);
                 if (area) area.value = localRefined;
                 window.smartVoiceoverScript = localRefined;
 
                 if (statusIndicator) {
-                    statusIndicator.innerHTML = '<span style="color:#10b981;"><i class="fa-solid fa-circle-check"></i> Metin kural motoruyla güncellendi!</span>';
+                    statusIndicator.innerHTML = `<span style="color:#10b981;"><i class="fa-solid fa-circle-check"></i> ${isEn ? 'Script updated!' : 'Metin kural motoruyla güncellendi!'}</span>`;
                     setTimeout(() => { if (!self.isPlaying) statusIndicator.style.display = 'none'; }, 3000);
                 }
 
             } catch (err) {
                 console.error('[VoiceStudio] AI komut hatası:', err);
                 if (statusIndicator) {
-                    statusIndicator.innerHTML = `<span style="color:#ef4444;">❌ Düzenleme hatası: ${err.message}</span>`;
+                    statusIndicator.innerHTML = `<span style="color:#ef4444;">❌ ${isEn ? 'Refinement error' : 'Düzenleme hatası'}: ${err.message}</span>`;
                 }
             } finally {
                 this.isRefining = false;

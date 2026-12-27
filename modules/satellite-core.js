@@ -2035,11 +2035,18 @@
          */
         buildLocationCandidates: function(raw) {
             if (!raw) return [];
+            const isEnMode = !!(window.ES_I18N && window.ES_I18N.isEn());
             // Unicode replacement karakterlerini, soru işaretlerini, ikonları ve baştaki özel karakterleri temizle
             const cleaned = raw.replace(/[\ufffd\?📍📌📐🏢🏠🛣️🌿*]/giu, '')
-                               .replace(/^[^\p{L}\p{N}]+/u, '')
+                               .replace(/^[^\p{L}\p{N}\-+]+/u, '')
                                .trim();
             const candidates = [];
+
+            if (isEnMode) {
+                candidates.push(cleaned);
+                candidates.push(cleaned.replace(/[\/\\|]+/g, ', '));
+                candidates.push(cleaned.replace(/[\/\\|]+/g, ' '));
+            }
 
             // Parçalara böl (/, \, |, ;, tire veya virgül vb.)
             const rawParts = cleaned.split(/[\/\\|,;]+/).map(p => p.trim()).filter(Boolean);
@@ -2113,11 +2120,12 @@
          * Nominatim Geocoding ile Arama Yapar (Akıllı Hiyerarşik Arama)
          */
         searchLocation: async function(query) {
+            const isEnMode = !!(window.ES_I18N && window.ES_I18N.isEn());
             const input = document.getElementById('satSearchInput');
             let q = query || (input ? input.value : '');
-            // Temizleme: baştaki soru işaretleri veya bozuk karakterleri gider
+            // Temizleme: baştaki soru işaretleri veya bozuk karakterleri gider (negatif enlem/boylam '-' işaretini koru)
             q = q.replace(/[\ufffd\?📍📌📐🏢🏠🛣️🌿*]/giu, '')
-                 .replace(/^[^\p{L}\p{N}]+/u, '')
+                 .replace(/^[^\p{L}\p{N}\-+]+/u, '')
                  .trim();
 
             if (input && input.value !== q) {
@@ -2125,13 +2133,45 @@
             }
 
             if (!q) {
-                alert('Lütfen aramak istediğiniz il, ilçe veya mahalle adını yazın.');
+                alert(isEnMode ? 'Please enter a city, address, or lat, lng coordinates.' : 'Lütfen aramak istediğiniz il, ilçe veya mahalle adını yazın.');
                 return;
+            }
+
+            // Doğrudan "lat, lng" koordinat girişi desteği
+            const coordMatch = q.match(/^([\-+]?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*([\-+]?\d{1,3}(?:\.\d+)?)$/);
+            if (coordMatch) {
+                const cLat = parseFloat(coordMatch[1]);
+                const cLng = parseFloat(coordMatch[2]);
+                if (!isNaN(cLat) && !isNaN(cLng) && cLat >= -90 && cLat <= 90 && cLng >= -180 && cLng <= 180) {
+                    const coordZoom = (this.activeLayer === 'esri_sat') ? 16 : 18;
+                    this.currentLat = cLat;
+                    this.currentLng = cLng;
+                    this.currentZoom = coordZoom;
+                    if (typeof L !== 'undefined' && L.latLng) {
+                        this.markerLatLng = L.latLng(cLat, cLng);
+                    }
+                    const coordDisp = `${cLat.toFixed(5)}, ${cLng.toFixed(5)}`;
+                    this.updateFoundAddressBadge(coordDisp);
+                    SatelliteMapModule.flyTo(cLat, cLng, coordZoom);
+                    this.saveLastLocation({
+                        address: coordDisp,
+                        lat: cLat,
+                        lng: cLng,
+                        zoom: coordZoom,
+                        markerLat: cLat,
+                        markerLng: cLng,
+                        markerText: this.customMarkerText
+                    });
+                    if (typeof window.showAppToast === 'function') {
+                        window.showAppToast(isEnMode ? `Location found: ${coordDisp}` : `Konum bulundu: ${coordDisp}`, 'success');
+                    }
+                    return;
+                }
             }
 
             const searchBtn = document.getElementById('satSearchBtn');
             if (searchBtn) {
-                searchBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Bulunuyor...';
+                searchBtn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${isEnMode ? 'Searching...' : 'Bulunuyor...'}`;
                 searchBtn.disabled = true;
             }
 
@@ -2163,7 +2203,9 @@
                         await new Promise(r => setTimeout(r, 1100 - sinceLast));
                     }
                     SatelliteMapModule._lastNominatimAt = Date.now();
-                    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cand)}&countrycodes=tr&limit=1`;
+                    const url = isEnMode
+                        ? `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cand)}&accept-language=en&limit=1`
+                        : `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cand)}&countrycodes=tr&limit=1`;
                     const geoCtrl = new AbortController();
                     const geoTimeout = setTimeout(() => geoCtrl.abort(), 6000);
                     let res;
@@ -2180,9 +2222,9 @@
                     if (data && data.length > 0) {
                         const disp = data[0].display_name;
 
-                        // 🛡️ İLÇE TUTARLILIK DOĞRULAMASI:
+                        // 🛡️ İLÇE TUTARLILIK DOĞRULAMASI (TR Modu):
                         // Eğer kullanıcı belirli bir ilçe aramışsa (örn: İscehisar), harita başka bir ilçedeki (örn: Bolvadin) aynı isimli mahalleye ASLA gitmemelidir!
-                        if (targetDistrict) {
+                        if (!isEnMode && targetDistrict) {
                             const normDist = this.turkishNormalize(targetDistrict);
                             const normDisp = this.turkishNormalize(disp);
                             if (!normDisp.includes(normDist)) {
@@ -2201,7 +2243,7 @@
             }
 
             if (searchBtn) {
-                searchBtn.innerHTML = '<i class="fas fa-search"></i> Bul';
+                searchBtn.innerHTML = `<i class="fas fa-search"></i> ${isEnMode ? 'Find' : 'Bul'}`;
                 searchBtn.disabled = false;
             }
 
@@ -2218,7 +2260,7 @@
                     targetZoom = 15;
                 }
                 const low = matchedCandidate.toLowerCase();
-                if (low.includes('ada') || low.includes('parsel') || low.includes('sokak') || low.includes('cadde')) {
+                if (low.includes('ada') || low.includes('parsel') || low.includes('sokak') || low.includes('cadde') || low.includes('street') || low.includes('ave') || low.includes('road') || low.includes('blvd')) {
                     targetZoom = 17;
                 }
                 if (this.activeLayer === 'esri_sat' && targetZoom > 16) {
@@ -2232,7 +2274,7 @@
                 this.markerLatLng = L.latLng(lat, lng);
 
                 // Pin üzerindeki başlık metnini yer adıyla otomatik güncelle (Örn: "SELÇUKLU", "YALIOBA" veya "NAİPKÖY")
-                let placeName = targetNeighborhood || foundResult.name || '';
+                let placeName = isEnMode ? (foundResult.name || '') : (targetNeighborhood || foundResult.name || '');
                 if (!placeName && foundResult.display_name) {
                     placeName = foundResult.display_name.split(',')[0].trim();
                 }
@@ -2241,8 +2283,8 @@
                 }
                 placeName = placeName.replace(/(?:^|\s+)(mahallesi|mah|mh|köyü|köy)(?=[.,:;\s]|$)/giu, ' ').replace(/[.,:;]/g, '').trim();
 
-                if (placeName && (!this.userManuallyChangedMarkerText || this.customMarkerText === 'PORTFÖYÜMÜZ')) {
-                    this.customMarkerText = placeName.toLocaleUpperCase('tr-TR');
+                if (placeName && (!this.userManuallyChangedMarkerText || this.customMarkerText === 'PORTFÖYÜMÜZ' || this.customMarkerText === 'OUR LISTING')) {
+                    this.customMarkerText = isEnMode ? placeName.toUpperCase() : placeName.toLocaleUpperCase('tr-TR');
                     const textInput = document.getElementById('satMarkerCustomTextInput');
                     if (textInput) textInput.value = this.customMarkerText;
                     this.updateLivePinOverlay();
@@ -2250,7 +2292,7 @@
 
                 // Temiz gösterim adresi (Eğer mahalle OpenStreetMap'te ayrı çizilmemişse ilçe + mahalle etiketi oluştur)
                 let cleanDisplay = '';
-                if (targetDistrict && targetNeighborhood && !this.turkishNormalize(foundResult.display_name).includes(this.turkishNormalize(targetNeighborhood))) {
+                if (!isEnMode && targetDistrict && targetNeighborhood && !this.turkishNormalize(foundResult.display_name).includes(this.turkishNormalize(targetNeighborhood))) {
                     cleanDisplay = `${targetDistrict}, ${targetProvince} (${targetNeighborhood} Mah.)`;
                 } else {
                     cleanDisplay = foundResult.display_name
@@ -2274,10 +2316,12 @@
                 });
 
                 if (typeof window.showAppToast === 'function') {
-                    window.showAppToast(`Konum bulundu: ${cleanDisplay}`, 'success');
+                    window.showAppToast(isEnMode ? `Location found: ${cleanDisplay}` : `Konum bulundu: ${cleanDisplay}`, 'success');
                 }
             } else {
-                alert(`"${q}" için haritada kesin sonuç bulunamadı. Lütfen il ve ilçe adını kontrol ediniz.`);
+                alert(isEnMode
+                    ? `No exact map match found for "${q}". Please check the address, city, or coordinates.`
+                    : `"${q}" için haritada kesin sonuç bulunamadı. Lütfen il ve ilçe adını kontrol ediniz.`);
             }
         },
 
@@ -2285,9 +2329,10 @@
          * Tarayıcı GPS Konumunu Alır
          */
         locateCurrentPosition: function() {
+            const isEnMode = !!(window.ES_I18N && window.ES_I18N.isEn());
             const geoBtn = document.getElementById('satGeoBtn');
             if (!navigator.geolocation) {
-                alert('Tarayıcınız konum servisini desteklemiyor.');
+                alert(isEnMode ? 'Your browser does not support geolocation.' : 'Tarayıcınız konum servisini desteklemiyor.');
                 return;
             }
 
@@ -2299,17 +2344,17 @@
             navigator.geolocation.getCurrentPosition(
                 pos => {
                     if (geoBtn) {
-                        geoBtn.innerHTML = '<i class="fas fa-location-crosshairs"></i> Konumum';
+                        geoBtn.innerHTML = `<i class="fas fa-location-crosshairs"></i> ${isEnMode ? 'My Location' : 'Konumum'}`;
                         geoBtn.disabled = false;
                     }
                     SatelliteMapModule.flyTo(pos.coords.latitude, pos.coords.longitude, 18);
                 },
                 err => {
                     if (geoBtn) {
-                        geoBtn.innerHTML = '<i class="fas fa-location-crosshairs"></i> Konumum';
+                        geoBtn.innerHTML = `<i class="fas fa-location-crosshairs"></i> ${isEnMode ? 'My Location' : 'Konumum'}`;
                         geoBtn.disabled = false;
                     }
-                    alert('Konum alınamadı. Lütfen tarayıcınızda konum iznini kontrol edin.');
+                    alert(isEnMode ? 'Could not get location. Please check location permissions in your browser.' : 'Konum alınamadı. Lütfen tarayıcınızda konum iznini kontrol edin.');
                 },
                 { enableHighAccuracy: true, timeout: 8000 }
             );
@@ -5035,9 +5080,13 @@
         },
 
         /**
-         * TKGM Parsel Sorgu'da Açar (Özel Boyutlu Pop-up)
+         * TKGM Parsel Sorgu'da veya Küresel Kadastro Merkezi'nde Açar
          */
         openInTKGM: function() {
+            if (window.ES_I18N && window.ES_I18N.isEn() && typeof this.openGlobalCadastreHub === 'function') {
+                this.openGlobalCadastreHub();
+                return;
+            }
             const w = Math.min(1100, window.screen.availWidth - 80);
             const h = Math.min(800, window.screen.availHeight - 80);
             const left = Math.round((window.screen.availWidth - w) / 2);

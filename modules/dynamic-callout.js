@@ -27,6 +27,15 @@
             .replace(/"/g, '&quot;');
     }
 
+    function _dcoIsEn() {
+        return !!(window.ES_I18N && typeof window.ES_I18N.isEn === 'function' && window.ES_I18N.isEn());
+    }
+
+    function _dcoT(str) {
+        if (str === null || str === undefined || str === '') return str || '';
+        return (typeof window.t === 'function') ? window.t(str) : str;
+    }
+
     function isLightHex(hex) {
         const clean = HEX_RE.test(String(hex || '').trim()) ? String(hex).trim() : '#0f172a';
         const r = parseInt(clean.slice(1, 3), 16);
@@ -943,10 +952,25 @@
         wrap.style.left = Math.max(90, Math.round((cW - targetW) / 2) + (existingCallouts > 0 ? stagger : 0)) + 'px';
         wrap.style.top = Math.max(80, Math.round((cH - targetH) / 2) + (existingCallouts > 0 ? stagger : 0)) + 'px';
 
+        const origTrName = tpl.name || 'Sade Callout';
+        const origTrBadge = tpl.badge || '';
+        const origTrTitle = tpl.title || 'BAŞLIK';
+        const origTrSub = tpl.subtitle || '';
+        const useEn = _dcoIsEn();
+
+        const initName = useEn ? _dcoT(origTrName) : origTrName;
+        const initBadge = useEn ? _dcoT(origTrBadge) : origTrBadge;
+        const initTitle = useEn ? _dcoT(origTrTitle) : origTrTitle;
+        const initSub = useEn ? _dcoT(origTrSub) : origTrSub;
+
         wrap.dataset.dynamicId = tpl.id || '';
-        wrap.dataset.name = tpl.name || 'Sade Callout';
-        wrap.dataset.itemName = tpl.name || 'Sade Callout';
-        wrap.dataset.category = 'Mixkit Sade Callout';
+        wrap.dataset.origTrName = origTrName;
+        wrap.dataset.origTrBadge = origTrBadge;
+        wrap.dataset.origTrTitle = origTrTitle;
+        wrap.dataset.origTrSub = origTrSub;
+        wrap.dataset.name = initName;
+        wrap.dataset.itemName = initName;
+        wrap.dataset.category = useEn ? _dcoT('Mixkit Sade Callout') : 'Mixkit Sade Callout';
         wrap.dataset.customW = String(targetW);
         wrap.dataset.customH = String(targetH);
         wrap.dataset.defaultWidth = String(targetW);
@@ -972,9 +996,9 @@
         wrap.dataset.dcoFontSize = String(Math.max(6, Math.round((tpl.fontSize || 14) * formatRatio * 10) / 10));
         wrap.dataset.dcoPadding = String(Math.max(4, Math.round(12 * formatRatio)));
         wrap.dataset.dcoBottomRule = tpl.bottomRule ? 'true' : 'false';
-        wrap.dataset.dcoBadge = tpl.badge || '';
-        wrap.dataset.dcoTitle = tpl.title || 'BAŞLIK';
-        wrap.dataset.dcoSubtitle = tpl.subtitle || '';
+        wrap.dataset.dcoBadge = initBadge;
+        wrap.dataset.dcoTitle = initTitle;
+        wrap.dataset.dcoSubtitle = initSub;
 
         const svgNS = 'http://www.w3.org/2000/svg';
         const leaderSvg = document.createElementNS(svgNS, 'svg');
@@ -995,41 +1019,41 @@
 
         const tipHandle = document.createElement('div');
         tipHandle.className = 'dco-tip-handle';
-        tipHandle.title = 'Ok ucunu istediğiniz yöne sürükleyin';
+        tipHandle.title = _dcoT('Ok ucunu istediğiniz yöne sürükleyin');
 
         const controls = document.createElement('div');
         controls.className = 'callout-controls cbtn-del';
-        controls.title = 'Sil';
+        controls.title = _dcoT('Sil');
         controls.style.cssText = 'position:absolute; bottom:-8px; left:-8px; cursor:pointer; z-index:100; display:none;';
         controls.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:block; pointer-events:none;"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
 
         const resizer = document.createElement('div');
         resizer.className = 'callout-resizer';
-        resizer.title = 'Kutu Boyutlandır';
+        resizer.title = _dcoT('Kutu Boyutlandır');
         resizer.style.cssText = 'position:absolute; bottom:-8px; right:-8px; cursor:nwse-resize; z-index:100; display:none;';
         resizer.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:block; pointer-events:none;"><path d="M21 15v6h-6M3 9V3h6M21 21l-7-7M3 3l7 7"></path></svg>';
 
         const rotator = document.createElement('div');
         rotator.className = 'callout-rotator';
-        rotator.title = 'Döndür';
+        rotator.title = _dcoT('Döndür');
         rotator.style.cssText = 'position:absolute; top:-28px; left:50%; transform:translateX(-50%); cursor:grab; display:none; z-index:100;';
         rotator.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:block; pointer-events:none;"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.22-10.27l-5.3 5.3"></path></svg>';
 
         const lockBtn = document.createElement('div');
         lockBtn.className = 'callout-lock-btn';
-        lockBtn.title = 'Kilitle';
+        lockBtn.title = _dcoT('Kilitle');
         lockBtn.style.cssText = 'position:absolute; top:-8px; right:-8px; cursor:pointer; display:flex; z-index:100;';
         lockBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:block; pointer-events:none;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>';
 
         const hw = document.createElement('div');
         hw.className = 'callout-handle-width';
-        hw.title = 'Genişlik';
+        hw.title = _dcoT('Genişlik');
         hw.style.cssText = 'position:absolute; right:-8px; top:50%; transform:translateY(-50%); cursor:ew-resize; z-index:100; display:none;';
         hw.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:block; pointer-events:none;"><path d="M21 12H3M7 8l-4 4 4 4M17 8l4 4-4 4"></path></svg>';
 
         const hl = document.createElement('div');
         hl.className = 'callout-handle-length';
-        hl.title = 'Yükseklik';
+        hl.title = _dcoT('Yükseklik');
         hl.style.cssText = 'position:absolute; bottom:-8px; left:50%; transform:translateX(-50%); cursor:ns-resize; z-index:100; display:none;';
         hl.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:block; pointer-events:none;"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"></path></svg>';
 
@@ -1385,7 +1409,7 @@
 
         const tipHandle = document.createElement('div');
         tipHandle.className = 'dco-tip-handle';
-        tipHandle.title = 'Ok ucunu istediğiniz yöne sürükleyin';
+        tipHandle.title = _dcoT('Ok ucunu istediğiniz yöne sürükleyin');
 
         wrap.insertBefore(leaderSvg, wrap.firstChild);
         wrap.appendChild(tipHandle);
@@ -1538,7 +1562,8 @@
             `;
             textLeftX = boxX + 42;
         } else if (shape === 'floating-tab') {
-            const tabText = escapeHtml(tpl.badge || 'BİLGİ');
+            const rawTab = tpl.badge || 'BİLGİ';
+            const tabText = escapeHtml(_dcoIsEn() ? _dcoT(rawTab) : rawTab);
             shapeSvg = `
                 <rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}" rx="6" fill="#ffffff" stroke="${strokeCol}" stroke-width="${strokeW}"/>
                 <rect x="${boxX + 8}" y="${boxY - 9}" width="72" height="12" rx="3" fill="${accent}"/>
@@ -1603,6 +1628,8 @@
 
         const titleY = isBorderless ? (boxY + boxH - 18) : (boxY + Math.round(boxH * 0.44));
         const subY = isBorderless ? (boxY + boxH - 7) : (boxY + Math.round(boxH * 0.75));
+        const prevTitle = _dcoIsEn() ? _dcoT(tpl.title || '') : (tpl.title || '');
+        const prevSub = tpl.subtitle ? (_dcoIsEn() ? _dcoT(tpl.subtitle) : tpl.subtitle) : '';
 
         return `
             <svg data-dco-preview="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 72" width="260" height="72">
@@ -1611,11 +1638,88 @@
                 ${tipPrev}
                 ${shapeSvg}
                 ${iconSvgMarkup}
-                <text x="${textLeftX}" y="${titleY}" fill="${inkCol}" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="800">${escapeHtml(tpl.title)}</text>
-                ${tpl.subtitle ? `<text x="${textLeftX}" y="${subY}" fill="${inkCol}" opacity="0.72" font-family="Inter,Segoe UI,sans-serif" font-size="9" font-weight="600">${escapeHtml(tpl.subtitle)}</text>` : ''}
+                <text x="${textLeftX}" y="${titleY}" fill="${inkCol}" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="800">${escapeHtml(prevTitle)}</text>
+                ${prevSub ? `<text x="${textLeftX}" y="${subY}" fill="${inkCol}" opacity="0.72" font-family="Inter,Segoe UI,sans-serif" font-size="9" font-weight="600">${escapeHtml(prevSub)}</text>` : ''}
             </svg>
         `;
     }
+
+    let _lastDcoSyncedLang = null;
+    function syncLanguage(langOverride) {
+        const lang = langOverride || ((window.ES_I18N && typeof window.ES_I18N.getLang === 'function') ? window.ES_I18N.getLang() : 'tr');
+        if (_lastDcoSyncedLang === lang) return;
+        _lastDcoSyncedLang = lang;
+        const toEn = (lang === 'en');
+
+        // 1. Update unedited dynamic callouts on canvas
+        let updatedAny = false;
+        document.querySelectorAll('.callout-wrap.dynamic-callout-wrap').forEach(wrap => {
+            const trBadge = wrap.dataset.origTrBadge;
+            const trTitle = wrap.dataset.origTrTitle;
+            const trSub = wrap.dataset.origTrSub;
+            const trName = wrap.dataset.origTrName;
+            if (trTitle === undefined && trBadge === undefined && trSub === undefined) return;
+
+            const enBadge = trBadge ? _dcoT(trBadge) : '';
+            const enTitle = trTitle ? _dcoT(trTitle) : '';
+            const enSub = trSub ? _dcoT(trSub) : '';
+            const enName = trName ? _dcoT(trName) : '';
+
+            const curBadge = wrap.dataset.dcoBadge || '';
+            const curTitle = wrap.dataset.dcoTitle || '';
+            const curSub = wrap.dataset.dcoSubtitle || '';
+
+            const badgeUnedited = (trBadge !== undefined) && (curBadge === trBadge || curBadge === enBadge);
+            const titleUnedited = (trTitle !== undefined) && (curTitle === trTitle || curTitle === enTitle);
+            const subUnedited = (trSub !== undefined) && (curSub === trSub || curSub === enSub);
+
+            if (badgeUnedited && titleUnedited && subUnedited) {
+                wrap.dataset.dcoBadge = toEn ? enBadge : (trBadge || '');
+                wrap.dataset.dcoTitle = toEn ? enTitle : (trTitle || '');
+                wrap.dataset.dcoSubtitle = toEn ? enSub : (trSub || '');
+                if (trName) {
+                    const nextName = toEn ? enName : trName;
+                    wrap.dataset.name = nextName;
+                    wrap.dataset.itemName = nextName;
+                }
+                wrap.dataset.category = toEn ? _dcoT('Mixkit Sade Callout') : 'Mixkit Sade Callout';
+                applyCardVisuals(wrap);
+                updatedAny = true;
+
+                const card = wrap.querySelector(':scope > .dco-card');
+                const isSel = wrap.classList.contains('el-selected') || window.selectedEl === wrap || window.selectedEl === card || window.selectedCalloutEl === wrap || window.selectedCalloutEl === card;
+                if (isSel) {
+                    const lt = document.getElementById('coLabelText');
+                    if (lt) {
+                        lt.value = [wrap.dataset.dcoBadge, wrap.dataset.dcoTitle, wrap.dataset.dcoSubtitle].filter(Boolean).join('\n');
+                    }
+                }
+            }
+        });
+
+        // 2. Refresh Mixkit gallery preview SVGs & card titles if section exists
+        const mixkitSec = document.getElementById('dynamicMixkitSection');
+        if (mixkitSec && Array.isArray(window.MIXKIT_CALLOUT_TEMPLATES)) {
+            const tplMap = new Map(window.MIXKIT_CALLOUT_TEMPLATES.map(t => [t.id, t]));
+            mixkitSec.querySelectorAll('.callout-svg-btn[data-dco-id]').forEach(cardEl => {
+                const tpl = tplMap.get(cardEl.dataset.dcoId);
+                if (!tpl) return;
+                const prevBox = cardEl.querySelector('.callout-svg-preview');
+                const nameBox = cardEl.querySelector('.callout-svg-name');
+                if (prevBox) prevBox.innerHTML = renderPreviewCard(tpl);
+                if (nameBox) nameBox.textContent = toEn ? _dcoT(tpl.name) : tpl.name;
+            });
+        }
+
+        if (updatedAny && typeof window.renderLayers === 'function') {
+            window.renderLayers();
+        }
+    }
+
+    if (window.AppBus && typeof window.AppBus.on === 'function') {
+        window.AppBus.on('lang:changed', (payload) => syncLanguage(payload && payload.lang));
+    }
+    window.addEventListener('es:langchange', (ev) => syncLanguage(ev && ev.detail && ev.detail.lang));
 
     function rehydrateAll() {
         document.querySelectorAll('.callout-wrap.dynamic-callout-wrap, .callout-wrap.dco-upgraded-wrap').forEach(wrap => {
@@ -1640,6 +1744,7 @@
         renderMixedSvgPreview,
         renderPreviewCard,
         rehydrateAll,
+        syncLanguage,
         resetPointerDirection(wrap) {
             if (!wrap) return;
             wrap.dataset.dcoTipX = wrap.dataset.dcoDefaultTipX || '-68';

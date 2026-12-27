@@ -32,8 +32,9 @@
     };
 
     window.testGeminiApiKey = async function(key) {
+        const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
         const apiKey = key || window.getGeminiApiKey();
-        if (!apiKey) return { success: false, message: 'API Anahtarı girilmedi.' };
+        if (!apiKey) return { success: false, message: isEn ? 'API Key not entered.' : 'API Anahtarı girilmedi.' };
 
         try {
             const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
@@ -41,19 +42,19 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    contents: [{ parts: [{ text: 'Merhaba Gemini, sadece "TAMAM" yaz.' }] }],
+                    contents: [{ parts: [{ text: isEn ? 'Hello Gemini, reply ONLY with "OK".' : 'Merhaba Gemini, sadece "TAMAM" yaz.' }] }],
                     generationConfig: { maxOutputTokens: 10 }
                 })
             });
             const data = await res.json();
             if (data.candidates && data.candidates[0]?.content?.parts[0]?.text) {
-                return { success: true, message: 'Gemini API bağlantısı başarılı!' };
+                return { success: true, message: isEn ? 'Gemini API connected successfully!' : 'Gemini API bağlantısı başarılı!' };
             } else if (data.error) {
-                return { success: false, message: data.error.message || 'API Hatası oluştu.' };
+                return { success: false, message: data.error.message || (isEn ? 'An API error occurred.' : 'API Hatası oluştu.') };
             }
-            return { success: false, message: 'Geçersiz API yanıtı.' };
+            return { success: false, message: isEn ? 'Invalid API response.' : 'Geçersiz API yanıtı.' };
         } catch (err) {
-            return { success: false, message: err.message || 'Bağlantı hatası.' };
+            return { success: false, message: err.message || (isEn ? 'Connection error.' : 'Bağlantı hatası.') };
         }
     };
 
@@ -88,22 +89,34 @@
     let lastChatTimestamp = 0;
 
     window.callDirectGeminiChat = async function(userPrompt) {
+        const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
         // 1. Spam ve Bot Koruması (3 saniye Cooldown)
         const now = Date.now();
         if (now - lastChatTimestamp < 2500) {
-            return "⏳ Lütfen art arda hızlı istek göndermeyiniz, birkaç saniye bekleyin.";
+            return isEn
+                ? "⏳ Please wait a couple of seconds before sending another request."
+                : "⏳ Lütfen art arda hızlı istek göndermeyiniz, birkaç saniye bekleyin.";
         }
         lastChatTimestamp = now;
 
         // 2. Kota Kontrolü
         const quota = window.checkAiQuota();
         if (!quota.allowed) {
-            return "⚠️ Günlük ücretsiz AI Danışmanlık limitinize (25 soru) ulaştınız. Kotanız yarın gece sıfırlanacaktır. Sınırsız erişim için Pro üyeliğe geçebilirsiniz. 💎";
+            return isEn
+                ? "⚠️ You have reached your daily free AI Advisor limit (25 questions). Your quota resets tonight. Upgrade to Pro for unlimited access. 💎"
+                : "⚠️ Günlük ücretsiz AI Danışmanlık limitinize (25 soru) ulaştınız. Kotanız yarın gece sıfırlanacaktır. Sınırsız erişim için Pro üyeliğe geçebilirsiniz. 💎";
         }
 
         const apiKey = window.getGeminiApiKey();
-        const systemPrompt = "Sen profesyonel bir Emlak Danışmanlığı, Sosyal Medya Pazarlaması ve EmlakStüdyom Tasarım Koçusun. SADECE gayrimenkul, emlak pazarlaması, ilan yazarlığı ve afiş tasarımı ile ilgili sorulara Türkçe, samimi ve emojili cevap ver. Emlak dışı alakasız sorulara cevap verme.";
-        const fullPrompt = `${systemPrompt}\n\nKullanıcı Sorusu:\n${userPrompt}`;
+        const systemPrompt = isEn
+            ? "You are a senior Real Estate Marketing Strategist, Social Media Advisor, and EmlakStüdyom Design Coach. Answer ONLY questions related to real estate, property marketing, listing copywriting, and poster/social media design in persuasive, professional English real-estate copywriting with tasteful emojis. Politely decline unrelated non-real-estate topics. IMPORTANT: Respond strictly in English."
+            : "Sen profesyonel bir Emlak Danışmanlığı, Sosyal Medya Pazarlaması ve EmlakStüdyom Tasarım Koçusun. SADECE gayrimenkul, emlak pazarlaması, ilan yazarlığı ve afiş tasarımı ile ilgili sorulara Türkçe, samimi ve emojili cevap ver. Emlak dışı alakasız sorulara cevap verme.";
+        const fullPrompt = isEn
+            ? `${systemPrompt}\n\nUser Question (Respond in professional English real-estate copywriting):\n${userPrompt}`
+            : `${systemPrompt}\n\nKullanıcı Sorusu:\n${userPrompt}`;
+        const workerText = isEn
+            ? `${userPrompt}\n\n[LANGUAGE INSTRUCTION: Respond strictly in professional international English real-estate copywriting.]`
+            : userPrompt;
 
         if (apiKey) {
             try {
@@ -132,7 +145,7 @@
                     'Content-Type': 'application/json',
                     'X-Emlak-Client': 'emlak-studiom-v7'
                 },
-                body: JSON.stringify({ prompt: fullPrompt, text: userPrompt, action: 'chat' })
+                body: JSON.stringify({ prompt: fullPrompt, text: workerText, lang: isEn ? 'en' : 'tr', action: 'chat' })
             });
             const data = await res.json();
             if (data.success && data.data) {
@@ -151,8 +164,104 @@
 
     // 🌟 KAPSAMLI DOĞAL DİL EMLAK DANIŞMANI MOTORU (LOCAL NLP ENGINE)
     window.generateLocalAiAssistantResponse = function(question) {
+        const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
         const raw = (question || '').trim();
         const q = raw.toLowerCase();
+
+        if (isEn) {
+            if (/^(how are you|how's it going|whats up|what's up)/i.test(q)) {
+                return `Doing great, thank you! 😊<br><br>Which listing are we designing today? Whether it's a parcel, condo, or luxury villa, I can help with <b>high-converting headlines</b>, <b>price badge placement</b>, or <b>template selection</b>! 🚀`;
+            }
+            if (/^(hi|hello|hey|good morning|good afternoon|good evening|greetings)\b/i.test(q)) {
+                return `Hello! 👋 Welcome! I am your EmlakStüdyom Smart Real Estate Advisor.<br><br>How can I help you today?<br>• ✍️ <b>High-Converting Listing Headlines & Instagram Copy</b><br>• 💰 <b>Price & Graphic Badge Placement Strategy</b><br>• 🌾 <b>Land, Residential & Luxury Villa Marketing Tips</b><br>• 🎨 <b>Templates, 3D Studio & Cadastre Tools Guide</b>`;
+            }
+            if (/^(thanks|thank you|thx|awesome|great|perfect)/i.test(q)) {
+                return `You're very welcome! 🌟<br><br>Wishing you fast closings and top-value offers. Use the <b>'🎨 Templates'</b> or <b>'📥 Export'</b> tab on the left sidebar to finalize your visual! 🤝`;
+            }
+            if (/^(who are you|what can you do|what do you do)/i.test(q)) {
+                return `I am EmlakStüdyom's <strong>Smart Real Estate & Design Advisor</strong>! 🤖<br><br><b>What I can do for you:</b><br>1️⃣ <strong>Smart Listing Parser:</strong> Extract price, sq ft / m², bedrooms, zoning, and parcel info automatically.<br>2️⃣ <strong>Graphic Badges:</strong> Generate 5 ready-to-place graphic callout badges tailored to your listing.<br>3️⃣ <strong>Copywriting:</strong> Write high-CTR listing headlines, Instagram captions, and voiceover scripts.<br>4️⃣ <strong>Design & Marketing Coaching:</strong> Recommend templates, contrast palettes, and peak posting times.`;
+            }
+            if (q.includes('title') || q.includes('headline') || q.includes('click') || q.includes('slogan') || q.includes('caption')) {
+                return `✍️ <strong>High-Converting Listing Headline Formula:</strong><br><br>` +
+                       `📌 <strong>Golden Formula:</strong> <code>[Location / Neighborhood] + [Property Type & Size] + [Top 2 Standout Features] + [Value Hook]</code><br><br>` +
+                       `🌾 <strong>Land & Lot Examples:</strong><br>` +
+                       `• <em>'2.4-Acre Corner Development Parcel with Paved Road Frontage in Austin Hills'</em><br>` +
+                       `• <em>'Freehold 2,500 m² Zoned Building Plot Near Coastal Highway'</em><br><br>` +
+                       `🏢 <strong>Condo & Home Examples:</strong><br>` +
+                       `• <em>'Brand-New 3-Bed Turnkey Luxury Residence Steps from Waterfront Marina'</em><br>` +
+                       `• <em>'Sun-Drenched Corner Penthouse with Panoramic Terrace & Private Parking'</em><br><br>` +
+                       `💡 <em>Tip:</em> Paste your raw notes into <strong>'🤖 Extract Text'</strong> on the left panel to generate headlines and social captions automatically!`;
+            }
+            if (q.includes('instagram') || q.includes('reels') || q.includes('post') || q.includes('time') || q.includes('social') || q.includes('format') || q.includes('dimension')) {
+                return `📱 <strong>Instagram & Social Media Real Estate Strategy:</strong><br><br>` +
+                       `⏰ <strong>Peak Engagement Posting Windows:</strong><br>` +
+                       `• <strong>Weekdays:</strong> 12:30 – 14:00 (Lunch scroll) & 19:30 – 21:30 (Evening prime time)<br>` +
+                       `• <strong>Sundays:</strong> 11:00 – 15:00 (Peak window for land, vacation homes & family buyers)<br><br>` +
+                       `📐 <strong>Optimal Canvas Formats:</strong><br>` +
+                       `• <strong>Feed Post / Carousel:</strong> 1:1 Square (1080x1080) or 4:5 Portrait (1080x1350) maximizes screen real estate.<br>` +
+                       `• <strong>Stories & Reels:</strong> 9:16 Vertical (1080x1920).<br><br>` +
+                       `🎬 <strong>Reels Hook Tip:</strong> Lead with the price or #1 hero feature badge in the first 3 seconds!`;
+            }
+            if (q.includes('price') || q.includes('badge') || q.includes('where') || q.includes('place') || q.includes('color')) {
+                return `💰 <strong>Price & Graphic Badge Placement Rules:</strong><br><br>` +
+                       `1. <strong>Bottom-Left Corner:</strong> Natural left-to-right eye flow makes bottom-left the highest-trust anchor for price badges.<br>` +
+                       `2. <strong>Top-Right Corner:</strong> Keeps the main facade, pool, or parcel boundary completely unobstructed.<br>` +
+                       `3. <strong>Contrast & Palette:</strong><br>` +
+                       `• Over dark greenery or twilight shots: choose <strong>Luxury Gold</strong> or <strong>Neon Emerald / Cyan</strong> badges.<br>` +
+                       `• Over bright sky or sunlit exteriors: choose <strong>Deep Navy</strong> or <strong>Crimson Red</strong> badges.<br>` +
+                       `4. <strong>Golden Rule:</strong> Never cover the front entrance, pool centerpiece, or parcel centroid — place badges over clean sky or foreground space.`;
+            }
+            if (q.includes('land') || q.includes('lot') || q.includes('parcel') || q.includes('zoning') || q.includes('deed') || q.includes('cadastre')) {
+                return `🌾 <strong>Top 4 Details Land & Lot Buyers Check First:</strong><br><br>` +
+                       `1️⃣ <strong>Parcel Boundary & ID:</strong> Highlight the exact lot polygon and include a clean <strong>Parcel / Lot Badge</strong>.<br>` +
+                       `2️⃣ <strong>Zoning Status:</strong> Clearly state Residential, Commercial, Mixed-Use, or Agricultural zoning.<br>` +
+                       `3️⃣ <strong>Clear Freehold Title:</strong> Highlighting single-deed freehold ownership boosts buyer confidence significantly.<br>` +
+                       `4️⃣ <strong>Road Access & Utilities:</strong> Always add a 'Paved Road Frontage' or distance-to-highway callout.<br><br>` +
+                       `💡 <em>Tip:</em> Open the Satellite Map and click <strong>Cadastre → Auto-Detect Boundary</strong> or upload a KML/GeoJSON file to trace parcel borders in 1 click!`;
+            }
+            if (q.includes('villa') || q.includes('luxury') || q.includes('pool') || q.includes('estate')) {
+                return `🏡 <strong>Luxury Villa & Single-Family Presentation:</strong><br><br>` +
+                       `• <strong>Hero Callout Badges:</strong> 'Private Pool', 'Gated Estate', 'Smart Home', 'Panoramic Ocean View'.<br>` +
+                       `• <strong>Cover Photo Selection:</strong> Golden-hour twilight shots with warm pool and facade lighting outperform midday photos.<br>` +
+                       `• <strong>Template Match:</strong> Choose <strong>'👑 Luxury Villa Prestige'</strong> or <strong>'💎 Elite VIP Detached'</strong> from the Templates tab.`;
+            }
+            if (q.includes('3d') || q.includes('silhouette') || q.includes('extrude')) {
+                return `🧊 <strong>3D Studio & Solid Silhouette Guide:</strong><br><br>` +
+                       `• <strong>3D Typography:</strong> Add true 3D extrusion depth, bevel highlights, ground shadows, and 24K Gold / Chrome PBR materials.<br>` +
+                       `• <strong>Solid Silhouette:</strong> Convert any 2D icon or callout badge into a sculpted 3D emblem in one click.<br>` +
+                       `• <strong>Smart Sun Alignment:</strong> Match 3D lighting and ground shadows automatically to the real sun direction in your photo.`;
+            }
+            if (q.includes('frame') || q.includes('border') || q.includes('neon')) {
+                return `🎨 <strong>Template Outer Neon Frame:</strong><br><br>` +
+                       `• Select any template in the 'Templates' tab to reveal the <strong>'Neon Outer Frame'</strong> toggle.<br>` +
+                       `• Enable it in one click, pick Gold, Neon Cyan, or Emerald Green, and fine-tune glow intensity and stroke thickness cleanly.`;
+            }
+            if (q.includes('satellite') || q.includes('map') || q.includes('drone') || q.includes('tkgm')) {
+                return `🛰️ <strong>Satellite Map, Global Cadastre & 3D Drone Rig:</strong><br><br>` +
+                       `• Search any global city, address, or <code>lat, lng</code> coordinates on Google HD Satellite or 3D Photorealistic Earth.<br>` +
+                       `• Click <strong>Cadastre</strong> to auto-detect parcel boundaries via OpenStreetMap Overpass, open official country cadastre portals (USA Regrid, UK Land Registry, France, Spain, Germany, UAE, Turkey), or upload KML/GeoJSON.<br>` +
+                       `• Area (m² / acres) and frontage measurements are calculated automatically.`;
+            }
+            if (q.includes('enhance') || q.includes('eraser') || q.includes('blur') || q.includes('magic') || q.includes('sharpen')) {
+                return `🪄 <strong>AI Photo Enhancer & Magic Eraser:</strong><br><br>` +
+                       `• <strong>AI Super-Resolution:</strong> Boost the sharpness slider in the Photo tab to de-blur low-res photos and aerial rooftops.<br>` +
+                       `• <strong>Magic Eraser:</strong> Brush over unwanted cars, wires, signs, or clutter and remove them cleanly from the listing photo.`;
+            }
+            if (q.includes('photo') || q.includes('draw') || q.includes('saber') || q.includes('export') || q.includes('download') || q.includes('how')) {
+                return `🛠️ <strong>EmlakStüdyom 5-Step Quick Workflow:</strong><br><br>` +
+                       `1. <strong>📸 Upload Photo:</strong> Load your hero property photo from the top-left button.<br>` +
+                       `2. <strong>🤖 Extract Text:</strong> Paste your listing notes and click 'Extract Text' to auto-fill price, area, bedrooms, and 5 graphic badges.<br>` +
+                       `3. <strong>🎨 Template & Badges:</strong> Apply a tailored listing template and drop callout badges onto the canvas.<br>` +
+                       `4. <strong>⚡ Saber Neon:</strong> Add glowing parcel boundaries or 3D markers.<br>` +
+                       `5. <strong>📥 Export Ultra HD:</strong> Download in 1:1 Post, 9:16 Story/Reels, or 16:9 Web format!`;
+            }
+            return `🎯 <strong>Smart Real Estate Advisor Recommendation:</strong><br><br>` +
+                   `Here are high-impact tips for your property visual:<br><br>` +
+                   `• <strong>2-Second Visual Hook:</strong> 80% of buyers scan price, location, and the #1 hero feature within the first 2 seconds.<br>` +
+                   `• <strong>Smart Automation:</strong> Paste your listing text into <strong>'🤖 Extract Text'</strong> on the left panel to generate 5 fitted graphic badges and social copy automatically.<br>` +
+                   `• <strong>Best Social Aspect Ratio:</strong> 1:1 Square and 4:5 Portrait deliver the highest feed engagement on Instagram.<br><br>` +
+                   `💡 Ask me anytime about headlines, price badge placement, land marketing, or 3D presentation!`;
+        }
 
         // 1. Selamlaşma, Hal-Hatır & Samimi Sohbet
         if (/^(nasılsın|naber|ne haber|nasilsin|nasıl gidiyor|iyi misin|keyifler nasıl|nabıyon|nörüyon|naber ya|nasılsın canım|nasılsın yapay zeka)/i.test(q)) {
@@ -276,7 +385,19 @@
 
     // ==================== ASİSTAN ETKİLEŞİMİ ====================
     window.showAiQuickAnswer = async function(key) {
-        const questions = {
+        const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
+        const questions = isEn ? {
+            threed_tips: 'How do I use 3D Studio and Solid Silhouette extrusion?',
+            satellite_tips: 'How do Global Cadastre parcel boundaries and the 3D tilted satellite map work?',
+            neon_tips: 'How do I customize the template outer neon frame and color?',
+            ai_photo_tips: 'How do I use AI Photo Enhancer and Magic Object Eraser?',
+            format: 'What are the best aspect ratios and dimensions for Instagram?',
+            price_pos: 'Where should I place the price badge on a listing visual?',
+            title_tips: 'How do I write a high-converting real estate listing headline?',
+            land_tips: 'What key details matter most on a land or lot poster?',
+            villa_tips: 'Which features should I highlight in a luxury villa presentation?',
+            social_times: 'What are the best times to post real estate listings on social media?'
+        } : {
             threed_tips: '3D Stüdyo ve Katı Silüet kabartma nasıl kullanılır?',
             satellite_tips: 'TKGM parsel sorgulama ve 3D eğimli uydu haritası nasıl çalışır?',
             neon_tips: 'Şablon dış çerçeve neon çizgisi ve rengi nasıl ayarlanır?',
@@ -306,8 +427,9 @@
             answer = window.generateLocalAiAssistantResponse(q);
         }
 
+        const botTitle = isEn ? 'Smart Real Estate Advisor:' : 'Akıllı Emlak Danışmanı:';
         aiMsg.innerHTML = `
-            <div class="bot-header"><i class="fa-solid fa-wand-magic-sparkles"></i> <strong>Akıllı Emlak Danışmanı:</strong></div>
+            <div class="bot-header"><i class="fa-solid fa-wand-magic-sparkles"></i> <strong>${botTitle}</strong></div>
             <div class="bot-content">${answer.replace(/\n/g, '<br>')}</div>
         `;
         chatBox.appendChild(aiMsg);
@@ -315,6 +437,7 @@
     };
 
     window.sendAiCustomQuestion = async function() {
+        const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
         const input = document.getElementById('aiCustomQuestionInput');
         if (!input || !input.value.trim()) return;
 
@@ -331,7 +454,7 @@
 
         const loadingMsg = document.createElement('div');
         loadingMsg.className = 'ai-msg bot';
-        loadingMsg.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles fa-spin"></i> Yapay zeka düşünüyor...`;
+        loadingMsg.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles fa-spin"></i> ${isEn ? 'AI is thinking...' : 'Yapay zeka düşünüyor...'}`;
         chatBox.appendChild(loadingMsg);
         chatBox.scrollTop = chatBox.scrollHeight;
 
@@ -340,8 +463,9 @@
             aiReply = window.generateLocalAiAssistantResponse(question);
         }
 
+        const botTitle = isEn ? 'Smart Real Estate Advisor:' : 'Akıllı Emlak Danışmanı:';
         loadingMsg.innerHTML = `
-            <div class="bot-header"><i class="fa-solid fa-wand-magic-sparkles"></i> <strong>Akıllı Emlak Danışmanı:</strong></div>
+            <div class="bot-header"><i class="fa-solid fa-wand-magic-sparkles"></i> <strong>${botTitle}</strong></div>
             <div class="bot-content">${aiReply.replace(/\n/g, '<br>')}</div>
         `;
         chatBox.scrollTop = chatBox.scrollHeight;
@@ -351,9 +475,12 @@
     let _modalListening = false;
 
     window.toggleAiModalVoiceRecognition = function() {
+        const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRecognition) {
-            alert("Tarayıcınız ses tanıma özelliğini desteklemiyor. Lütfen Google Chrome veya Edge kullanın.");
+            alert(isEn
+                ? "Your browser does not support speech recognition. Please use Google Chrome or Microsoft Edge."
+                : "Tarayıcınız ses tanıma özelliğini desteklemiyor. Lütfen Google Chrome veya Edge kullanın.");
             return;
         }
 
@@ -367,14 +494,14 @@
 
         try {
             const recognition = new SpeechRecognition();
-            recognition.lang = 'tr-TR';
+            recognition.lang = isEn ? 'en-US' : 'tr-TR';
             recognition.continuous = false;
             recognition.interimResults = false;
 
             recognition.onstart = () => {
                 _modalListening = true;
                 if (voiceBtn) voiceBtn.classList.add('recording');
-                if (input) input.placeholder = "Dinliyorum, konuşun...";
+                if (input) input.placeholder = isEn ? "Listening, speak now..." : "Dinliyorum, konuşun...";
             };
 
             recognition.onresult = (event) => {
@@ -388,14 +515,14 @@
             recognition.onerror = (e) => {
                 console.warn("Modal speech recognition error:", e);
                 if (voiceBtn) voiceBtn.classList.remove('recording');
-                if (input) input.placeholder = "Emlak veya tasarım hakkında soru sorun...";
+                if (input) input.placeholder = isEn ? "Ask a question about real estate or design..." : "Emlak veya tasarım hakkında soru sorun...";
                 _modalListening = false;
             };
 
             recognition.onend = () => {
                 _modalListening = false;
                 if (voiceBtn) voiceBtn.classList.remove('recording');
-                if (input) input.placeholder = "Emlak veya tasarım hakkında soru sorun...";
+                if (input) input.placeholder = isEn ? "Ask a question about real estate or design..." : "Emlak veya tasarım hakkında soru sorun...";
             };
 
             _modalRecognition = recognition;

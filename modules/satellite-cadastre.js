@@ -289,7 +289,7 @@
                     ilce: String(ilce),
                     mahalle: String(mahalle),
                     alan: String(alan),
-                    name: props.name || (ada && parsel ? `${ada}/${parsel}` : 'TKGM Parseli'),
+                    name: props.name || (ada && parsel ? `${ada}/${parsel}` : (window.t ? window.t('TKGM Parseli') : 'TKGM Parseli')),
                     description: props.description || ''
                 };
             } catch(err) {
@@ -504,7 +504,11 @@
             this.updateParcelNeonUI();
 
             // Hover / Click Popup
-            const rawAdaParselStr = (parcelInfo.ada && parcelInfo.parsel) ? `Ada: ${parcelInfo.ada} / Parsel: ${parcelInfo.parsel}` : (parcelInfo.name || 'TKGM Parseli');
+            const isEnMode = !!(window.ES_I18N && window.ES_I18N.isEn());
+            const defaultParcelLabel = window.t ? window.t('TKGM Parseli') : 'TKGM Parseli';
+            const rawAdaParselStr = (parcelInfo.ada && parcelInfo.parsel)
+                ? (isEnMode ? `Block: ${parcelInfo.ada} / Parcel: ${parcelInfo.parsel}` : `Ada: ${parcelInfo.ada} / Parsel: ${parcelInfo.parsel}`)
+                : (parcelInfo.name || defaultParcelLabel);
             const rawLocStr = [parcelInfo.il, parcelInfo.ilce, parcelInfo.mahalle].filter(Boolean).join(' • ');
             const esc = (window.SecurityGuard && window.SecurityGuard.escapeHtml) ? window.SecurityGuard.escapeHtml : (s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
             const adaParselStr = esc(rawAdaParselStr);
@@ -659,34 +663,53 @@
                 return;
             }
 
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
             const il = (p.il || '').trim();
             const ilce = (p.ilce || '').trim();
             const mahalle = (p.mahalle || '').trim();
             const ada = (p.ada || '').trim();
             const parsel = (p.parsel || '').trim();
             const alan = (p.alan || '').trim();
-            const nitelik = (p.nitelik || 'Arsa').trim();
+            const nitelik = (p.nitelik || (isEn ? 'Land' : 'Arsa')).trim();
             const mevkii = (p.mevkii || '').trim();
 
             const locParts = [il, ilce, mahalle].filter(Boolean);
             const locStr = locParts.join(' / ');
 
             let lines = [];
-            lines.push(`SATILIK ${nitelik.toLocaleUpperCase('tr-TR') || 'ARSA'}`);
-            if (locStr) lines.push(`📍 Konum: ${locStr}`);
-            if (mevkii) lines.push(`📌 Mevkii: ${mevkii}`);
-            if (ada && parsel) {
-                lines.push(`📐 Ada: ${ada} | Parsel: ${parsel}`);
-            } else if (ada) {
-                lines.push(`📐 Ada: ${ada}`);
-            } else if (parsel) {
-                lines.push(`📐 Parsel: ${parsel}`);
+            if (isEn) {
+                lines.push(`FOR SALE ${(window.t ? window.t(nitelik) : nitelik).toUpperCase() || 'LAND'}`);
+                if (locStr) lines.push(`📍 Location: ${locStr}`);
+                if (mevkii) lines.push(`📌 District: ${mevkii}`);
+                if (ada && parsel) {
+                    lines.push(`📐 Block: ${ada} | Parcel: ${parsel}`);
+                } else if (ada) {
+                    lines.push(`📐 Block: ${ada}`);
+                } else if (parsel) {
+                    lines.push(`📐 Parcel: ${parsel}`);
+                }
+                if (alan) lines.push(`📏 Total Area: ${alan}`);
+                lines.push(`🏷️ Zoning: ${window.t ? window.t(nitelik) : (nitelik || 'Land')}`);
+                lines.push(`📜 Title Deed: Freehold Parcel`);
+                lines.push(`🛣️ Prime Road Frontage & High Investment Potential`);
+                lines.push(`✨ Ready for development in a high-growth location.`);
+            } else {
+                lines.push(`SATILIK ${nitelik.toLocaleUpperCase('tr-TR') || 'ARSA'}`);
+                if (locStr) lines.push(`📍 Konum: ${locStr}`);
+                if (mevkii) lines.push(`📌 Mevkii: ${mevkii}`);
+                if (ada && parsel) {
+                    lines.push(`📐 Ada: ${ada} | Parsel: ${parsel}`);
+                } else if (ada) {
+                    lines.push(`📐 Ada: ${ada}`);
+                } else if (parsel) {
+                    lines.push(`📐 Parsel: ${parsel}`);
+                }
+                if (alan) lines.push(`📏 Toplam Alan: ${alan}`);
+                lines.push(`🏷️ Nitelik: ${nitelik || 'Arsa'}`);
+                lines.push(`📜 Tapu Durumu: Müstakil Parsel`);
+                lines.push(`🛣️ Yola Cepheli, Değerli Lokasyonda Yatırımlık Fırsat Portföy`);
+                lines.push(`✨ İmar ve altyapı olanaklarına uygun, gelişen bölgede prim potansiyeli yüksek arsa.`);
             }
-            if (alan) lines.push(`📏 Toplam Alan: ${alan}`);
-            lines.push(`🏷️ Nitelik: ${nitelik || 'Arsa'}`);
-            lines.push(`📜 Tapu Durumu: Müstakil Parsel`);
-            lines.push(`🛣️ Yola Cepheli, Değerli Lokasyonda Yatırımlık Fırsat Portföy`);
-            lines.push(`✨ İmar ve altyapı olanaklarına uygun, gelişen bölgede prim potansiyeli yüksek arsa.`);
 
             const generatedText = lines.join('\n');
 
@@ -715,7 +738,7 @@
             }
 
             // 4. Kategori ve form alanlarını doğrudan ve anında doldur
-            const isTarla = nitelik.toLowerCase().includes('tarla') || nitelik.toLowerCase().includes('bağ') || nitelik.toLowerCase().includes('bahçe');
+            const isTarla = /tarla|bağ|bahçe|farmland|farm|orchard/i.test(nitelik);
             const targetPropType = isTarla ? 'satilik_tarla' : 'satilik_arsa';
             if (typeof window.switchPropertyType === 'function') {
                 try {
@@ -723,7 +746,9 @@
                 } catch(e) {}
             }
 
-            const adaParselStr = (ada && parsel) ? `ADA: ${ada} / PARSEL: ${parsel}` : (ada ? `ADA: ${ada}` : (parsel ? `PARSEL: ${parsel}` : ''));
+            const adaParselStr = isEn
+                ? ((ada && parsel) ? `BLOCK: ${ada} / PARCEL: ${parsel}` : (ada ? `BLOCK: ${ada}` : (parsel ? `PARCEL: ${parsel}` : '')))
+                : ((ada && parsel) ? `ADA: ${ada} / PARSEL: ${parsel}` : (ada ? `ADA: ${ada}` : (parsel ? `PARSEL: ${parsel}` : '')));
             const directFields = {
                 'f_ada': ada,
                 'f_parsel': parsel,
@@ -735,7 +760,7 @@
                 'c_araziSize': alan,
                 'f_konum': locStr,
                 'locationInput': locStr,
-                'f_imar': nitelik || 'Arsa',
+                'f_imar': isEn ? (window.t ? window.t(nitelik) : nitelik) : (nitelik || 'Arsa'),
                 'adaParselInput': adaParselStr,
                 'c_adaParsel': adaParselStr,
                 'c_ada_parsel': adaParselStr
@@ -763,7 +788,7 @@
 
             // 6. İlana Özel Hazır Rozetler & Öğeler üret ve accordion panelini AÇIK yap
             const payload = {
-                title: `SATILIK ${nitelik.toLocaleUpperCase('tr-TR') || 'ARSA'}`,
+                title: isEn ? `FOR SALE ${(window.t ? window.t(nitelik) : nitelik).toUpperCase() || 'LAND'}` : `SATILIK ${nitelik.toLocaleUpperCase('tr-TR') || 'ARSA'}`,
                 location: locStr,
                 size: alan,
                 ada: ada,
@@ -1547,8 +1572,10 @@
                     floatInfo.style.display = 'flex';
                     const safeEscape = (str) => String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
                     const locStr = safeEscape([p.il, p.ilce, p.mahalle].filter(Boolean).join(' / '));
-                    const apStr = safeEscape((p.ada && p.parsel) ? `Ada ${p.ada} • Parsel ${p.parsel}` : (p.name || 'TKGM Parsel'));
-                    const alanStr = safeEscape(p.alan || 'TKGM Parsel');
+                    const isEnUi = !!(window.ES_I18N && window.ES_I18N.isEn());
+                    const fallbackParcel = window.t ? window.t('TKGM Parseli') : 'TKGM Parseli';
+                    const apStr = safeEscape((p.ada && p.parsel) ? (isEnUi ? `Block ${p.ada} • Parcel ${p.parsel}` : `Ada ${p.ada} • Parsel ${p.parsel}`) : (p.name || fallbackParcel));
+                    const alanStr = safeEscape(p.alan || fallbackParcel);
                     floatInfo.innerHTML = `
                         <div class="sat-drag-handle-grip" title="Sürükleyerek İstediğiniz Yere Taşıyın">
                             <i class="fas fa-grip-vertical"></i>
@@ -2627,9 +2654,10 @@
             ctx.translate(x, y);
             ctx.scale(s, s);
 
+            const isEnBadge = !!(window.ES_I18N && window.ES_I18N.isEn());
             const adaParselText = (parcelData.ada && parcelData.parsel) 
-                ? `ADA ${parcelData.ada} / PARSEL ${parcelData.parsel}`
-                : (parcelData.name || 'ARSA PARSELİ');
+                ? (isEnBadge ? `BLOCK ${parcelData.ada} / PARCEL ${parcelData.parsel}` : `ADA ${parcelData.ada} / PARSEL ${parcelData.parsel}`)
+                : (parcelData.name || (window.t ? window.t('ARSA PARSELİ') : 'ARSA PARSELİ'));
             const areaText = parcelData.alan ? parcelData.alan : '';
 
             ctx.font = 'bold 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Montserrat", sans-serif';
@@ -2705,6 +2733,406 @@
             return `rgba(${r}, ${g}, ${b}, ${a})`;
         },
 
+        /**
+         * Noktanın poligon içinde olup olmadığını kontrol eder (Ray-Casting)
+         */
+        _isPointInsideRing: function(lat, lng, ringLatLngs) {
+            let inside = false;
+            for (let i = 0, j = ringLatLngs.length - 1; i < ringLatLngs.length; j = i++) {
+                const yi = ringLatLngs[i][0], xi = ringLatLngs[i][1];
+                const yj = ringLatLngs[j][0], xj = ringLatLngs[j][1];
+                const intersect = ((yi > lat) !== (yj > lat)) &&
+                    (lng < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-12) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        },
+
+        /**
+         * Poligonun yaklaşık m² alanını hesaplar (WGS84 düzlemsel projeksiyon)
+         */
+        _estimateRingAreaM2: function(ringLatLngs) {
+            if (!ringLatLngs || ringLatLngs.length < 3) return 0;
+            const refLat = ringLatLngs[0][0] * Math.PI / 180;
+            const mPerLat = 111320;
+            const mPerLng = 111320 * Math.cos(refLat);
+            let sum = 0;
+            for (let i = 0; i < ringLatLngs.length; i++) {
+                const p1 = ringLatLngs[i];
+                const p2 = ringLatLngs[(i + 1) % ringLatLngs.length];
+                const x1 = p1[1] * mPerLng, y1 = p1[0] * mPerLat;
+                const x2 = p2[1] * mPerLng, y2 = p2[0] * mPerLat;
+                sum += (x1 * y2 - x2 * y1);
+            }
+            return Math.abs(sum) * 0.5;
+        },
+
+        /**
+         * Poligon kenarlarına / köşelerine minimum mesafeyi (metre) hesaplar
+         */
+        _minDistanceToRingMeters: function(lat, lng, ringLatLngs) {
+            const refLat = lat * Math.PI / 180;
+            const mPerLat = 111320;
+            const mPerLng = 111320 * Math.cos(refLat);
+            let minDist = Infinity;
+            for (let i = 0; i < ringLatLngs.length; i++) {
+                const p1 = ringLatLngs[i];
+                const p2 = ringLatLngs[(i + 1) % ringLatLngs.length];
+                const ax = (p1[1] - lng) * mPerLng, ay = (p1[0] - lat) * mPerLat;
+                const bx = (p2[1] - lng) * mPerLng, by = (p2[0] - lat) * mPerLat;
+                const dx = bx - ax, dy = by - ay;
+                const lenSq = dx * dx + dy * dy;
+                let t = 0;
+                if (lenSq > 0.0001) {
+                    t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq));
+                }
+                const px = ax + t * dx, py = ay + t * dy;
+                const d = Math.hypot(px, py);
+                if (d < minDist) minDist = d;
+            }
+            return minDist;
+        },
+
+        /**
+         * 🌍 OpenStreetMap Overpass API ile 1-Tıkla Otomatik Bina / Parsel Sınırı Algılama
+         */
+        autoDetectOsmBoundary: async function(customLat, customLng) {
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
+            const targetLat = (typeof customLat === 'number' && !isNaN(customLat))
+                ? customLat
+                : ((this.markerEnabled && this.markerLatLng && typeof this.markerLatLng.lat === 'number') ? this.markerLatLng.lat : this.currentLat);
+            const targetLng = (typeof customLng === 'number' && !isNaN(customLng))
+                ? customLng
+                : ((this.markerEnabled && this.markerLatLng && typeof this.markerLatLng.lng === 'number') ? this.markerLatLng.lng : this.currentLng);
+
+            if (typeof targetLat !== 'number' || typeof targetLng !== 'number' || isNaN(targetLat) || isNaN(targetLng)) {
+                return false;
+            }
+
+            if (typeof Swal !== 'undefined' && Swal.isVisible && Swal.isVisible()) {
+                Swal.close();
+            }
+
+            const btn = document.getElementById('satAutoOsmBtn');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${isEn ? 'Detecting...' : 'Algılanıyor...'}`;
+            }
+
+            const latFixed = targetLat.toFixed(6);
+            const lngFixed = targetLng.toFixed(6);
+            const query = `[out:json][timeout:5];(way["building"](around:45,${latFixed},${lngFixed});way["landuse"](around:45,${latFixed},${lngFixed});way["leisure"](around:45,${latFixed},${lngFixed});way["amenity"](around:45,${latFixed},${lngFixed}););out tags geom;`;
+
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 6000);
+
+            try {
+                const res = await fetch('https://overpass-api.de/api/interpreter', {
+                    method: 'POST',
+                    signal: controller.signal,
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                    body: 'data=' + encodeURIComponent(query)
+                });
+                clearTimeout(timer);
+
+                if (!res.ok) {
+                    throw new Error('Overpass HTTP ' + res.status);
+                }
+
+                const data = await res.json();
+                const elements = Array.isArray(data && data.elements) ? data.elements : [];
+
+                const candidates = [];
+                for (let i = 0; i < elements.length; i++) {
+                    const el = elements[i];
+                    if (!el || el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 3) continue;
+                    const ring = [];
+                    for (let j = 0; j < el.geometry.length; j++) {
+                        const pt = el.geometry[j];
+                        if (pt && typeof pt.lat === 'number' && typeof pt.lon === 'number') {
+                            ring.push([pt.lat, pt.lon]);
+                        }
+                    }
+                    if (ring.length < 3) continue;
+                    const areaM2 = this._estimateRingAreaM2(ring);
+                    if (areaM2 < 12) continue;
+
+                    const contains = this._isPointInsideRing(targetLat, targetLng, ring);
+                    const minDist = contains ? 0 : this._minDistanceToRingMeters(targetLat, targetLng, ring);
+                    const tags = el.tags || {};
+                    const isSpecificLot = !!(tags.building || tags.amenity || tags.leisure);
+                    // Çok büyük mahalle çaplı landuse poligonlarını (>120,000 m²) spesifik bina/parsel varsa geriye at
+                    const oversizePenalty = (!isSpecificLot && areaM2 > 120000) ? 1 : 0;
+
+                    candidates.push({
+                        el,
+                        ring,
+                        tags,
+                        areaM2,
+                        contains,
+                        minDist,
+                        isSpecificLot,
+                        oversizePenalty
+                    });
+                }
+
+                if (candidates.length === 0) {
+                    this._notifyNoOsmPolygonFound(isEn);
+                    return false;
+                }
+
+                candidates.sort((a, b) => {
+                    if (a.oversizePenalty !== b.oversizePenalty) return a.oversizePenalty - b.oversizePenalty;
+                    if (a.contains !== b.contains) return a.contains ? -1 : 1;
+                    if (a.contains && b.contains) {
+                        if (a.isSpecificLot !== b.isSpecificLot) return a.isSpecificLot ? -1 : 1;
+                        return a.areaM2 - b.areaM2;
+                    }
+                    return a.minDist - b.minDist;
+                });
+
+                const best = candidates[0];
+                const geoRing = best.ring.map(pt => [pt[1], pt[0]]);
+                const first = geoRing[0];
+                const last = geoRing[geoRing.length - 1];
+                if (Math.abs(first[0] - last[0]) > 1e-7 || Math.abs(first[1] - last[1]) > 1e-7) {
+                    geoRing.push([first[0], first[1]]);
+                }
+
+                const tags = best.tags || {};
+                const streetAddr = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
+                const detectedName = tags.name || tags['addr:housename'] || streetAddr || (window.t ? window.t('TKGM Parseli') : 'TKGM Parseli');
+                const exactArea = Math.max(15, Math.round(best.areaM2));
+
+                const feature = {
+                    type: 'Feature',
+                    properties: {
+                        name: detectedName,
+                        alan: `${exactArea} m²`,
+                        il: tags['addr:city'] || tags['addr:state'] || '',
+                        ilce: tags['addr:district'] || tags['addr:suburb'] || '',
+                        mahalle: tags['addr:neighbourhood'] || tags['addr:quarter'] || ''
+                    },
+                    geometry: {
+                        type: 'Polygon',
+                        coordinates: [geoRing]
+                    }
+                };
+
+                const parsed = this.parseGeoJsonText(JSON.stringify(feature));
+                this.loadParcelPolygon(parsed);
+
+                if (typeof window.showAppToast === 'function') {
+                    const msg = isEn
+                        ? `Boundary detected (${exactArea} m²) and applied to map.`
+                        : `Sınır otomatik algılandı (${exactArea} m²) ve haritaya çizildi.`;
+                    window.showAppToast(msg, 'success', 3200);
+                }
+                return true;
+            } catch (err) {
+                clearTimeout(timer);
+                console.warn('[OSM Auto-Boundary] Overpass uyarısı:', err);
+                this._notifyNoOsmPolygonFound(isEn);
+                return false;
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            }
+        },
+
+        /**
+         * OSM poligonu bulunamadığında temiz uyarı ve manuel çizim / KML yükleme seçeneği sunar
+         */
+        _notifyNoOsmPolygonFound: function(isEn) {
+            const warnMsg = isEn
+                ? 'No mapped parcel boundary found at this point. Use Draw Boundary or upload a KML / GeoJSON file.'
+                : 'Bu noktada kayıtlı OSM bina/parsel sınırı bulunamadı. Manuel sınır çizebilir veya KML / GeoJSON yükleyebilirsiniz.';
+            if (typeof window.showAppToast === 'function') {
+                window.showAppToast(warnMsg, 'warning', 4500);
+            }
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    title: isEn ? 'No OSM Boundary Found' : 'OSM Sınırı Bulunamadı',
+                    text: warnMsg,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    showDenyButton: true,
+                    confirmButtonText: isEn ? 'Draw Boundary' : 'Manuel Sınır Çiz',
+                    denyButtonText: isEn ? 'Upload KML / GeoJSON' : 'KML / GeoJSON Yükle',
+                    cancelButtonText: isEn ? 'Close' : 'Kapat',
+                    confirmButtonColor: '#0284c7',
+                    denyButtonColor: '#0f766e'
+                }).then((res) => {
+                    if (res.isConfirmed) {
+                        if (typeof window.toggleSatelliteMeasure === 'function') {
+                            window.toggleSatelliteMeasure(true);
+                        }
+                    } else if (res.isDenied) {
+                        const fileInput = document.getElementById('satKmlFileInput');
+                        if (fileInput) fileInput.click();
+                    }
+                });
+            }
+        },
+
+        /**
+         * 🌐 Küresel Kadastro & Parsel Merkezi Modalı (Global Parcel & Cadastre Hub)
+         */
+        openGlobalCadastreHub: function() {
+            const isEn = !!(window.ES_I18N && window.ES_I18N.isEn());
+            const latNum = (this.markerEnabled && this.markerLatLng && typeof this.markerLatLng.lat === 'number')
+                ? this.markerLatLng.lat
+                : (typeof this.currentLat === 'number' ? this.currentLat : 40.6931);
+            const lngNum = (this.markerEnabled && this.markerLatLng && typeof this.markerLatLng.lng === 'number')
+                ? this.markerLatLng.lng
+                : (typeof this.currentLng === 'number' ? this.currentLng : 30.2734);
+            const lat = latNum.toFixed(6);
+            const lng = lngNum.toFixed(6);
+            const zoom = Math.max(14, Math.min(20, Math.round(this.currentZoom || 18)));
+
+            const portals = [
+                {
+                    id: 'us',
+                    label: 'USA — Regrid Parcel Map',
+                    url: `https://app.regrid.com/us#${zoom}/${lat}/${lng}`
+                },
+                {
+                    id: 'uk',
+                    label: 'UK — HM Land Registry',
+                    url: 'https://search-property-information.service.gov.uk/'
+                },
+                {
+                    id: 'fr',
+                    label: 'France — Cadastre.gouv.fr',
+                    url: `https://www.geoportail.gouv.fr/carte?c=${lng},${lat}&z=19&l0=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2::GEOPORTAIL:OGC:WMTS(1)&l1=CADASTRALPARCELS.PARCELLAIRE_EXPRESS::GEOPORTAIL:OGC:WMTS(1)&permalink=yes`
+                },
+                {
+                    id: 'es',
+                    label: 'Spain — Sede del Catastro',
+                    url: `https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx?lat=${lat}&lon=${lng}`
+                },
+                {
+                    id: 'de',
+                    label: 'Germany — Geoportal.de',
+                    url: 'https://www.geoportal.de/map.html'
+                },
+                {
+                    id: 'ae',
+                    label: 'UAE / Dubai — DLD & Makani',
+                    url: 'https://www.makani.ae/'
+                },
+                {
+                    id: 'tr',
+                    label: isEn ? 'Turkey — TKGM Parcel Query' : 'Türkiye — TKGM Parsel Sorgu',
+                    url: 'https://parselsorgu.tkgm.gov.tr/'
+                }
+            ];
+
+            const openPortalPopup = (url, id) => {
+                const w = Math.min(1150, window.screen.availWidth - 80);
+                const h = Math.min(820, window.screen.availHeight - 80);
+                const left = Math.round((window.screen.availWidth - w) / 2);
+                const top = Math.round((window.screen.availHeight - h) / 2);
+                window.open(url, 'CadastrePortal_' + id, `width=${w},height=${h},top=${top},left=${left},scrollbars=yes,resizable=yes`);
+            };
+
+            const btnBaseStyle = 'display:inline-flex; align-items:center; justify-content:center; gap:7px; height:34px; padding:0 12px; border-radius:8px; border:1px solid #cbd5e1; background:linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); color:#1e293b; font-family:inherit; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; box-sizing:border-box; margin:0; text-decoration:none; width:100%;';
+            const portalBtnStyle = 'display:flex; align-items:center; justify-content:space-between; gap:8px; height:34px; padding:0 12px; border-radius:8px; border:1px solid #cbd5e1; background:linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); color:#1e293b; font-family:inherit; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap; box-sizing:border-box; margin:0; width:100%; text-align:left;';
+
+            const portalRowsHtml = portals.map((p, idx) => `
+                <button type="button" class="es-cad-portal-btn" data-portal-idx="${idx}" style="${portalBtnStyle}" title="${p.label}">
+                    <span style="display:inline-flex; align-items:center; gap:8px; overflow:hidden; text-overflow:ellipsis;">
+                        <i class="fa-solid fa-landmark" style="color:#0284c7; width:14px; text-align:center;"></i>
+                        <span>${p.label}</span>
+                    </span>
+                    <i class="fa-solid fa-arrow-up-right-from-square" style="color:#64748b; font-size:10.5px;"></i>
+                </button>
+            `).join('');
+
+            const html = `
+                <div style="text-align:left; font-family:'Space Grotesk','Inter',sans-serif; color:#0f172a; padding:2px 0;">
+                    <div style="font-size:11.5px; color:#475569; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2e8f0; padding-bottom:8px;">
+                        <span><i class="fa-solid fa-crosshairs" style="color:#0284c7; margin-right:5px;"></i>${lat}, ${lng}</span>
+                        <span style="font-weight:700; color:#0284c7;">${zoom}x</span>
+                    </div>
+
+                    <div style="display:flex; gap:8px; margin-bottom:12px;">
+                        <button type="button" id="esCadAutoOsmModalBtn" style="${btnBaseStyle} flex:1 1 0; min-width:0; border-color:#0284c7; color:#0284c7;" title="${isEn ? 'Auto-detect building or parcel polygon from OpenStreetMap at map center' : 'Harita merkezindeki bina veya parsel sınırını OpenStreetMap üzerinden otomatik çizer'}">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>${isEn ? 'Auto-Detect Boundary' : 'Otomatik Sınır Algıla'}</span>
+                        </button>
+                        <button type="button" id="esCadUploadKmlModalBtn" style="${btnBaseStyle} flex:1 1 0; min-width:0;" title="${isEn ? 'Import .KML, .KMZ, or .GeoJSON parcel boundary file' : 'Bilgisayarınızdan .KML, .KMZ veya .GeoJSON parsel dosyası yükleyin'}">
+                            <i class="fa-solid fa-file-arrow-up"></i>
+                            <span>${isEn ? 'Upload KML / GeoJSON' : 'KML / GeoJSON Yükle'}</span>
+                        </button>
+                    </div>
+
+                    <div style="font-size:10.5px; font-weight:800; color:#64748b; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px;">
+                        ${isEn ? 'Official Country Cadastre Portals' : 'Resmi Ülke Kadastro & Parsel Portalları'}
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr; gap:6px;">
+                        ${portalRowsHtml}
+                    </div>
+                </div>
+            `;
+
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    title: isEn ? 'Global Parcel & Cadastre Hub' : 'Küresel Parsel & Kadastro Merkezi',
+                    html: html,
+                    width: 470,
+                    showConfirmButton: false,
+                    showCloseButton: true,
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    didOpen: (popup) => {
+                        const osmBtn = popup.querySelector('#esCadAutoOsmModalBtn');
+                        if (osmBtn) {
+                            osmBtn.addEventListener('click', () => {
+                                Swal.close();
+                                window.SatelliteMapModule.autoDetectOsmBoundary();
+                            });
+                        }
+                        const upBtn = popup.querySelector('#esCadUploadKmlModalBtn');
+                        if (upBtn) {
+                            upBtn.addEventListener('click', () => {
+                                Swal.close();
+                                const fileInput = document.getElementById('satKmlFileInput');
+                                if (fileInput) fileInput.click();
+                            });
+                        }
+                        popup.querySelectorAll('.es-cad-portal-btn').forEach(btn => {
+                            btn.addEventListener('click', () => {
+                                const idx = parseInt(btn.getAttribute('data-portal-idx'), 10);
+                                const item = portals[idx];
+                                if (item) {
+                                    openPortalPopup(item.url, item.id);
+                                }
+                            });
+                        });
+                    }
+                });
+            } else {
+                openPortalPopup(portals[0].url, portals[0].id);
+            }
+        }
+
     });
+
+    window.openGlobalCadastreHub = function() {
+        if (window.SatelliteMapModule && typeof window.SatelliteMapModule.openGlobalCadastreHub === 'function') {
+            window.SatelliteMapModule.openGlobalCadastreHub();
+        }
+    };
+
+    window.autoDetectOsmParcelBoundary = function(lat, lng) {
+        if (window.SatelliteMapModule && typeof window.SatelliteMapModule.autoDetectOsmBoundary === 'function') {
+            return window.SatelliteMapModule.autoDetectOsmBoundary(lat, lng);
+        }
+        return Promise.resolve(false);
+    };
 
 })(window);

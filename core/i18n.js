@@ -19,7 +19,7 @@
     }
 
     const STORAGE_KEY = 'es_lang';
-    const BUNDLE_VERSION = '20261227-2';
+    const BUNDLE_VERSION = '20261227-3';
     const TRANSLATABLE_ATTRS = ['title', 'placeholder', 'data-tooltip', 'aria-label', 'alt', 'data-cat-title'];
     const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE']);
 
@@ -62,7 +62,8 @@
         if (!s || s.length < 2) return true;
         if (/^[\d\s.,:%+\-*/=()•·|<>°₺$€£#&@!?[\]{}'"`~\\]+$/.test(s)) return true;
         if (/^\d+(\.\d+)?\s*(px|%|deg|°|sn|ms|mb|kb|gb|x|m²|m2|m|km)$/i.test(s) && !/\bsn\b/i.test(s)) return true;
-        if (!/\s/.test(s.trim()) && /^(https?:\/\/|mailto:|tel:|www\.|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$)/i.test(s.trim())) return true;
+        if (!/\s/.test(s.trim()) && /^(https?:\/\/|mailto:|tel:|www\.)$/i.test(s.trim())) return true;
+        if (!/\s/.test(s.trim()) && /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(s.trim()) && !/^ornek@email\.com$/i.test(s.trim())) return true;
         return false;
     }
 
@@ -196,6 +197,18 @@
 
         const direct = translateSegment(mid);
         if (direct !== null) return lead + direct + trail;
+
+        // Multiline placeholder / text block fallback (e.g. textarea placeholders with \n)
+        if (mid.includes('\n')) {
+            const lines = mid.split('\n');
+            let changedAny = false;
+            const mappedLines = lines.map(ln => {
+                const trLn = translateString(ln);
+                if (trLn !== null && trLn !== ln) { changedAny = true; return trLn; }
+                return ln;
+            });
+            if (changedAny) return lead + mappedLines.join('\n') + trail;
+        }
 
         // Composite separator fallback: " | ", " • ", " · ", " — ", " - "
         const seps = [' | ', ' • ', ' · ', ' — ', ' / '];
@@ -418,8 +431,12 @@
     function translateSvgMarkup(svgStr) {
         if (!svgStr || currentLang !== 'en' || window.ES_I18N_ENABLED === false) return svgStr;
         return String(svgStr).replace(/(<(?:text|tspan)\b[^>]*>)([^<]+)(<\/(?:text|tspan)>)/gi, (full, open, txt, close) => {
+            let nextTxt = txt;
             const tr = translateString(txt);
-            return tr !== null ? (open + tr + close) : full;
+            if (tr !== null) nextTxt = tr;
+            // Convert leftover Turkish Lira symbol inside English SVG badges to '$'
+            if (nextTxt.includes('₺')) nextTxt = nextTxt.replace(/₺\s*/g, '$');
+            return nextTxt !== txt ? (open + nextTxt + close) : full;
         });
     }
 
@@ -503,7 +520,9 @@
         const isStudioOrAdmin = (page === 'app.html' || page === 'admin.html');
         const list = ['locales/en-core.js', 'locales/en-public.js'];
         if (isStudioOrAdmin) {
-            list.push('locales/en-studio.js', 'locales/en-ui.js', 'locales/en-modules.js', 'locales/en-pro.js');
+            list.push('locales/en-studio.js', 'locales/en-ui.js', 'locales/en-modules.js', 'locales/en-pro.js', 'locales/en-audit-fixes.js');
+        } else {
+            list.push('locales/en-audit-fixes.js');
         }
         loadingPromise = Promise.all(list.map(loadScriptOnce)).then(() => {
             loadingPromise = null;
@@ -521,6 +540,45 @@
             };
             wrappedToast._esI18nHooked = true;
             window.showAppToast = wrappedToast;
+        }
+
+        // Hook showToast (used by 3D studio & text-shape-wrap)
+        if (typeof window.showToast === 'function' && !window.showToast._esI18nHooked) {
+            const origST = window.showToast;
+            const wrappedST = function (msg, type, duration) {
+                const finalMsg = (currentLang === 'en' && typeof msg === 'string') ? t(msg) : msg;
+                return origST.call(this, finalMsg, type, duration);
+            };
+            wrappedST._esI18nHooked = true;
+            window.showToast = wrappedST;
+        }
+
+        // Hook native alert / confirm / prompt dialogs cleanly in EN mode
+        if (typeof window.alert === 'function' && !window.alert._esI18nHooked) {
+            const origAlert = window.alert.bind(window);
+            const wrappedAlert = function (msg) {
+                return origAlert((currentLang === 'en' && window.ES_I18N_ENABLED !== false && typeof msg === 'string') ? t(msg) : msg);
+            };
+            wrappedAlert._esI18nHooked = true;
+            window.alert = wrappedAlert;
+        }
+        if (typeof window.confirm === 'function' && !window.confirm._esI18nHooked) {
+            const origConfirm = window.confirm.bind(window);
+            const wrappedConfirm = function (msg) {
+                return origConfirm((currentLang === 'en' && window.ES_I18N_ENABLED !== false && typeof msg === 'string') ? t(msg) : msg);
+            };
+            wrappedConfirm._esI18nHooked = true;
+            window.confirm = wrappedConfirm;
+        }
+        if (typeof window.prompt === 'function' && !window.prompt._esI18nHooked) {
+            const origPrompt = window.prompt.bind(window);
+            const wrappedPrompt = function (msg, defVal) {
+                const m = (currentLang === 'en' && window.ES_I18N_ENABLED !== false && typeof msg === 'string') ? t(msg) : msg;
+                const d = (currentLang === 'en' && window.ES_I18N_ENABLED !== false && typeof defVal === 'string') ? t(defVal) : defVal;
+                return origPrompt(m, d);
+            };
+            wrappedPrompt._esI18nHooked = true;
+            window.prompt = wrappedPrompt;
         }
 
         // Hook SweetAlert2 Swal.fire
